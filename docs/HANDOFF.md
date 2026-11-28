@@ -20,6 +20,23 @@ Item template:
 
 ---
 
+### BE-495 · Member home feels like an app: spaced cards, comment sheet, pull to refresh, photo gestures; memories in Circles (owner 2026-11-28)
+- **What changed:**
+  - **Blocks between posts** (`MemberLiveHome.tsx` `FIRST_BLOCKS`): one block a slot, after posts 3, 6, 9 … 21, then every 6. Order: card, campaign (phones), card, people to follow, card, memories shelf, card. Before, a block came after each of posts 2 to 5, and two shared a slot on phones. A short feed ends with the blocks up to people to follow.
+  - **Comments on phones** open in `CommentSheet` (about 75% high, the box above the keyboard through `visualViewport`, drag the top bar down to close). The post keeps its one-comment preview. Computers unchanged.
+  - **Pull to refresh** on the member home (`PullToRefresh.tsx`): from the top, past 72 px it reloads the current feed view. It turns off the page's own overscroll reload while mounted.
+  - **PhotoViewer:**
+    - Swipe down closes, with the background fading.
+    - Two fingers zoom up to 4x, a double tap zooms to 2.5x or back, one finger moves a zoomed photo.
+    - Left/right swipe and the arrows as before.
+  - **Feed photos fade in** (200 ms) as they load; the first, eager photo shows at once so the first paint is not delayed.
+  - **Memories in Circles:**
+    - `kind: 'trip'` items (`t:<tripId>`, `friendTripsForCircles`): published in the last 3 days by people the reader follows, one per person, at most 2, after group Circles.
+    - A tap plays the memory in `TripPlayer`; `CircleViewer` pages only the other kinds (`ViewerCircle`).
+    - Owner's call: memories are going out for real, so they fit Circles although "no stories" still holds.
+  - Not built (checked): the heart and save icons already bounced (`icon-pop`); the review that asked for it was wrong.
+- **What to do about it:** walked on dev at 390 px: spacing, the trip Circle playing, the comment sheet, pull to refresh (one feed reload), swipe-down close. Pinch zoom and the keyboard lift need a real phone.
+
 ### BE-494 · Trip editor: captions save again, clips, reorder, select many, highlights, speed; "ความทรงจำ" wording (owner 2026-11-28)
 - **What changed:**
   - **Bug:** `PATCH /api/trips/[id]/items/[itemId]` failed for every caption and hide (`updateTripItem` nested the postgres.js column helper in a fragment, so it wrote broken SQL). Fixed.
