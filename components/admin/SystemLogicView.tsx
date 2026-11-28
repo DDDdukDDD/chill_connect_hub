@@ -9,7 +9,7 @@ import { HOME_FEED_PAGE_SIZE } from '@/lib/moments/types';
 import { WEEKLY_SCRAPE_GAP_DAYS } from '@/lib/eventImportRules';
 import { ACHIEVEMENTS_ROW_MAX, ACHIEVEMENTS_WINDOW_DAYS, CIRCLES_FOLLOWING_MAX, CIRCLES_FRESH_POINTS, CIRCLES_GROUP_MIN, CIRCLES_HOT_MAX, CIRCLES_LIST_MAX, CIRCLES_OWN_MAX, CIRCLES_SUGGEST_BELOW, CIRCLE_EVENTS_KEEP_DAYS, CLOSENESS_POINTS, CLOSENESS_WINDOW_DAYS, SHARE_ASK_DAYS, FRIENDS_GOING_MAX, GROUP_CIRCLES_MAX, GROUP_CIRCLE_MIN_PEOPLE, GROUP_CIRCLE_WINDOW_DAYS, HOME_FEED_LOAD_AHEAD_PX, INVITE_MAX_FRIENDS, INVITE_SENDS_PER_HOUR, PLAN_TOGETHER_POINTS , PLACE_CLOSED_HIDE_AT } from '@/lib/social/socialRules';
 import { NEW_ACCOUNT_DAYS } from '@/lib/members/trust';
-import { MAX_TRIP_COMMENT, MAX_TRIP_ITEMS, MAX_TRIP_LEGS, SUGGEST_MIN_PLACES, SUGGEST_WINDOW_DAYS, TRIP_DAY_HOUR, TRIP_ENDED_HOUR, TRIP_ENDED_NUDGE_DAYS } from '@/lib/trips/story';
+import { MAX_TRIP_COMMENT, MAX_TRIP_ITEMS, MAX_TRIP_LEGS, STORY_PICK, SUGGEST_MIN_PLACES, SUGGEST_WINDOW_DAYS, TRIP_DAY_HOUR, TRIP_ENDED_HOUR, TRIP_ENDED_NUDGE_DAYS, TRIP_PACES } from '@/lib/trips/story';
 import { MAX_OPEN_SPOT_TRIPS, SPOT_TRIP_EARLIEST, SPOT_TRIP_LATEST, SPOT_TRIP_MAX_PEOPLE, SPOT_TRIP_MIN_PEOPLE, SPOT_TRIP_TRANSPORT, TRIP_CANCEL_BEFORE_MS } from '@/lib/spotTripRules';
 
 /**
@@ -481,7 +481,7 @@ const TOPICS: Topic[] = [
     id: 'trip-stories',
     title: 'เรื่องเล่าทริป',
     summary: 'ทริปเล่าเป็นเรื่องเต็มจอตามวันและเมือง สร้างจากมายฮับ รูปมาจากโมเมนต์ระหว่างทริปหรือเลือกทีหลัง คนดูตอบกลับได้ และระบบเตือนให้เล่า',
-    updated: 'BE-488',
+    updated: 'BE-494',
     files: ['lib/trips/story.ts', 'lib/trips/service.ts', 'lib/trips/social.ts', 'lib/trips/reminders.ts', 'lib/trips/suggest.ts', 'components/trips/TripEditor.tsx', 'components/trips/storyCard.ts'],
     body: (
       <List
@@ -494,6 +494,7 @@ const TOPICS: Topic[] = [
           `เตือนระหว่างทริป: วันละครั้งหลัง ${TRIP_DAY_HOUR}:00 น. (เวลาไทย) ถ้าวันนั้นยังไม่มีรูปเข้าทริป ให้เก็บโมเมนต์ไว้`,
           `เตือนหลังทริป: วันหลังวันกลับ หลัง ${TRIP_ENDED_HOUR}:00 น. ถ้ายังเป็นร่าง ให้เลือกรูปเล่าเรื่อง ครั้งเดียวต่อทริป เฉพาะทริปที่จบไม่เกิน ${TRIP_ENDED_NUDGE_DAYS} วัน`,
           'เพลงประกอบเลือกจากคลังเพลงเดียวกับคลิป (เพลง CC0 ที่ให้ทุกคนใช้ได้) รูปลงสตอรี่ 9:16 วาดในเบราว์เซอร์จากรูปปก ชื่อทริป วัน เมือง และจำนวนโมเมนต์',
+          `ความเร็วของเรื่อง (เจ้าของเลือก): รูปไม่มีคำบรรยายอยู่ ${TRIP_PACES.fast.bareMs / 1000} / ${TRIP_PACES.normal.bareMs / 1000} / ${TRIP_PACES.slow.bareMs / 1000} วินาที (เร็ว/ปกติ/ช้า) มีคำบรรยายนานขึ้นให้อ่านทัน รูปปกไม่แสดงซ้ำด้านใน เกิน ${STORY_PICK} รูประบบเสนอเลือกรูปเด่นให้ (ปก คลิป และรูปที่มีคำบรรยายก่อน)`,
           'ในฟีด แถวเรื่องเล่าทริปอยู่หลังโพสต์ที่ 4 ทริปของคนที่ติดตามขึ้นก่อน แล้วตามด้วยทริปล่าสุดของทุกคน (เผยแพร่ภายใน 60 วัน)',
         ]}
       />

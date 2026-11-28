@@ -3,10 +3,12 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Plus, Route } from 'lucide-react';
 import { optimizedImage } from '@/lib/optimizedImage';
 import { daysBetween, localNow, thaiDateRange } from '@/lib/trips/story';
 import { SuggestedTripCard } from '@/components/trips/SuggestedTripCard';
+import { ExampleTrip } from '@/components/trips/ExampleTrip';
 import type { TripSummary } from '@/lib/trips/service';
 
 const SHOWN = 3;
@@ -28,6 +30,7 @@ function stateOf(trip: TripSummary, today: string): { rank: number; line: string
  */
 export function MyTrips() {
   const [trips, setTrips] = useState<TripSummary[] | null>(null);
+  const router = useRouter();
   useEffect(() => {
     let live = true;
     fetch('/api/trips?mine=1', { cache: 'no-store' })
@@ -49,11 +52,11 @@ export function MyTrips() {
     .slice(0, SHOWN);
 
   return (
-    <section aria-label="ทริปของฉัน" className="mt-5 border-t border-slate-200/70 pt-5">
+    <section aria-label="ความทรงจำของฉัน" className="mt-5 border-t border-slate-200/70 pt-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-bold text-slate-900">ทริปของฉัน</h2>
+        <h2 className="text-base font-bold text-slate-900">ความทรงจำของฉัน</h2>
         <Link href="/trips/new" className="-my-2 inline-flex items-center gap-1 whitespace-nowrap py-2 text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">
-          <Plus className="size-3.5" aria-hidden /> เล่าทริปใหม่
+          <Plus className="size-3.5" aria-hidden /> เล่าความทรงจำใหม่
         </Link>
       </div>
       <SuggestedTripCard className="mt-3" />
@@ -63,10 +66,13 @@ export function MyTrips() {
             <Route className="size-5" aria-hidden />
           </span>
           <span className="min-w-0">
-            <span className="block text-sm font-semibold text-slate-900 group-hover:underline">ทริปใหญ่หรือแค่เสาร์อาทิตย์ ก็เล่าเป็นเรื่องได้</span>
+            <span className="block text-sm font-semibold text-slate-900 group-hover:underline">ทริปเที่ยว วันไปวิ่ง หรือแค่เสาร์อาทิตย์ ก็เล่าเป็นเรื่องได้</span>
             <span className="block text-xs text-slate-500">ไปกินเดินเล่น 3 ที่ก็พอ สร้างไว้ก่อนไป หรือเลือกรูปทีหลังก็ได้</span>
           </span>
         </Link>
+      ) : null}
+      {list.length === 0 ? (
+        <ExampleTrip className="ml-[3.75rem] mt-2" onStart={() => router.push('/trips/new')} />
       ) : (
         <ul className="mt-1 divide-y divide-slate-100">
           {list.map(({ trip, line }) => (

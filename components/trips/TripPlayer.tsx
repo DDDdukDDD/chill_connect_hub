@@ -17,7 +17,9 @@ import {
   tripPlaces,
   tripStops,
   tripTag,
+  TRIP_PACES,
   visibleItems,
+  type TripPace,
   type TripChapter,
   type TripPart,
   type TripItemView,
@@ -46,13 +48,14 @@ const STAGE_SIZES = 1080;
 const FADE_MS = 400;
 
 /**
- * How long a photo stays (owner 2026-11-27): a bare photo moves on in 3.5 s, a caption adds time to read it, up to 6.5 s
- * for a long one, so nobody has to hold the screen to finish a line
+ * How long a photo stays (owner 2026-11-28, was 3.5 s): at the normal pace a bare photo moves on in 2 s so a long trip
+ * keeps going; a caption adds time to read it, up to the pace's most, so nobody has to hold the screen to finish a line
  */
-export function photoMs(caption: string): number {
+export function photoMs(caption: string, pace: TripPace = 'normal'): number {
+  const { bareMs, maxMs } = TRIP_PACES[pace];
   const length = caption.trim().length;
-  if (!length) return 3500;
-  return Math.min(6500, Math.max(4500, 3500 + length * 25));
+  if (!length) return bareMs;
+  return Math.min(maxMs, Math.max(bareMs + 1000, bareMs + length * 30));
 }
 
 /** Wider than tall: shown whole on its own blurred copy, not cropped to the tall screen */
@@ -62,7 +65,7 @@ const isWide = (ratio: number | undefined) => typeof ratio === 'number' && ratio
  * cover → route → each sub-trip's opening (when there are several) → each day's opening (when its sub-trip, or the
  * trip, has several days) → the day's photos and clips → end
  */
-function buildFrames(stops: TripStop[], parts: TripPart[]): Frame[] {
+function buildFrames(stops: TripStop[], parts: TripPart[], coverId?: string): Frame[] {
   const frames: Frame[] = [{ kind: 'cover' }];
   if (stops.length >= 2) frames.push({ kind: 'route' });
   const days = parts.reduce((n, p) => n + p.chapters.length, 0);
@@ -70,7 +73,8 @@ function buildFrames(stops: TripStop[], parts: TripPart[]): Frame[] {
     if (parts.length > 1) frames.push({ kind: 'part', part, of: parts.length });
     for (const chapter of part.chapters) {
       if (parts.length > 1 ? part.chapters.length > 1 : days > 1) frames.push({ kind: 'chapter', chapter, inPart: parts.length > 1 });
-      for (const item of chapter.items) frames.push({ kind: 'item', item, chapter });
+      // The cover photo already opened the story, so it is not shown again inside (owner 2026-11-28); a cover clip still plays
+      for (const item of chapter.items) if (item.id !== coverId) frames.push({ kind: 'item', item, chapter });
     }
   }
   frames.push({ kind: 'end' });
@@ -113,13 +117,20 @@ export interface TripPlayerActions {
   onShare?: () => void;
   /** The owner's draft preview: publish from the end screen, where the choice is made */
   onPublish?: () => void;
+  /** The example story (components/trips/ExampleTrip.tsx): on to making one's own */
+  onStart?: () => void;
 }
 
 export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip: TripView; onClose: () => void; actions?: TripPlayerActions; /** Open at this photo instead of the cover */ startItemId?: string }) {
   const parts = useMemo(() => tripParts(trip), [trip]);
   const stops = useMemo(() => tripStops(trip), [trip]);
-  const frames = useMemo(() => buildFrames(stops, parts), [stops, parts]);
   const cover = tripCover(trip);
+  // Left out only when it is a photo and others remain to tell the story
+  const frames = useMemo(() => {
+    const first = tripCover(trip);
+    const others = parts.some((p) => p.chapters.some((c) => c.items.some((i) => i.id !== first?.id)));
+    return buildFrames(stops, parts, first && first.kind !== 'video' && others ? first.id : undefined);
+  }, [trip, stops, parts]);
   const coverSrc = cover ? itemPicture(cover) : '';
 
   const [index, setIndex] = useState(() => (startItemId ? Math.max(0, frames.findIndex((f) => f.kind === 'item' && f.item.id === startItemId)) : 0));
@@ -146,7 +157,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
     : frame.kind === 'part' && frame.part.note
       ? 5000
       : frame.kind === 'item'
-        ? photoMs(frame.item.caption)
+        ? photoMs(frame.item.caption, trip.pace)
         : DURATION[frame.kind];
   const paused = held || hidden || duration === 0;
   const chapterOf = frame.kind === 'item' || frame.kind === 'chapter' ? frame.chapter : null;
@@ -642,14 +653,14 @@ function EndActions({ trip, actions, onReplay, onJump }: { trip: TripView; actio
         {shown.map((item, i) => (
           <li key={item.id} className="trip-motion" style={{ animation: `trip-fade 300ms ease-out ${Math.min(i * 40, 1200)}ms both` }}>
             <button type="button" onClick={() => onJump(item.id)} aria-label={`ดูรูป${item.caption ? ` ${item.caption}` : ''}`} className="relative block aspect-square w-full cursor-pointer overflow-hidden rounded-lg bg-white/10">
-              <img src={optimizedImage(itemPicture(item), 240)} alt="" className="size-full object-cover transition duration-300 hover:scale-105" />
+              <img src={optimizedImage(itemPicture(item), 256)} alt="" className="size-full object-cover transition duration-300 hover:scale-105" />
               {more > 0 && i === shown.length - 1 && <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-sm font-semibold tabular-nums">+{more}</span>}
             </button>
           </li>
         ))}
       </ul>
 
-      <p className="trip-motion mt-5 text-sm text-white/75" style={anim(200)}>{days > 1 ? 'จบทริปนี้แล้ว' : 'จบเรื่องนี้แล้ว'}</p>
+      <p className="trip-motion mt-5 text-sm text-white/75" style={anim(200)}>{days > 1 ? 'จบเรื่องนี้แล้ว' : 'จบเรื่องนี้แล้ว'}</p>
       <h2 className="trip-motion mt-1 text-2xl font-bold leading-tight" style={anim(260)}>{trip.title}</h2>
 
       <dl className="trip-motion mt-3 flex flex-wrap gap-x-5 gap-y-1" style={anim(320)}>
@@ -687,7 +698,17 @@ function EndActions({ trip, actions, onReplay, onJump }: { trip: TripView; actio
           {days > 1 ? 'ไปตามรอยทริปนี้' : 'ชวนเพื่อนไปแบบนี้บ้าง'}
         </button>
       )}
-      <div className={`grid gap-3 ${actions.onShare ? 'grid-cols-2' : 'grid-cols-1'} ${actions.onFollow || actions.onPublish ? 'mt-3' : 'mt-5'}`}>
+      {actions.onStart && (
+        <button
+          type="button"
+          onClick={actions.onStart}
+          className="trip-motion mt-5 w-full cursor-pointer whitespace-nowrap rounded-full bg-[#2563EB] py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-[#1D4ED8] active:scale-[0.98]"
+          style={anim(440)}
+        >
+          เล่าความทรงจำของฉัน
+        </button>
+      )}
+      <div className={`grid gap-3 ${actions.onShare ? 'grid-cols-2' : 'grid-cols-1'} ${actions.onFollow || actions.onPublish || actions.onStart ? 'mt-3' : 'mt-5'}`}>
         {actions.onShare && (
           <button type="button" onClick={actions.onShare} className="flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
             <Share2 className="size-4" aria-hidden /> แชร์เรื่องนี้

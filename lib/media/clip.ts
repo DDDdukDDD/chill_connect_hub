@@ -35,6 +35,22 @@ function openClip(file: File) {
  * (HEVC from a phone, on a computer) can still post it for the phones that can. Null when the header does not say.
  */
 export async function readContainerDuration(file: File): Promise<number | null> {
+  return (await readMovieHeader(file))?.seconds ?? null;
+}
+
+/**
+ * When the clip was recorded, from the same header (seconds since 1904, UTC), as epoch ms; null when it is not written.
+ * Trips sort a clip among the day's photos by it (owner 2026-11-28); a picked file's own date is often the day it was
+ * copied, not filmed.
+ */
+export async function readClipRecordedAt(file: File): Promise<number | null> {
+  const created = (await readMovieHeader(file).catch(() => null))?.created;
+  // 1904 → 1970 is 2,082,844,800 s; a zero or a date before 2005 means the camera did not set it
+  const ms = created ? (created - 2_082_844_800) * 1000 : 0;
+  return ms > Date.UTC(2005, 0, 1) && ms < Date.now() + 86_400_000 ? ms : null;
+}
+
+async function readMovieHeader(file: File): Promise<{ seconds: number | null; created: number } | null> {
   const bytes = async (from: number, length: number) => new DataView(await file.slice(from, from + length).arrayBuffer());
   const typeAt = (view: DataView, at: number) => String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3));
   let at = 0;
@@ -53,9 +69,10 @@ export async function readContainerDuration(file: File): Promise<number | null> 
         const innerSize = moov.getUint32(inner);
         if (typeAt(moov, inner + 4) === 'mvhd') {
           const isLong = moov.getUint8(inner + 8) === 1;
+          const created = isLong ? Number(moov.getBigUint64(inner + 12)) : moov.getUint32(inner + 12);
           const timescale = moov.getUint32(inner + (isLong ? 28 : 20));
           const duration = isLong ? Number(moov.getBigUint64(inner + 32)) : moov.getUint32(inner + 24);
-          return timescale > 0 && duration > 0 ? duration / timescale : null;
+          return { seconds: timescale > 0 && duration > 0 ? duration / timescale : null, created };
         }
         if (innerSize < 8) return null;
         inner += innerSize;

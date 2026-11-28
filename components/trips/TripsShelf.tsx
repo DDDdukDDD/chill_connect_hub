@@ -25,7 +25,7 @@ export function TripsShelf() {
   if (!trips.length) return null;
   return (
     <section className="border-b border-slate-200 py-5">
-      <h2 className="px-4 text-base font-bold text-slate-900 sm:px-0">เรื่องเล่าทริปจากเพื่อนๆ</h2>
+      <h2 className="px-4 text-base font-bold text-slate-900 sm:px-0">ความทรงจำจากเพื่อนๆ</h2>
       <p className="mt-0.5 px-4 text-xs text-slate-500 sm:px-0">แตะเพื่อดูเรื่องเต็มจอ</p>
       <ul className="mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:px-0">
         {trips.map((trip) => (

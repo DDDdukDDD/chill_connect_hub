@@ -10,6 +10,7 @@ import { roundCoord } from './geo';
 import {
   cleanDay,
   cleanLegs,
+  cleanPace,
   followedLegs,
   subTrip,
   cleanLocalTime,
@@ -175,6 +176,7 @@ export async function getTrip(id: string, viewer: Member | null): Promise<TripVi
     liked: social.liked,
     commentCount: social.comments,
     ...(findTrack(row.music_id as string | null) ? { musicId: row.music_id as string } : {}),
+    pace: cleanPace(row.pace),
     items: items.map((r) => toItem(r, owner)),
     ...(row.published_at ? { publishedAt: iso(row.published_at) } : {}),
     createdAt: iso(row.created_at)!,
@@ -258,6 +260,7 @@ export async function updateTrip(member: Member, id: string, input: Record<strin
     if (input.musicId !== null && !findTrack(input.musicId as string)) throw new TripError('ไม่พบเพลงนี้');
     set.music_id = input.musicId;
   }
+  if ('pace' in input) set.pace = cleanPace(input.pace);
   if ('coverItemId' in input) {
     const cover = typeof input.coverItemId === 'string' && UUID.test(input.coverItemId) ? input.coverItemId : null;
     if (cover && !(await db`select 1 from app.trip_items where id = ${cover} and trip_id = ${id}`).length) throw new TripError('ไม่พบรูปนี้ในทริป');
@@ -362,12 +365,16 @@ export async function updateTripItem(member: Member, id: string, itemId: string,
   if (taken === null) throw new TripError('เวลาไม่ถูกต้อง');
   if (!Object.keys(set).length && !taken) return;
   const db = sql();
-  const changes = Object.keys(set).length ? db`${db(set as Record<string, string>, Object.keys(set))}` : null;
+  // The column helper must sit right after "set" in this template: postgres.js picks its form from the text before it, and
+  // inside a nested fragment it saw none and wrote broken SQL, so every caption and hide failed (owner 2026-11-28)
+  const columns = Object.keys(set);
   // Wall-clock time: cast as text so the server's time zone never shifts it
   const time = taken ? db`taken_local = ${taken.replace('T', ' ')}::text::timestamp` : null;
-  const done = await db`
-    update app.trip_items set ${changes && time ? db`${changes}, ${time}` : (changes ?? time!)}
-    where id = ${itemId} and trip_id = ${id} returning id`;
+  const done = columns.length
+    ? await db`
+        update app.trip_items set ${db(set as Record<string, string>, columns)}${time ? db`, ${time}` : db``}
+        where id = ${itemId} and trip_id = ${id} returning id`
+    : await db`update app.trip_items set ${time!} where id = ${itemId} and trip_id = ${id} returning id`;
   if (!done.length) throw new TripError('ไม่พบรูปนี้', 404);
 }
 
