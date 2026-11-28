@@ -20,6 +20,7 @@ import {
 } from './socialRules';
 import { allQuestFinishes } from './questFinishes';
 import { groupCircles, type GroupCircle } from './groupCircles';
+import { friendTripsForCircles } from '../trips/service';
 
 /**
  * Circles (one item is a Circle; owner 2026-11-16) at the top of the member home feed, where other apps put stories (owner 2026-11-10: no stories,
@@ -75,8 +76,28 @@ export interface ChallengeCircle {
   at: string;
 }
 
-/** One Circle in the row: a person's challenge, friends on one challenge, or a group back from a ตี้ (lib/social/groupCircles.ts) */
-export type CircleItem = AchievementCircle | ChallengeCircle | GroupCircle;
+/**
+ * A memory a followed friend just published (`t:<tripId>`, owner 2026-11-28): going out for real told as a story, so it
+ * belongs with the achievements. Within TRIP_CIRCLE_DAYS of publishing, at most TRIP_CIRCLE_MAX; opened, it plays.
+ */
+export interface TripCircle {
+  id: string;
+  kind: 'trip';
+  tripId: string;
+  title: string;
+  cover?: string;
+  person: { id: string; name: string; avatar?: string };
+  href: string;
+  timeAgo: string;
+  at: string;
+}
+export const TRIP_CIRCLE_DAYS = 3;
+export const TRIP_CIRCLE_MAX = 2;
+
+/** One Circle in the row: a person's challenge, friends on one challenge, a group back from a ตี้ (lib/social/groupCircles.ts), or a friend's memory */
+export type CircleItem = AchievementCircle | ChallengeCircle | GroupCircle | TripCircle;
+/** The Circles the viewer pages through; a memory opens its own player instead (components/home/Circles.tsx) */
+export type ViewerCircle = Exclude<CircleItem, TripCircle>;
 export type { GroupCircle };
 
 
@@ -243,10 +264,14 @@ export async function circleItems(viewer: Member): Promise<CircleItem[]> {
   // as people they had followed
   const best = bestPerPerson(await friendsRaw(viewer.id, [viewer.id, ...following]), (id) => blocked.has(id));
   const mineBest = best.get(viewer.id);
-  const [doing, groups] = await Promise.all([
+  const [doing, groups, trips] = await Promise.all([
     doingOf(viewer.id, new Set(mineBest ? [mineBest.quest.id] : []), mineBest ? CIRCLES_OWN_MAX - 1 : CIRCLES_OWN_MAX).catch((): Raw[] => []),
     groupCircles(viewer).catch((error): GroupCircle[] => {
       console.error('groupCircles failed:', error);
+      return [];
+    }),
+    tripCircles(viewer, following).catch((error): TripCircle[] => {
+      console.error('tripCircles failed:', error);
       return [];
     }),
   ]);
@@ -258,7 +283,7 @@ export async function circleItems(viewer: Member): Promise<CircleItem[]> {
         return [];
       })
     : [];
-  if (best.size === 0 && doing.length === 0 && hot.length === 0) return groups;
+  if (best.size === 0 && doing.length === 0 && hot.length === 0) return [...groups, ...trips];
 
   const friendIds = [...best.keys()].filter((id) => id !== viewer.id);
   const hotIds = hot.flatMap((h) => h.people.map((p) => p.memberId));
@@ -322,9 +347,30 @@ export async function circleItems(viewer: Member): Promise<CircleItem[]> {
       at: members[0].at,
     }];
   });
-  // Group Circles come right after the reader's own: a ตี้ just back from is the freshest thing friends did together.
-  // Suggestions come last: friends always first
-  return [...mine, ...groups, ...ranked.map((r) => r.item), ...suggested].slice(0, CIRCLES_LIST_MAX);
+  // Group Circles come right after the reader's own: a ตี้ just back from is the freshest thing friends did together;
+  // friends' new memories next. Suggestions come last: friends always first
+  return [...mine, ...groups, ...trips, ...ranked.map((r) => r.item), ...suggested].slice(0, CIRCLES_LIST_MAX);
+}
+
+async function tripCircles(viewer: Member, following: string[]): Promise<TripCircle[]> {
+  const now = Date.now();
+  // One Circle a friend, their newest memory, as a person has one Circle elsewhere in the row
+  const seenAuthors = new Set<string>();
+  const newest = (await friendTripsForCircles(viewer, following, TRIP_CIRCLE_DAYS, TRIP_CIRCLE_MAX * 3)).filter((trip) => !seenAuthors.has(trip.author.id) && Boolean(seenAuthors.add(trip.author.id)));
+  return newest.slice(0, TRIP_CIRCLE_MAX).map((trip) => {
+    const at = trip.publishedAt ?? new Date(now).toISOString();
+    return {
+      id: `t:${trip.id}`,
+      kind: 'trip',
+      tripId: trip.id,
+      title: trip.title,
+      ...(trip.cover ? { cover: trip.cover } : {}),
+      person: { id: trip.author.id, name: tidyDisplayName(trip.author.name).trim() || trip.author.name, ...(trip.author.avatar ? { avatar: trip.author.avatar } : {}) },
+      href: `/trips/${trip.id}`,
+      timeAgo: thaiTimeAgo(at, now),
+      at,
+    };
+  });
 }
 
 /** What a friends-on-one-challenge Circle needs when opened: who the reader already cheered, and their own place in it */

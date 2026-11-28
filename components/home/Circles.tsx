@@ -2,18 +2,23 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, LayoutGrid, Trophy, UserPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutGrid, Play, Trophy, UserPlus } from 'lucide-react';
 import { DialogShell } from '@/components/auth/DialogShell';
 import { FollowRow } from '@/components/home/onboardingFirstStep';
-import type { AchievementCircle, CircleItem } from '@/lib/social/circles';
+import type { AchievementCircle, CircleItem, TripCircle, ViewerCircle } from '@/lib/social/circles';
+import type { TripView } from '@/lib/trips/story';
+import dynamic from 'next/dynamic';
 import { nameInitial } from '@/lib/displayName';
-import { avatarImage, safeImageSrc } from '@/lib/optimizedImage';
+import { avatarImage, optimizedImage, safeImageSrc } from '@/lib/optimizedImage';
 import ImgOr from '@/components/ImgOr';
 import { recall, remember } from '@/lib/clientMemory';
 import { CircleViewer } from '@/components/home/CircleViewer';
 import { GroupRowCircle } from '@/components/home/GroupCircleView';
 import { ChallengeRowCircle } from '@/components/home/ChallengeCircleView';
 import { AllCirclesSheet } from '@/components/home/AllCirclesSheet';
+
+// The memory player loads only when a memory Circle is tapped
+const TripPlayer = dynamic(() => import('@/components/trips/TripPlayer').then((m) => m.TripPlayer), { ssr: false });
 import { ACHIEVEMENTS_ROW_MAX } from '@/lib/social/socialRules';
 import { BADGE_DONE, BADGE_MINE, NAME_DONE, NAME_MINE, RING_DONE, RING_FRIENDS, RING_MINE } from '@/components/home/circleLook';
 
@@ -94,7 +99,18 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead
     }
     return load();
   }, [initial, initialFindPeople, refreshKey, stale, load]);
-  const open = (index: number) => setOpenAt(index);
+  // A friend's memory plays in the trip player at once (owner 2026-11-28); every other Circle opens the viewer
+  const [playing, setPlaying] = useState<TripView | null>(null);
+  const viewerItems = useMemo(() => ordered.filter((item): item is ViewerCircle => item.kind !== 'trip'), [ordered]);
+  const open = (index: number) => {
+    const item = ordered[index];
+    if (item?.kind !== 'trip') return setOpenAt(index);
+    markSeen(item.id);
+    void fetch(`/api/trips/${item.tripId}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((json) => json?.trip && setPlaying(json.trip as TripView))
+      .catch(() => undefined);
+  };
   // Past ACHIEVEMENTS_ROW_MAX the row ends with "ดูทั้งหมด" (Circles at scale, owner 2026-11-18): a list of every Circle
   const [allOpen, setAllOpen] = useState(false);
   // My own challenges still going ("ทำอยู่" or "2/3"): two or more share one Circle that lists them (owner 2026-11-20),
@@ -215,6 +231,7 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead
             };
             if (item.kind === 'group') return <GroupRowCircle key={item.id} item={item} seen={faded} onOpen={pick} />;
             if (item.kind === 'challenge') return <ChallengeRowCircle key={item.id} item={item} seen={faded} onOpen={pick} />;
+            if (item.kind === 'trip') return <TripRowCircle key={item.id} item={item} seen={faded} onOpen={pick} />;
             return <AchievementRowCircle key={item.id} item={item} seen={faded} onOpen={pick} />;
           }}
           onClose={() => setAllOpen(false)}
@@ -238,10 +255,11 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead
           onClose={() => setOngoingOpen(false)}
         />
       )}
-      {openAt !== null && ordered[openAt] && (
+      {playing && <TripPlayer trip={playing} onClose={() => setPlaying(null)} />}
+      {openAt !== null && ordered[openAt] && ordered[openAt].kind !== 'trip' && (
         <CircleViewer
-          items={ordered}
-          start={openAt}
+          items={viewerItems}
+          start={Math.max(0, viewerItems.indexOf(ordered[openAt] as ViewerCircle))}
           onSeen={markSeen}
           onClose={(changed) => {
             setOpenAt(null);
@@ -306,6 +324,7 @@ function OngoingCircle({ items, onOpen }: { items: AchievementCircle[]; onOpen: 
 function rowCircle(item: CircleItem, faded: boolean, onOpen: () => void) {
   if (item.kind === 'group') return <GroupRowCircle key={item.id} item={item} seen={faded} onOpen={onOpen} />;
   if (item.kind === 'challenge') return <ChallengeRowCircle key={item.id} item={item} seen={faded} onOpen={onOpen} />;
+  if (item.kind === 'trip') return <TripRowCircle key={item.id} item={item} seen={faded} onOpen={onOpen} />;
   return <AchievementRowCircle key={item.id} item={item} seen={faded} onOpen={onOpen} />;
 }
 
@@ -443,4 +462,46 @@ function fadeMask(more: { left: boolean; right: boolean }): React.CSSProperties 
   const mask = `linear-gradient(to right, ${more.left ? 'transparent 0, #000 56px' : '#000 0'}, ${more.right ? '#000 calc(100% - 56px), transparent 100%' : '#000 100%'})`;
   // Only from sm (set in the class): phones run the row to the screen edge, where a half circle is the usual hint to swipe
   return { ["--row-fade" as string]: mask } as React.CSSProperties;
+}
+
+/**
+ * A friend's new memory in the row (owner 2026-11-28): its cover in a friend's blue ring, the friend's face on the
+ * corner, a "เล่า" badge; a tap plays the story
+ */
+function TripRowCircle({ item, seen: faded, onOpen }: { item: TripCircle; seen: boolean; onOpen: () => void }) {
+  const meaning = `${item.person.name} เล่าความทรงจำ ${item.title} · ${item.timeAgo}`;
+  const ring = faded ? 'bg-slate-200' : `bg-linear-to-tr ${RING_FRIENDS}`;
+  const cover = safeImageSrc(item.cover ? optimizedImage(item.cover, 128) : undefined);
+  const face = avatarImage(item.person.avatar, 48);
+  const fallback = (
+    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-lg font-bold text-[#1D4ED8]">{nameInitial(item.person.name)}</span>
+  );
+  return (
+    <li className="w-[80px] shrink-0">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={meaning}
+        title={meaning}
+        className="group flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-2xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+      >
+        <span className={`relative rounded-full p-[3px] ${ring}`}>
+          <span className="block rounded-full bg-white p-[2px]">
+            {cover ? <ImgOr src={cover} fallback={fallback} className="h-16 w-16 rounded-full bg-slate-100 object-cover transition-[filter] group-hover:brightness-95" /> : fallback}
+          </span>
+          {face && (
+            <span className="absolute -right-2 -top-1" aria-hidden="true">
+              <ImgOr src={face} fallback={null} className="h-6 w-6 rounded-full border-2 border-white bg-slate-100 object-cover" />
+            </span>
+          )}
+          <span className="absolute -bottom-1 left-1/2 inline-flex h-5 -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full border-2 border-white bg-[#1D4ED8] px-1.5 text-[11px] font-bold text-white" aria-hidden="true">
+            <Play className="h-2.5 w-2.5 fill-current" /> เล่า
+          </span>
+        </span>
+        <span className={`w-full truncate text-center text-xs font-medium ${faded ? 'text-slate-500' : 'text-slate-700'}`} aria-hidden="true">
+          {item.person.name}
+        </span>
+      </button>
+    </li>
+  );
 }
