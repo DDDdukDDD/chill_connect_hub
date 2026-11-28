@@ -3,7 +3,7 @@ import { originalOfSmallCopy } from './ownMedia';
 import { sql, USE_POSTGRES } from '../db/postgres/client';
 
 /**
- * Deletes moment photos and clips no post points to (owner 2026-11-08): uploads of a post that then failed, photos
+ * Deletes moment photos and clips no post points to (owner 2026-11-08) or trip uses (a trip clip lives in this folder too, 2026-11-28): uploads of a post that then failed, photos
  * added in an edit that was not saved, a clip uploaded before its post went through. Runs from the hourly job but
  * works at most once a day.
  *
@@ -38,7 +38,9 @@ export async function cleanMomentOrphans({ now = Date.now(), dryRun = false } = 
   const rows = await db`
     select url from app.moment_images
     union select video_url from app.moments where video_url is not null
-    union select video_preview_url from app.moments where video_preview_url is not null`;
+    union select video_preview_url from app.moments where video_preview_url is not null
+    union select media_url from app.trip_items
+    union select poster_url from app.trip_items where poster_url is not null`;
   const used = new Set(rows.map((r) => pathOf(r.url as string)));
   const old = files.filter((file) => now - Date.parse(file.createdAt) > MIN_AGE_MS);
   // A small copy (`.s.`) is used while its original (`.o.`) is; deleting an original takes its copy too (R2 adapter)

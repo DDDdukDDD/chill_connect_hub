@@ -36,7 +36,7 @@ export type PostedMoment = { id: string } & Record<string, unknown>;
 const isVisitTarget = (type?: string): type is 'spot' | 'community' | 'fair' => type === 'spot' || type === 'community' || type === 'fair';
 
 /** Sends the clip straight to storage when the site can sign that; a local server keeps it itself */
-async function uploadClip(file: File, onShare?: (share: number) => void): Promise<string | null> {
+export async function uploadClip(file: File, onShare?: (share: number) => void): Promise<string | null> {
   const { mode } = await fetch('/api/upload/video', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ mode: 'off' }));
   if (mode === 'r2') {
     // A signed link for exactly this file (its size and type), then the file goes straight to Cloudflare R2
