@@ -20,6 +20,29 @@ Item template:
 
 ---
 
+### BE-494 · Trip editor: captions save again, clips, reorder, select many, highlights, speed; "ความทรงจำ" wording (owner 2026-11-28)
+- **What changed:**
+  - **Bug:** `PATCH /api/trips/[id]/items/[itemId]` failed for every caption and hide (`updateTripItem` nested the postgres.js column helper in a fragment, so it wrote broken SQL). Fixed.
+  - **Clips from the phone** (`uploadTripClip` in `TripEditor.tsx`): shrunk to the first 30 s when the browser can, uploaded like moment clips (`uploadClip`, now exported from `publishMoment.ts`), a still as the poster; the time comes from the MP4/MOV header (`readClipRecordedAt`, `lib/media/clip.ts`), read in the phone's time zone.
+    - `cleanMomentOrphans` now keeps files that trip items use: trip clips live in the `moments` folder, and before this they would have been deleted after 3 days.
+    - Clip uploads allowed per member: 40 an hour (was 20).
+  - **Editor:**
+    - A delete button in each photo's corner; the first tap asks, the second deletes.
+    - **เลือกหลายรูป** to hide or delete many at once.
+    - **จัดลำดับ** with ‹ › inside a day; a move swaps the two photos' `takenLocal` (no order column).
+    - **เลือกรูปเด่น 30 รูปให้** when more than 30 photos show: keeps the cover, clips and captioned photos, spreads the rest over the time line (`pickHighlights`); **แสดงทุกรูป** undoes it.
+  - **Player:**
+    - Speed เร็ว/ปกติ/ช้า per trip (`pace`, migration **0072**): a bare photo stays 1.2/2/3 s (was 3.5 s), a captioned one longer.
+    - The cover photo is no longer shown again inside the story.
+  - **Example memory** (`components/trips/ExampleTrip.tsx`):
+    - A "ดูตัวอย่างความทรงจำ" button on `/trips/new` and in the empty My Hub section plays a finished story; its end screen offers "เล่าความทรงจำของฉัน".
+    - The story is the Chillwaa team's Krabi–Phuket trip from dev, stored in code (`data/exampleTrip.ts`, photos in `public/images/trips/example/`; owner OK'd the photos for live). It is never a database trip, so it is in no feed or count.
+    - The player's end grid now asks for 256 px: 240 is not in `images.imageSizes`, so photos kept in `/public` failed there.
+  - **Wording:** `tripTag` "ทริป N วัน" → "ความทรงจำ N วัน". The create buttons, the create page, the My Hub section, the feed shelf, the share card and the share text now say ความทรงจำ / เรื่อง. Sub-trips, "ไปตามรอยทริปนี้" and the URL `/trips` are unchanged.
+- **What to do about it:**
+  - 0072 is on dev only. Run it on live before or with the merge: without it the site still reads trips (default pace) but saving a speed fails.
+  - Not walked in a browser or on a phone yet: clip shrinking on iPhone and a 21-clip upload are the main checks.
+
 ### BE-493 · Android: Play Console set up, new upload key, closed test group; privacy policy says how to delete some data (owner 2026-11-27)
 - **What changed:**
   - Play Console account verified and the app created (`com.chillwaa.app`, free). First `.aab` (1 / 1.0.0) uploaded to Closed testing - Alpha as a draft; tester group `chillwaa-testers@googlegroups.com`.
