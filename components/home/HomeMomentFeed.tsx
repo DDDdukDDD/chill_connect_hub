@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useMemberSession } from '@/lib/useMemberSession';
 import { shareUrl } from '@/lib/social/shareLink';
 import { CommentThread, MomentAvatar, ReplyingTo, type ThreadComment } from '@/components/moments/CommentThread';
+import { CommentSheet, usePhoneWidth } from '@/components/moments/CommentSheet';
+import { PullToRefresh } from '@/components/home/PullToRefresh';
 import Link from 'next/link';
 import { TaggedFriends } from '@/components/moments/TaggedFriends';
 import { useRouter } from 'next/navigation';
@@ -155,6 +157,9 @@ function MomentPost({ moment, handlers, myAvatar, myName }: { moment: FeedItem; 
     setShowComments(true);
     requestAnimationFrame(() => commentBox.current?.focus());
   };
+  const phone = usePhoneWidth();
+  const inSheet = phone && showComments;
+  const previewComments = moment.comments.filter((comment) => !comment.parentId).slice(-1);
   const missingComments = showComments && moment.comments.length < moment.commentsCount;
   const { onLoadComments } = handlers;
   useEffect(() => {
@@ -180,6 +185,20 @@ function MomentPost({ moment, handlers, myAvatar, myName }: { moment: FeedItem; 
     }
     setIsSending(false);
   };
+  const composer = (
+    <CommentComposer
+      moment={moment}
+      replyTo={replyTo}
+      onCancelReply={() => setReplyTo(null)}
+      onSend={send}
+      myName={myName}
+      myAvatar={myAvatar}
+      draft={draft}
+      isSending={isSending}
+      commentBox={commentBox}
+      mention={mention}
+    />
+  );
 
   // Share off hides แชร์ and ชวนไป for everyone, the author too (owner 2026-11-27); the author keeps คัดลอกลิงก์ in the ... menu
   const mayShare = !moment.sharesOff;
@@ -421,17 +440,64 @@ function MomentPost({ moment, handlers, myAvatar, myName }: { moment: FeedItem; 
         </Link>
       )}
 
-      {shownComments.length > 0 && (
-        <CommentThread momentId={moment.id} comments={shownComments} isLoggedIn onNeedLogin={() => undefined} onAct={(body) => handlers.onCommentAct(moment.id, body)} onReply={answer} />
+      {/* On a phone the open thread lives in a sheet (CommentSheet); the post keeps its one-comment preview */}
+      {(inSheet ? previewComments : shownComments).length > 0 && (
+        <CommentThread momentId={moment.id} comments={inSheet ? previewComments : shownComments} isLoggedIn onNeedLogin={() => undefined} onAct={(body) => handlers.onCommentAct(moment.id, body)} onReply={answer} />
       )}
-      {!showComments && moment.commentsCount > 1 && (
+      {(!showComments || inSheet) && moment.commentsCount > 1 && (
         <button type="button" onClick={() => setShowComments(true)} className="inline-flex items-center min-h-11 -my-2 text-sm font-semibold text-slate-500 hover:text-slate-800 cursor-pointer">
           ดูความคิดเห็นทั้งหมด {moment.commentsCount} รายการ
         </button>
       )}
-      {showComments && !moment.commentsOff && replyTo && <ReplyingTo name={replyTo.userName} onCancel={() => setReplyTo(null)} />}
-      {showComments && !moment.commentsOff && (
-        <form onSubmit={send} className="flex items-center gap-2">
+      {inSheet ? (
+        <CommentSheet
+          count={moment.commentsCount}
+          onClose={() => {
+            setShowComments(false);
+            setReplyTo(null);
+          }}
+          composer={!moment.commentsOff && composer}
+        >
+          {shownComments.length > 0 ? (
+            <CommentThread momentId={moment.id} comments={shownComments} isLoggedIn onNeedLogin={() => undefined} onAct={(body) => handlers.onCommentAct(moment.id, body)} onReply={answer} />
+          ) : (
+            <p className="py-10 text-center text-sm text-slate-500">{moment.commentsOff ? 'ปิดความคิดเห็นไว้' : 'ยังไม่มีความคิดเห็น เป็นคนแรกเลย'}</p>
+          )}
+        </CommentSheet>
+      ) : (
+        showComments && !moment.commentsOff && composer
+      )}
+    </article>
+  );
+}
+
+function CommentComposer({
+  moment,
+  replyTo,
+  onCancelReply,
+  onSend,
+  myName,
+  myAvatar,
+  draft,
+  isSending,
+  commentBox,
+  mention,
+}: {
+  moment: FeedItem;
+  replyTo: ThreadComment | null;
+  onCancelReply: () => void;
+  onSend: (e: React.FormEvent) => void;
+  myName: string;
+  myAvatar?: string;
+  draft: string;
+  isSending: boolean;
+  commentBox: React.RefObject<HTMLInputElement | null>;
+  mention: ReturnType<typeof useMentionPicker>;
+}) {
+  return (
+    <>
+      {replyTo && <ReplyingTo name={replyTo.userName} onCancel={onCancelReply} />}
+        <form onSubmit={onSend} className="flex items-center gap-2">
           <Avatar name={myName} src={myAvatar} className="w-7 h-7 text-[11px]" />
           <label htmlFor={`comment-${moment.id}`} className="sr-only">เขียนความคิดเห็น</label>
           <input
@@ -452,17 +518,85 @@ function MomentPost({ moment, handlers, myAvatar, myName }: { moment: FeedItem; 
             <Send className="w-4 h-4" />
           </button>
         </form>
-      )}
-      {showComments && !moment.commentsOff && mention.list}
-    </article>
+      {mention.list}
+    </>
   );
 }
 
-/** Full-screen photos: arrows, swipe and Esc */
+const MAX_ZOOM = 4;
+const CLOSE_DRAG = 110;
+const pinchGap = (touches: React.TouchList) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+
+/**
+ * Full-screen photos: arrows, swipe and Esc. On a phone (owner 2026-11-28, as IG): swipe down closes, two fingers zoom,
+ * a double tap zooms in or back out, one finger moves a zoomed photo.
+ */
 export function PhotoViewer({ images, start, onClose }: { images: string[]; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(start);
-  const touchX = useRef<number | null>(null);
-  const step = useCallback((by: number) => setIndex((i) => (i + by + images.length) % images.length), [images.length]);
+  // The photo's zoom and offset, and the down-drag that closes the viewer
+  const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
+  const [dragY, setDragY] = useState(0);
+  const [moving, setMoving] = useState(false);
+  const gesture = useRef<{ x: number; y: number; at: number; gap?: number; scale: number; ox: number; oy: number; axis?: 'x' | 'y' } | null>(null);
+  const lastTap = useRef(0);
+  const step = useCallback(
+    (by: number) => {
+      setView({ scale: 1, x: 0, y: 0 });
+      setIndex((i) => (i + by + images.length) % images.length);
+    },
+    [images.length],
+  );
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    gesture.current = { x: t.clientX, y: t.clientY, at: Date.now(), scale: view.scale, ox: view.x, oy: view.y, ...(e.touches.length === 2 ? { gap: pinchGap(e.touches) } : {}) };
+    setMoving(true);
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const g = gesture.current;
+    if (!g) return;
+    if (e.touches.length === 2) {
+      g.gap ??= pinchGap(e.touches);
+      const scale = Math.min(MAX_ZOOM, Math.max(1, (g.scale * pinchGap(e.touches)) / g.gap));
+      setView((v) => ({ ...v, scale, ...(scale === 1 ? { x: 0, y: 0 } : {}) }));
+      return;
+    }
+    if (g.gap) return;
+    const dx = e.touches[0].clientX - g.x;
+    const dy = e.touches[0].clientY - g.y;
+    if (view.scale > 1) {
+      setView((v) => ({ ...v, x: g.ox + dx, y: g.oy + dy }));
+      return;
+    }
+    g.axis ??= Math.abs(dy) > Math.abs(dx) + 6 ? 'y' : Math.abs(dx) > 6 ? 'x' : undefined;
+    if (g.axis === 'y') setDragY(Math.max(0, dy));
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const g = gesture.current;
+    if (!g || e.touches.length > 0) return;
+    gesture.current = null;
+    setMoving(false);
+    const dx = e.changedTouches[0].clientX - g.x;
+    const dy = e.changedTouches[0].clientY - g.y;
+    if (g.gap) return;
+    if (view.scale === 1 && g.axis === 'y') {
+      if (dy > CLOSE_DRAG) onClose();
+      else setDragY(0);
+      return;
+    }
+    if (view.scale === 1 && g.axis === 'x' && Math.abs(dx) > 40) {
+      step(dx < 0 ? 1 : -1);
+      return;
+    }
+    // A short tap without moving: a second one soon after zooms in to 2.5x, or back out
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && Date.now() - g.at < 250) {
+      const now = Date.now();
+      if (now - lastTap.current < 300) {
+        lastTap.current = 0;
+        setView((v) => (v.scale > 1 ? { scale: 1, x: 0, y: 0 } : { scale: 2.5, x: 0, y: 0 }));
+      } else lastTap.current = now;
+    }
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -478,18 +612,23 @@ export function PhotoViewer({ images, start, onClose }: { images: string[]; star
       role="dialog"
       aria-modal="true"
       aria-label="ดูรูป"
-      className="fixed inset-0 z-[70] bg-black flex items-center justify-center"
+      className="fixed inset-0 z-[70] flex touch-none items-center justify-center"
+      style={{ backgroundColor: `rgba(0,0,0,${1 - Math.min(0.6, dragY / 400)})` }}
       onClick={onClose}
-      onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
-      onTouchEnd={(e) => {
-        if (touchX.current === null) return;
-        const dx = e.changedTouches[0].clientX - touchX.current;
-        if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
-        touchX.current = null;
-      }}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchEnd}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- member upload */}
-      <img src={optimizedImage(images[index], 1080)} alt={`รูปที่ ${index + 1}`} className="max-w-full max-h-[90dvh] object-contain" onClick={(e) => e.stopPropagation()} />
+      <img
+        src={optimizedImage(images[index], 1080)}
+        alt={`รูปที่ ${index + 1}`}
+        draggable={false}
+        className={`max-w-full max-h-[90dvh] select-none object-contain ${moving ? '' : 'transition-transform duration-200 ease-out'}`}
+        style={{ transform: `translate(${view.x}px, ${view.y + dragY}px) scale(${view.scale * (1 - Math.min(0.25, dragY / 1200))})` }}
+        onClick={(e) => e.stopPropagation()}
+      />
       <button type="button" onClick={onClose} aria-label="ปิด" className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer">
         <X className="w-5 h-5" />
       </button>
@@ -728,7 +867,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
   const reload = useCallback(
     (which: FeedView) => {
       // The current list stays on screen until the new one arrives
-      fetchPage(which, 1)
+      return fetchPage(which, 1)
         .then(({ items, hasNext, nextCursor }) => {
           remember(`home-feed:${which}`, { items, hasNext });
           setMoments(items);
@@ -1098,6 +1237,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
 
   return (
     <div ref={topRef} className="scroll-mt-24" onClickCapture={rememberPlace}>
+      <PullToRefresh onRefresh={() => reload(sort)} />
       {/* Friends out living, where other apps put stories (owner 2026-11-10); on the main tabs only. At the very top since
           2026-11-13 (owner), in place of the next-plan line, which is now its first circle (rowLead) */}
       {!PERSONAL[sort] && (

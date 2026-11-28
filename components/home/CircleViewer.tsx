@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, HandHeart, Loader2, Trophy, Users, X } from 'lucide-react';
-import type { AchievementCircle, ChallengeCircleDetail, CircleItem } from '@/lib/social/circles';
+import type { AchievementCircle, ChallengeCircleDetail, ViewerCircle as CircleItem } from '@/lib/social/circles';
 import ImgOr from '@/components/ImgOr';
 import { GroupCircleBody, plainTeeTitle } from '@/components/home/GroupCircleView';
 import { ChallengeCircleBody } from '@/components/home/ChallengeCircleView';

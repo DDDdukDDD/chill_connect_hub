@@ -486,6 +486,23 @@ export async function recentTrips(viewer: Member | null, limit = 10): Promise<Tr
   return [...list.filter((t) => following.has(t.author.id)), ...list.filter((t) => !following.has(t.author.id))].slice(0, limit);
 }
 
+/**
+ * Memories just published by people the viewer follows, for Circles (owner 2026-11-28): within `days`, newest first,
+ * at most `limit`. Visibility is checked as anywhere else (mayView), so a private or held one never shows.
+ */
+export async function friendTripsForCircles(viewer: Member, followingIds: string[], days = 3, limit = 2): Promise<TripSummary[]> {
+  if (!TRIPS_ENABLED || followingIds.length === 0) return [];
+  const db = sql();
+  const rows = await db`
+    select t.*, t.starts_on::text as starts, t.ends_on::text as ends, a.legacy_id as author,
+      coalesce((select array_agg(m.legacy_id) from app.members m where m.id = any(t.tagged_ids)), '{}') as tagged, ${summaryColumns(db)}
+    from app.trips t join app.members a on a.id = t.author_id
+    where t.status = 'published' and t.visibility <> 'private' and a.legacy_id = any(${followingIds})
+      and t.published_at > now() - make_interval(days => ${days})
+    order by t.published_at desc limit ${limit * 3}`;
+  return (await summaries(rows, viewer)).slice(0, limit);
+}
+
 /** Staff: hide or bring back a trip */
 export async function setTripModeration(id: string, status: 'hidden' | 'published'): Promise<void> {
   requireDatabase();
