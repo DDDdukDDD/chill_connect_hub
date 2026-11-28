@@ -46,10 +46,14 @@ const responsive = (src: string) =>
 function FramePhoto({ src, alt, eager }: { src: string; alt: string; eager: boolean }) {
   const [step, setStep] = useState(0);
   const ref = useRef<HTMLImageElement>(null);
+  // Lazy photos fade in as they arrive instead of popping out of the grey frame (owner 2026-11-28); the first photo on
+  // screen (eager) shows at once, since a hidden picture would only delay the page's first big paint
+  const [shown, setShown] = useState(eager);
   const failed = () => setStep((s) => Math.min(s + 1, 2));
   useEffect(() => {
     const img = ref.current;
     if (img?.complete && img.naturalWidth === 0) setStep(1);
+    else if (img?.complete) setShown(true);
   }, []);
   // A new photo gets a new slot (the parent keys it by src), so the steps start over on their own
 
@@ -73,7 +77,8 @@ function FramePhoto({ src, alt, eager }: { src: string; alt: string; eager: bool
       decoding="async"
       draggable={false}
       onError={failed}
-      className="absolute inset-0 h-full w-full object-cover"
+      onLoad={() => setShown(true)}
+      className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 motion-reduce:transition-none ${shown ? 'opacity-100' : 'opacity-0'}`}
     />
   );
 }

@@ -142,7 +142,7 @@ export function MemberLiveHome(props: MemberLiveHomeProps) {
             name={name}
             avatar={props.avatar}
             inserts={feedCards(props, showPicks)}
-            tailUpTo={FIRST_SLOTS[FIRST_SLOTS.length - 1]}
+            tailUpTo={FIRST_SLOTS[FIRST_BLOCKS.indexOf('people')]}
             start={props.feedStart}
             rowLead={
               <>
@@ -403,16 +403,17 @@ function SeatDots({ event }: { event: EventItem }) {
 const seatsLeft = (event: EventItem) => Math.max(0, event.maxParticipants - event.participantsCount);
 
 /** A meetup between the posts, told as an invite from its host: their face, the seats, one way in */
-// Cards between the posts (owner 2026-10-29): after posts 2, 5, 8 and 11, one of each kind in the member's order,
-// then one every six posts, the kinds in turn. Nothing shows twice; a kind that has run out is skipped. Fewer, spaced
-// cards keep the feed about friends. On a short feed the first four go at its end (HomeMomentFeed `tailUpTo`)
-const FIRST_SLOTS = [1, 4, 7, 10];
+// Blocks between the posts (owner 2026-11-28, was a block after each of posts 2 to 5): one block a slot, two friends'
+// posts at least between blocks, so the feed stays about friends. Slots are after posts 3, 6, 9 … 21 (index 2, 5, …),
+// then one every six. The blocks go in this order: a suggestion card, the campaign (phones), a card, people to follow,
+// a card, memories from friends, a card; later slots take the remaining cards, the kinds in turn. A block that has
+// nothing (no campaign, nobody to suggest) leaves its slot empty rather than pulling the next block closer.
+// On a short feed the first blocks go at its end (HomeMomentFeed `tailUpTo`)
+const SLOT_EVERY = 3;
+const FIRST_BLOCKS: ('card' | 'campaign' | 'people' | 'trips')[] = ['card', 'campaign', 'card', 'people', 'card', 'trips', 'card'];
+const FIRST_SLOTS = FIRST_BLOCKS.map((_, i) => 2 + i * SLOT_EVERY);
 const LATER_EVERY = 6;
 const LATER_UNTIL = 70;
-const PHONE_CAMPAIGN_SLOT = FIRST_SLOTS[1];
-const PEOPLE_SLOT = 2;
-/** Trip stories, people one follows first (docs/TRIPS_PLAN.md), after the fourth post (owner 2026-11-27, was the sixth); the row hides itself while there are none */
-const TRIPS_SLOT = 3;
 // How many items one card shows, and the fewest worth a card
 const TAKE: Record<FeedCardKind, number> = { meetup: 1, challenge: 3, fair: 4, spot: 5 };
 const FEWEST: Record<FeedCardKind, number> = { meetup: 1, challenge: 2, fair: 2, spot: 2 };
@@ -432,7 +433,8 @@ function feedCards(props: MemberLiveHomeProps, showPicks: boolean): Record<numbe
   const quests = [...props.quests.filter((q, i) => !q.image || props.quests.findIndex((o) => o.image === q.image) === i), ...props.quests].filter((q, i, all) => all.indexOf(q) === i);
   const lists: Record<FeedCardKind, number> = { meetup: props.meetups.length, challenge: props.quests.length, fair: props.fairs.length, spot: props.spots.length };
   const used: Record<FeedCardKind, number> = { meetup: showPicks ? 3 : 0, challenge: 0, fair: 0, spot: 0 };
-  const slots = [...FIRST_SLOTS];
+  const slotOf = (block: (typeof FIRST_BLOCKS)[number]) => FIRST_SLOTS[FIRST_BLOCKS.indexOf(block)];
+  const slots = FIRST_SLOTS.filter((_, i) => FIRST_BLOCKS[i] === 'card');
   for (let at = FIRST_SLOTS[FIRST_SLOTS.length - 1] + LATER_EVERY; at <= LATER_UNTIL; at += LATER_EVERY) slots.push(at);
   const kinds = props.cardKinds;
   let turn = 0;
@@ -463,31 +465,19 @@ function feedCards(props: MemberLiveHomeProps, showPicks: boolean): Record<numbe
       </section>
     );
   }
-  // People to follow (owner 2026-11-14: the feed suggests friends too), after the second card's post; it hides itself when nobody is left
-  cards[PEOPLE_SLOT] = (
-    <>
-      {cards[PEOPLE_SLOT]}
-      <PeopleToFollow />
-    </>
-  );
-  cards[TRIPS_SLOT] = (
-    <>
-      {cards[TRIPS_SLOT]}
-      <TripsShelf />
-    </>
-  );
-  // Phones have no side column: the campaign comes between the posts, after the first cards, never on top. Joined
+  // People to follow (owner 2026-11-14: the feed suggests friends too); it hides itself when nobody is left
+  cards[slotOf('people')] = <PeopleToFollow />;
+  // Memories from friends, people one follows first (docs/TRIPS_PLAN.md); the row hides itself while there are none
+  cards[slotOf('trips')] = <TripsShelf />;
+  // Phones have no side column: the campaign comes between the posts, after the first card, never on top. Joined
   // ones are circles at the top (CampaignCircles), so the shelf offers only the rest and goes once all are joined
   if (props.campaigns && props.campaignMemberOf && props.onOpenCampaign) {
     const memberOf = props.campaignMemberOf;
     const notJoined = props.campaigns.filter((campaign) => !memberOf(campaign)?.enrolled);
-    cards[PHONE_CAMPAIGN_SLOT] = (
-      <>
-        {cards[PHONE_CAMPAIGN_SLOT]}
-        <section className="lg:hidden py-5 border-b border-slate-200 empty:hidden">
-          <CampaignShelf campaigns={notJoined} memberOf={memberOf} onOpen={props.onOpenCampaign} />
-        </section>
-      </>
+    cards[slotOf('campaign')] = (
+      <section className="lg:hidden py-5 border-b border-slate-200 empty:hidden">
+        <CampaignShelf campaigns={notJoined} memberOf={memberOf} onOpen={props.onOpenCampaign} />
+      </section>
     );
   }
   return cards;
