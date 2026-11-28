@@ -40,7 +40,7 @@ Item template:
     - The player's end grid now asks for 256 px: 240 is not in `images.imageSizes`, so photos kept in `/public` failed there.
   - **Wording:** `tripTag` "ทริป N วัน" → "ความทรงจำ N วัน". The create buttons, the create page, the My Hub section, the feed shelf, the share card and the share text now say ความทรงจำ / เรื่อง. Sub-trips, "ไปตามรอยทริปนี้" and the URL `/trips` are unchanged.
 - **What to do about it:**
-  - 0072 is on dev only. Run it on live before or with the merge: without it the site still reads trips (default pace) but saving a speed fails.
+  - 0072 is applied on dev and on live (owner 2026-11-28).
   - Not walked in a browser or on a phone yet: clip shrinking on iPhone and a 21-clip upload are the main checks.
 
 ### BE-493 · Android: Play Console set up, new upload key, closed test group; privacy policy says how to delete some data (owner 2026-11-27)
