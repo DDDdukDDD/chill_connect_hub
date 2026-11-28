@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
+import { ExampleTrip } from '@/components/trips/ExampleTrip';
 import { localNow, MAX_TRIP_TITLE, type TripVisibility } from '@/lib/trips/story';
 
 export const VISIBILITY_OPTIONS: { value: TripVisibility; label: string; hint: string }[] = [
@@ -77,7 +78,7 @@ export function TripCreate() {
     const json = await res?.json().catch(() => null);
     if (!json?.success) {
       setBusy(false);
-      setError(json?.message || 'สร้างทริปไม่สำเร็จ ลองอีกครั้งนะ');
+      setError(json?.message || 'สร้างไม่สำเร็จ ลองอีกครั้งนะ');
       return;
     }
     router.push(`/trips/${json.id}/edit`);
@@ -87,12 +88,13 @@ export function TripCreate() {
     <MomentsChrome>
       {() => (
         <main className="mx-auto max-w-lg px-4 pb-32 pt-8 sm:pt-12">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">เล่าทริปใหม่</h1>
-          <p className="mt-2 text-sm text-slate-500">ไม่ต้องเป็นทริปใหญ่ แค่วันเสาร์ไปกิน เดินเล่น 3 ที่ ก็เล่าเป็นเรื่องได้ ไปหลายเมืองระบบแบ่งทริปย่อยให้เอง ระหว่างทริป โมเมนต์ที่โพสต์จะเข้าทริปให้เอง</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">เล่าความทรงจำใหม่</h1>
+          <p className="mt-2 text-sm text-slate-500">ทริปเที่ยว วันไปวิ่ง หรือแค่วันเสาร์ไปกิน เดินเล่น 3 ที่ ก็เล่าเป็นเรื่องได้ ไปหลายเมืองระบบแบ่งทริปย่อยให้เอง ระหว่างทริป โมเมนต์ที่โพสต์จะเข้าทริปให้เอง</p>
+          <ExampleTrip className="mt-3" />
 
           <form onSubmit={submit} className="mt-8 space-y-6">
             <label className="block">
-              <span className="text-sm font-semibold text-slate-900">ชื่อทริป</span>
+              <span className="text-sm font-semibold text-slate-900">ชื่อเรื่อง</span>
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -116,7 +118,7 @@ export function TripCreate() {
             </div>
 
             <div>
-              <span className="text-sm font-semibold text-slate-900">ใครเห็นทริปนี้</span>
+              <span className="text-sm font-semibold text-slate-900">ใครเห็นเรื่องนี้</span>
               <div className="mt-2">
                 <VisibilitySwitch value={visibility} onChange={setVisibility} />
                 {visibility === 'public' && <HoldUntilBack checked={holdUntilBack} onChange={setHoldUntilBack} />}
@@ -131,7 +133,7 @@ export function TripCreate() {
               className="flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#2563EB] py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
             >
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-              {busy ? 'กำลังสร้าง…' : 'สร้างทริป แล้วเลือกรูป'}
+              {busy ? 'กำลังสร้าง…' : 'สร้างความทรงจำ แล้วเลือกรูป'}
             </button>
           </form>
         </main>

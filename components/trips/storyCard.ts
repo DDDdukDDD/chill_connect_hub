@@ -143,7 +143,7 @@ export async function drawTripCard(trip: TripView): Promise<Blob | null> {
   ctx.font = `500 34px ${font}`;
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.textAlign = 'right';
-  ctx.fillText('เรื่องเล่าทริป', W - 80, 140);
+  ctx.fillText('ความทรงจำ', W - 80, 140);
   ctx.textAlign = 'left';
 
   // From the bottom up: link, numbers, route, dates, title

@@ -18,7 +18,7 @@ const isPublic = (trip: { status: string; visibility: string; heldUntilBack?: bo
 function describe(trip: NonNullable<Awaited<ReturnType<typeof loadTrip>>>): string {
   const { cities } = tripPlaces(trip);
   return metaDescription(
-    `${trip.intro ? `${trip.intro} — ` : ''}เรื่องเล่าทริปของ ${trip.author.name} ${thaiDateRange(trip.startsOn, trip.endsOn)}${cities.length ? ` · ${cities.join(' → ')}` : ''} · ${visibleItems(trip).length} โมเมนต์`,
+    `${trip.intro ? `${trip.intro} — ` : ''}ความทรงจำของ ${trip.author.name} ${thaiDateRange(trip.startsOn, trip.endsOn)}${cities.length ? ` · ${cities.join(' → ')}` : ''} · ${visibleItems(trip).length} โมเมนต์`,
   );
 }
 

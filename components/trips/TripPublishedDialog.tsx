@@ -44,7 +44,7 @@ export function TripPublishedDialog({ trip, onPlay, onToast, onClose }: { trip: 
             ? 'ทริปนี้เห็นเฉพาะคุณ เปลี่ยนเป็นทุกคนได้ที่หน้าแก้ไขทริป'
             : trip.visibility === 'followers'
               ? 'คนที่ติดตามคุณเห็นแล้ว ส่งให้เพื่อนที่ติดตามคุณได้เลย'
-              : 'ส่งให้เพื่อนดูเรื่องเล่าทริปนี้กัน'}
+              : 'ส่งให้เพื่อนดูความทรงจำนี้กัน'}
         </p>
       </div>
 
@@ -63,7 +63,7 @@ export function TripPublishedDialog({ trip, onPlay, onToast, onClose }: { trip: 
               </button>
             </li>
             <li>
-              <button type="button" onClick={done(() => openLineShare(`${trip.title}\nเรื่องเล่าทริปของฉันใน Chillwaa\n${url}`))} className={row}>
+              <button type="button" onClick={done(() => openLineShare(`${trip.title}\nความทรงจำของฉันใน Chillwaa\n${url}`))} className={row}>
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#06C755] text-white" aria-hidden>
                   <MessageCircle className="size-5" />
                 </span>
