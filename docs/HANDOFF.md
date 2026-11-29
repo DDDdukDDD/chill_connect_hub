@@ -20,6 +20,10 @@ Item template:
 
 ---
 
+### BE-501 · Memory clips sharper and never black; memories tab as wide as moments (owner 2026-11-29)
+- **What changed:** `compressClip` takes a size (`ClipSize`); memory clips use `MEMORY_CLIP_SIZE` (1080 px, quality high), posts keep 720 px medium. `uploadTripClip` takes the cover from the H.264 copy, and refuses a clip that this browser can neither shrink nor draw ("เครื่องนี้เปิดคลิปนี้ไม่ได้ ลองเพิ่มจากมือถือที่ถ่ายคลิปนี้"), instead of uploading an iPhone HEVC original that plays black. Home ความทรงจำ tab uses the wide grid page (`gridMode`) like โมเมนต์.
+- **What to do about it:** Duke's 5 clips added from a computer are HEVC originals: delete and add again from the phone.
+
 ### BE-500 · Memories tab: small start button, place route on tiles; tester's 20 songs (owner 2026-11-29)
 - **What changed:** Home ความทรงจำ tab starts a memory from a small "+ เล่าความทรงจำ" button above the grid (no big first tile). `TripFeedCard` badge shows the cities ("เกียวโต → โอซาก้า"), falling back to "ความทรงจำ n วัน"; the days move to the date line. Merged tester's e93cd71: 20 CC0 travel/memory songs in `lib/media/musicLibrary.ts` (`CC0_MEMORY_SONGS`), files in `public/music/`.
 - **Note:** friends' new memories as feed posts (BE-498) are not on production until `claude` is merged to `main`; they show only for people the viewer follows, published in the last 7 days, never one's own.
