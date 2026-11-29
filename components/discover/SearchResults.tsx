@@ -47,6 +47,13 @@ export function SectionTitle({ children, action }: { children: React.ReactNode; 
   );
 }
 
+/** The challenges' heading follows what it holds: ชาเลนจ์, กิจกรรม, or both (BE-505) */
+const sectionLabel = (kind: HitKind, list: SearchHit[]): string => {
+  if (kind !== 'challenges') return KIND_LABEL[kind];
+  const fun = list.filter((hit) => hit.fun).length;
+  return fun === 0 ? KIND_LABEL[kind] : fun === list.length ? 'กิจกรรม' : 'ชาเลนจ์ · กิจกรรม';
+};
+
 /** A place, ตี้, อีเวนต์ or challenge: its picture (or the pillar's icon), the title and one short line */
 export function HitRow({ hit, kind, onPick }: { hit: SearchHit; kind: HitKind; onPick: () => void }) {
   const look = HIT_LOOK[kind];
@@ -61,7 +68,7 @@ export function HitRow({ hit, kind, onPick }: { hit: SearchHit; kind: HitKind; o
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold text-slate-900 truncate">{hit.title}</span>
         <span className="block text-xs text-slate-500 truncate">
-          <span className={`font-semibold ${look.ink}`}>{KIND_LABEL[kind]}</span>
+          <span className={`font-semibold ${look.ink}`}>{hit.fun ? 'กิจกรรม' : KIND_LABEL[kind]}</span>
           {hit.subtitle ? ` · ${hit.subtitle}` : ''}
         </span>
       </span>
@@ -233,8 +240,8 @@ export function SearchResults({ query, onNavigate, enabled = true, province, bef
     }
     const list: SearchHit[] = result[kind];
     return list.length > 0 ? (
-      <section key={kind} aria-label={KIND_LABEL[kind]}>
-        <SectionTitle>{KIND_LABEL[kind]}</SectionTitle>
+      <section key={kind} aria-label={sectionLabel(kind, list)}>
+        <SectionTitle>{sectionLabel(kind, list)}</SectionTitle>
         {list.map((hit) => <HitRow key={hit.href} hit={hit} kind={kind} onPick={pick} />)}
       </section>
     ) : null;

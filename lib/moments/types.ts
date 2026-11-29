@@ -221,6 +221,8 @@ export interface MomentAchievement {
   title: string;
   current: number;
   total: number;
+  /** A กิจกรรมสนุกๆ (BE-505): the line says ทำกิจกรรม, not พิชิตชาเลนจ์. Older posts have no flag */
+  fun?: boolean;
 }
 
 /** How one hashtag is used across public posts (a post counts once, however often it repeats the tag) */

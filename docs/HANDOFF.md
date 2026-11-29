@@ -20,6 +20,20 @@ Item template:
 
 ---
 
+### BE-506 · กิจกรรมสนุกๆ say กิจกรรม everywhere, not only on their page (owner 2026-11-29)
+- **What changed:** the rest of BE-505, so a กิจกรรมสนุกๆ is never called ชาเลนจ์. Helpers `questWord` / `groupWord` in `lib/questDisplay.ts`.
+  - Circles: the Circle's quest carries `fun` (`CircleQuest`, `circleQuest()` in `lib/social/circles.ts`; `CircleDetail.quest.fun` in `circleActions.ts`). Every line in `Circles.tsx`, `ChallengeCircleView.tsx` and `CircleViewer.tsx` uses the item's word (ทำกิจกรรม…, กิจกรรมนี้จบแล้ว, ดูกิจกรรม…). "ที่คุณทำอยู่" uses one word when all items agree, none when they mix.
+  - Post line: `MomentAchievement.fun` set when the post is made (`lib/social/achievement.ts`); `AchievementLine` says "ทำกิจกรรม …" instead of "พิชิตชาเลนจ์ …". Older posts keep their line.
+  - My Hub: the doing list and the schedule rows say กิจกรรม for them.
+  - Home feed: the "ชาเลนจ์ยอดฮิตตอนนี้" cards hold real challenges only.
+  - Search: "ชาเลนจ์กำลังฮิต" holds real challenges only; a fun hit's row says กิจกรรม, and the section heading says ชาเลนจ์, กิจกรรม or "ชาเลนจ์ · กิจกรรม" by what it holds (`SearchHit.fun`).
+  - Detail pages: "อื่นที่น่าลอง" shows the same kind only and never first steps (`lib/social/questDetail.ts`), its link goes to กิจกรรม for fun pages; the desktop top bar highlights กิจกรรม there (`Navbar` honours `activeTab === 'explore'` under /challenges/).
+  - Kept on purpose: their badges (members who finished keep what they earned) and the aggregate "เริ่มชาเลนจ์ N คน" counts in the live strip.
+- **Checked:** dev at 390: detail page related list and bottom bar; search API (`q=คาเฟ่ลับ` → the fun hit flagged, hot list without fun). Circles and My Hub not walked signed in (type-checked only).
+- **What to do about it:** nothing beyond BE-505's live script.
+
+---
+
 ### BE-505 · กิจกรรมสนุกๆ moved from challenges to กิจกรรม (owner 2026-11-29)
 - **What changed:** owner: many challenges were plain one-post activities, not challenges and not ตี้; name กิจกรรมสนุกๆ, home = the กิจกรรม tab. `ChallengeQuest.kind?: 'fun'` (stored in `details`, no migration), helpers `isFunActivity` / `isFirstStep` in `lib/questDisplay.ts`.
   - /challenges lists only real challenges (counts, tabs, filters, list and grid); first steps (`rule.actions`) leave it too (they stay in onboarding and My Hub); "ที่ฉันทำอยู่" still shows all joined.

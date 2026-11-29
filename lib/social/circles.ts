@@ -1,3 +1,4 @@
+import type { ChallengeQuest } from '@/data/mockData';
 import { cacheManager } from '../cache';
 import { db } from '../db';
 import { USE_POSTGRES, sql } from '../db/postgres/client';
@@ -47,7 +48,7 @@ export interface AchievementCircle {
   isMe: boolean;
   kind: 'finish' | 'step' | 'doing';
   /** Doing circles show the challenge's picture: the reader's own face three times says nothing */
-  quest: { id: string; title: string; image?: string };
+  quest: CircleQuest;
   current?: number;
   total?: number;
   /** The post a step circle opens (finishes open the challenge) */
@@ -66,7 +67,7 @@ export interface ChallengeCircle {
   kind: 'challenge';
   /** A hot challenge suggested to a reader who follows few people: how many people are doing it */
   suggested?: { total: number };
-  quest: { id: string; title: string; image?: string };
+  quest: CircleQuest;
   /** Closest first */
   people: AchievementCircle[];
   /** How many of them finished it */
@@ -112,6 +113,10 @@ export async function findQuest(id: string) {
 }
 
 /** A challenge's picture as its page shows it: many official challenges carry only the badge cover (owner 2026-11-18: Sound Bath opened with no picture) */
+/** The challenge as a Circle shows it; `fun` = a กิจกรรมสนุกๆ (BE-505), so the words say กิจกรรม, not ชาเลนจ์ */
+export interface CircleQuest { id: string; title: string; image?: string; fun?: boolean }
+export const circleQuest = (quest: ChallengeQuest): CircleQuest => ({ id: quest.id, title: quest.title, image: questPicture(quest), ...(quest.kind === 'fun' && { fun: true }) });
+
 export const questPicture = (quest: { image?: string; badgeCoverImg?: string }): string | undefined => quest.badgeCoverImg || quest.image || undefined;
 
 /** A new step or finish shows in Circles at once on this server, instead of after the minute the list is kept */
@@ -120,15 +125,15 @@ export const forgetCircles = () => cacheManager.invalidateTag('achievements');
 /** Finishes and challenge-line posts into Circles, dropping challenges that are drafts or gone */
 async function toRaw(finishes: { memberId: string; questId: string; finishedAt: string }[], steps: Awaited<ReturnType<typeof momentRepository.recentAchievements>>): Promise<Raw[]> {
   // A post's line counts only while its challenge can be seen (not a draft, not kept to its maker), under the challenge's own id
-  const live = new Map<string, { id: string; title: string; image?: string }>();
+  const live = new Map<string, CircleQuest>();
   for (const id of new Set(steps.map((s) => s.achievement.questId))) {
     const quest = await findQuest(id);
-    if (quest && quest.status !== 'draft' && quest.audience !== 'me') live.set(id, { id: quest.id, title: quest.title, image: questPicture(quest) });
+    if (quest && quest.status !== 'draft' && quest.audience !== 'me') live.set(id, circleQuest(quest));
   }
-  const titles = new Map<string, { id: string; title: string; image?: string }>();
+  const titles = new Map<string, CircleQuest>();
   for (const id of new Set(finishes.map((f) => f.questId))) {
     const quest = await db.findQuestById(id);
-    if (quest && quest.status !== 'draft' && quest.audience !== 'me') titles.set(id, { id, title: quest.title, image: questPicture(quest) });
+    if (quest && quest.status !== 'draft' && quest.audience !== 'me') titles.set(id, { ...circleQuest(quest), id });
   }
   return [
     ...finishes.flatMap((f): Raw[] =>
@@ -231,7 +236,7 @@ async function doingOf(memberId: string, shown: Set<string>, max: number): Promi
     if (items.length >= max) break;
     const quest = await db.findQuestById(join.questId);
     if (!quest || quest.status === 'ended' || quest.status === 'draft') continue;
-    items.push({ id: `d:${join.questId}:${memberId}`, memberId, kind: 'doing', quest: { id: join.questId, title: quest.title, image: questPicture(quest) }, href: `/challenges/${encodeURIComponent(join.questId)}`, at: join.joinedAt });
+    items.push({ id: `d:${join.questId}:${memberId}`, memberId, kind: 'doing', quest: { ...circleQuest(quest), id: join.questId }, href: `/challenges/${encodeURIComponent(join.questId)}`, at: join.joinedAt });
   }
   return items;
 }

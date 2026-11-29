@@ -118,7 +118,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   const chrome = (content: React.ReactNode, bottomBar?: React.ReactNode) => (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col font-sans">
       <Navbar
-        activeTab={activeTab}
+        activeTab={isFun ? "explore" : activeTab}
         setActiveTab={setActiveTab}
         isLoggedIn={isLoggedIn}
         isAuthReady={isAuthReady}
@@ -818,7 +818,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
         </div>
       </div>
 
-      <RelatedChallengeTiles title={`${W}อื่นที่น่าลอง`} allHref="/challenges" titleClassName={SECTION_TITLE} quests={detail.related ?? []} />
+      <RelatedChallengeTiles title={`${W}อื่นที่น่าลอง`} allHref={isFun ? "/this-week" : "/challenges"} titleClassName={SECTION_TITLE} quests={detail.related ?? []} />
 
       {isLeaveOpen && (
         <DialogShell onClose={() => setIsLeaveOpen(false)} size="sm" title={`ยกเลิก${W}นี้ใช่ไหม`} subtitle={tracked ? 'ที่ที่คุณไปมาแล้วยังนับอยู่ กลับมาร่วมใหม่ได้ทุกเมื่อก่อนหมดเขต' : 'กลับมาร่วมใหม่ได้ทุกเมื่อก่อนหมดเขต'}>

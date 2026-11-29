@@ -1,5 +1,6 @@
 'use client';
 
+import { questWord } from '@/lib/questDisplay';
 import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -150,7 +151,7 @@ function MyHubContent() {
         // Not started yet is not under way: it waits in the schedule on its first day
         const isRunning = quest && !quest.startsInDays && quest.status !== 'ended' && (quest.daysRemaining === undefined || quest.daysRemaining > 0);
         // A challenge done by plan counts stamps, on the member's own weeks, so it has no days left to show here
-        return progress.joined && !progress.completed && isRunning ? [{ ...progress, isPlan: Boolean(quest.plan), daysRemaining: quest.plan ? undefined : quest.daysRemaining }] : [];
+        return progress.joined && !progress.completed && isRunning ? [{ ...progress, isPlan: Boolean(quest.plan), daysRemaining: quest.plan ? undefined : quest.daysRemaining, kind: quest.kind }] : [];
       }),
     [myRewards.quests, questCatalog]
   );
@@ -475,7 +476,8 @@ function MyHubContent() {
           id: questId,
           title: q.title || 'ชาเลนจ์กิจกรรม',
           category: q.category || 'chill',
-          tag: q.badgeLabel || 'ชาเลนจ์',
+          tag: q.badgeLabel || questWord(q),
+          funActivity: q.kind === 'fun',
           date: questRangeDate,
           time: 'ตลอดวัน (ชาเลนจ์ต่อเนื่อง)',
           location: q.targetGoal || 'เช็คอินตามพิกัดเป้าหมาย',
@@ -735,7 +737,7 @@ function MyHubContent() {
     if ((ev as any).eventType === 'challenge' || ev.id.startsWith('quest-')) {
       return {
         pillar: 'quests' as const,
-        label: 'ชาเลนจ์',
+        label: (ev as any).funActivity ? 'กิจกรรม' : 'ชาเลนจ์',
         dotColor: 'bg-[#7C3AED]',
         badgeBg: 'bg-purple-50',
         badgeText: 'text-purple-700',
@@ -1036,7 +1038,7 @@ function MyHubContent() {
                 <span className="min-w-0 flex-1 space-y-1.5">
                   <span className="block text-[11px] font-bold text-[#6D28D9]">
                     <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#7C3AED] mr-1.5 align-middle" aria-hidden="true" />
-                    ชาเลนจ์
+                    {questWord(challenge)}
                   </span>
                   <span className="block text-sm font-bold text-slate-900 truncate group-hover:underline">{challenge.title}</span>
                   <span className="flex items-center gap-3">
