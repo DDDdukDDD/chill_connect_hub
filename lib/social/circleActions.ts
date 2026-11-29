@@ -92,7 +92,7 @@ export interface CircleDetail {
   kind: 'finish' | 'step' | 'doing';
   person: { id: string; name: string; avatar?: string };
   isMe: boolean;
-  quest: { id: string; title: string; image?: string; open: boolean };
+  quest: { id: string; title: string; image?: string; open: boolean; fun?: boolean };
   current?: number;
   total?: number;
   /** The post's photo (see finishMoment); otherwise the challenge cover */
@@ -220,7 +220,7 @@ export async function circleDetail(reader: Member, id: string): Promise<CircleDe
     kind: parsed.kind,
     person: { id: person.id, name: tidyDisplayName(person.displayName).trim() || person.displayName, ...(person.avatarUrl ? { avatar: person.avatarUrl } : {}) },
     isMe,
-    quest: { id: quest.id, title: quest.title, ...(picture ? { image: picture } : {}), open },
+    quest: { id: quest.id, title: quest.title, ...(picture ? { image: picture } : {}), open, ...(quest.kind === 'fun' && { fun: true }) },
     ...(parsed.current !== undefined ? { current: parsed.current, total: parsed.total } : {}),
     ...(parsed.image || picture ? { image: parsed.image || picture } : {}),
     ...(parsed.momentId ? { momentId: parsed.momentId } : {}),

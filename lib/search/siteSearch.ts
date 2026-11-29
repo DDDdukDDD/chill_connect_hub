@@ -1,4 +1,5 @@
 import type { EventItem, ChallengeQuest } from '@/data/mockData';
+import { isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import type { LifestyleSpotItem } from '@/data/spotsData';
 import { formatEventDateRange, isClosedToJoin, isEventEnded, isEventMatchingTimeFilter } from '@/lib/dateUtils';
 import { ALL_PROVINCES, eventInProvince, fairSearchText, isQuestOpen, matchesQuery, meetupSearchText, questSearchText, spotInProvince, spotSearchText } from '@/lib/discoverMatch';
@@ -26,6 +27,8 @@ export interface SearchHit {
   subtitle: string;
   image?: string;
   href: string;
+  /** A กิจกรรมสนุกๆ among the challenges (BE-505): its row says กิจกรรม */
+  fun?: boolean;
 }
 
 export interface SearchPerson {
@@ -109,9 +112,10 @@ const eventHit = (event: EventItem, base: '/community' | '/events'): SearchHit =
 const questHit = (quest: ChallengeQuest): SearchHit => ({
   id: quest.id,
   title: quest.title,
-  subtitle: quest.participantsCount ? `${thaiCount(quest.participantsCount)} คนกำลังทำ` : quest.targetGoal || 'ชาเลนจ์',
+  subtitle: quest.participantsCount ? `${thaiCount(quest.participantsCount)} คนกำลังทำ` : quest.targetGoal || (isFunActivity(quest) ? '' : 'ชาเลนจ์'),
   image: quest.image || quest.badgeCoverImg || undefined,
   href: `/challenges/${encodeURIComponent(quest.id)}`,
+  ...(isFunActivity(quest) && { fun: true }),
 });
 
 export interface SearchOptions {
@@ -225,8 +229,9 @@ export async function searchStart(viewer: Member | null, provinceHint?: string):
     .map(({ e, base }) => eventHit(e, base));
   return {
     people: people.map((p) => ({ id: p.id, name: p.displayName, avatar: p.avatarUrl ?? '', isFollowing: false })),
+    // "ชาเลนจ์กำลังฮิต": real challenges only (BE-505)
     challenges: quests
-      .filter(isQuestOpen)
+      .filter((quest) => isQuestOpen(quest) && !isFunActivity(quest) && !isFirstStep(quest))
       .sort((a, b) => (b.participantsCount ?? 0) - (a.participantsCount ?? 0))
       .slice(0, START_ROWS)
       .map(questHit),

@@ -380,6 +380,8 @@ Returns active/ended public quests (drafts and private quests hidden).
 
 Response `200`: `{ success: true, quests: ChallengeQuest[], pagination: Pagination }`. Cache: `s-maxage=60`.
 
+_2026-11-29 (BE-505):_ a quest may carry `kind: 'fun'` (a กิจกรรมสนุกๆ: one outing, one post; kept in `details`, set by `db/set-fun-activities.mjs`). Absent = a challenge. The API returns both; /challenges leaves `kind: 'fun'` and first steps (`rule.actions`) out of its list, and กิจกรรม (/this-week) shows the fun ones in their own row.
+
 **The catalog is the only source (BE-042, BE-043).** `/challenges` also shows this endpoint only; the four quests once typed into that page are seed quests now. The homepage challenge row (`components/CommunityChallengeBar.tsx`) shows what this endpoint returns and keeps no list of its own. The sample quests live in `MOCK_CHALLENGES` (`data/mockData.ts`); a store written earlier is given each new seed quest once on start, and the ids already given are kept in `questSeedIds` in `data/discovery_content.json`, so a seed quest staff deleted does not come back. The cover photo is `badgeCoverImg`.
 
 **Quest lifecycle (computed by the server on every read, never stored):**

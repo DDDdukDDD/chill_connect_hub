@@ -404,7 +404,7 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
           <EventDateList kind="meetups" events={filteredEvents} />
         ) : paginatedEvents.length > 0 ? (
           // The landing's tiles at the landing's widths, plus a line for host, rating and price (owner 2026-10-27)
-          <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-1">
+          <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-1">
             {paginatedEvents.map((event) => (
               <li key={event.id}>{tileFor(event, event.id === sponsoredId)}</li>
             ))}

@@ -14,7 +14,7 @@ export function AchievementLine({ achievement, onDark = false, className = '' }:
       className={`group flex items-center gap-1.5 min-w-0 text-[13px] font-semibold ${onDark ? 'text-white pointer-events-auto' : 'text-[#6D28D9]'} ${className}`}
     >
       <Trophy className={`w-4 h-4 shrink-0 ${onDark ? '' : 'text-[#7C3AED]'}`} aria-hidden="true" />
-      <span className="min-w-0 truncate group-hover:underline underline-offset-4">พิชิตชาเลนจ์ {achievement.title}</span>
+      <span className="min-w-0 truncate group-hover:underline underline-offset-4">{achievement.fun ? 'ทำกิจกรรม' : 'พิชิตชาเลนจ์'} {achievement.title}</span>
       <span className="shrink-0 whitespace-nowrap tabular-nums">· {done ? 'ครบแล้ว' : `${achievement.current}/${achievement.total}`}</span>
     </Link>
   );

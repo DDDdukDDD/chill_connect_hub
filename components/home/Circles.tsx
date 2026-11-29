@@ -1,5 +1,6 @@
 'use client';
 
+import { groupWord, questWord } from '@/lib/questDisplay';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, LayoutGrid, Loader2, Play, Trophy, UserPlus } from 'lucide-react';
@@ -254,7 +255,7 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, onTo
       )}
       {ongoingOpen && (
         <AllCirclesSheet
-          title="ชาเลนจ์ที่คุณทำอยู่"
+          title={`${groupWord(ongoing.map((item) => item.quest))}ที่คุณทำอยู่`}
           items={ongoing}
           render={(item) => (
             <AchievementRowCircle
@@ -319,7 +320,8 @@ function OngoingCircle({ items, onOpen }: { items: AchievementCircle[]; onOpen: 
   const pictures = items.map((item) => item.quest.image).filter((src): src is string => Boolean(src)).slice(0, 4);
   const cell = (index: number) => (pictures.length === 2 || (pictures.length === 3 && index === 0) ? 'row-span-2' : '');
   const tile = <span className="w-full h-full bg-orange-50 flex items-center justify-center"><Trophy className="w-4 h-4 text-[#C2410C]" aria-hidden="true" /></span>;
-  const label = `ชาเลนจ์ที่คุณทำอยู่ ${items.length} อย่าง`;
+  const word = groupWord(items.map((item) => item.quest));
+  const label = `${word}ที่คุณทำอยู่ ${items.length} อย่าง`;
   return (
     <li className="shrink-0 w-[80px]">
       <button type="button" onClick={onOpen} aria-label={label} title={label} className="group w-full flex flex-col items-center gap-1.5 rounded-2xl cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#2563EB]">
@@ -343,7 +345,7 @@ function OngoingCircle({ items, onOpen }: { items: AchievementCircle[]; onOpen: 
             ทำอยู่ {items.length}
           </span>
         </span>
-        <span className={`w-full text-center text-xs line-clamp-2 leading-tight ${NAME_MINE}`} aria-hidden="true">ชาเลนจ์ที่ทำอยู่</span>
+        <span className={`w-full text-center text-xs line-clamp-2 leading-tight ${NAME_MINE}`} aria-hidden="true">{word}ที่ทำอยู่</span>
       </button>
     </li>
   );
@@ -366,10 +368,10 @@ function AchievementRowCircle({ item, seen: faded, onOpen }: { item: Achievement
     const picture = item.isMe ? item.quest.image || item.person.avatar : item.person.avatar;
     // The badge in words: "2/3" alone says nothing to someone new (owner 2026-11-13)
     const meaning = doing
-      ? `ชาเลนจ์ที่คุณทำอยู่: ${item.quest.title}`
+      ? `${questWord(item.quest)}ที่คุณทำอยู่: ${item.quest.title}`
       : done
-        ? `${item.isMe ? 'คุณ' : name} พิชิตชาเลนจ์ ${item.quest.title} ครบแล้ว · ${item.timeAgo}`
-        : `${item.isMe ? 'คุณ' : name} ทำชาเลนจ์ ${item.quest.title} ไปแล้ว ${item.current} จาก ${item.total} ขั้น · ${item.timeAgo}`;
+        ? `${item.isMe ? 'คุณ' : name} ${item.quest.fun ? 'ทำกิจกรรม' : 'พิชิตชาเลนจ์'} ${item.quest.title} ครบแล้ว · ${item.timeAgo}`
+        : `${item.isMe ? 'คุณ' : name} ทำ${questWord(item.quest)} ${item.quest.title} ไปแล้ว ${item.current} จาก ${item.total} ขั้น · ${item.timeAgo}`;
     // A challenge I finished is gold, apart from the orange of what I am still doing (owner 2026-11-20)
     const ring = faded ? 'bg-slate-200' : `bg-linear-to-tr ${item.isMe ? (done ? RING_DONE : RING_MINE) : RING_FRIENDS}`;
     const badge = item.isMe ? (done ? BADGE_DONE : BADGE_MINE) : done ? 'bg-[#F59E0B] text-white' : 'bg-[#1D4ED8] text-white';

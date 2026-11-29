@@ -20,6 +20,55 @@ Item template:
 
 ---
 
+### BE-506 · กิจกรรมสนุกๆ say กิจกรรม everywhere, not only on their page (owner 2026-11-29)
+- **What changed:** the rest of BE-505, so a กิจกรรมสนุกๆ is never called ชาเลนจ์. Helpers `questWord` / `groupWord` in `lib/questDisplay.ts`.
+  - Circles: the Circle's quest carries `fun` (`CircleQuest`, `circleQuest()` in `lib/social/circles.ts`; `CircleDetail.quest.fun` in `circleActions.ts`). Every line in `Circles.tsx`, `ChallengeCircleView.tsx` and `CircleViewer.tsx` uses the item's word (ทำกิจกรรม…, กิจกรรมนี้จบแล้ว, ดูกิจกรรม…). "ที่คุณทำอยู่" uses one word when all items agree, none when they mix.
+  - Post line: `MomentAchievement.fun` set when the post is made (`lib/social/achievement.ts`); `AchievementLine` says "ทำกิจกรรม …" instead of "พิชิตชาเลนจ์ …". Older posts keep their line.
+  - My Hub: the doing list and the schedule rows say กิจกรรม for them.
+  - Home feed: the "ชาเลนจ์ยอดฮิตตอนนี้" cards hold real challenges only.
+  - Search: "ชาเลนจ์กำลังฮิต" holds real challenges only; a fun hit's row says กิจกรรม, and the section heading says ชาเลนจ์, กิจกรรม or "ชาเลนจ์ · กิจกรรม" by what it holds (`SearchHit.fun`).
+  - Detail pages: "อื่นที่น่าลอง" shows the same kind only and never first steps (`lib/social/questDetail.ts`), its link goes to กิจกรรม for fun pages; the desktop top bar highlights กิจกรรม there (`Navbar` honours `activeTab === 'explore'` under /challenges/).
+  - Kept on purpose: their badges (members who finished keep what they earned) and the aggregate "เริ่มชาเลนจ์ N คน" counts in the live strip.
+- **Checked:** dev at 390: detail page related list and bottom bar; search API (`q=คาเฟ่ลับ` → the fun hit flagged, hot list without fun). Circles and My Hub not walked signed in (type-checked only).
+- **What to do about it:** nothing beyond BE-505's live script.
+
+---
+
+### BE-505 · กิจกรรมสนุกๆ moved from challenges to กิจกรรม (owner 2026-11-29)
+- **What changed:** owner: many challenges were plain one-post activities, not challenges and not ตี้; name กิจกรรมสนุกๆ, home = the กิจกรรม tab. `ChallengeQuest.kind?: 'fun'` (stored in `details`, no migration), helpers `isFunActivity` / `isFirstStep` in `lib/questDisplay.ts`.
+  - /challenges lists only real challenges (counts, tabs, filters, list and grid); first steps (`rule.actions`) leave it too (they stay in onboarding and My Hub); "ที่ฉันทำอยู่" still shows all joined.
+  - กิจกรรม (/this-week): new row "กิจกรรมสนุกๆ" after ที่เที่ยว; "ชาเลนจ์ยอดนิยม" keeps only real challenges.
+  - /challenges/[id] for a กิจกรรมสนุกๆ: label กิจกรรมสนุกๆ on the photo, กิจกรรม instead of ชาเลนจ์ in every line (ร่วมกิจกรรมนี้…), back link and breadcrumb JSON-LD to กิจกรรม, phone bar highlights กิจกรรม. Same engine, XP, joins.
+  - `db/set-fun-activities.mjs` marks 13 launch items by `coverSlug` (#คาเฟ่ลับ, #จุดชมวิวยามเย็น, #วันหยุดสายอาร์ต, #สวนเขียวกลางเมือง, #ตลาดสุดสัปดาห์, มื้อเยียวยาใจวันศุกร์, 15 วิ พาเที่ยว, ภาพล่าสุดที่ทำให้ยิ้มได้, ทริปที่ยังคิดถึง, ร้านประจำ, ป้ายยา, โมเมนต์ดีที่สุดของปี 2026, ลองทำสิ่งที่ไม่เคยทำ); applied on dev (13/13). A dry run (read only) on live also finds all 13. Checked at 390 on dev: the row, the detail page.
+  - Not changed yet: Circles, My Hub, search and the "อื่นที่น่าลอง" list on detail pages (it still shows first steps) still call them ชาเลนจ์; their badges stay.
+- **What to do about it:** after merge, owner runs on live: `node db/set-fun-activities.mjs` (expect 13) then `--apply`.
+
+---
+
+### BE-504 · TASK for the office notebook (2026-11-30): get the iPhone app ready to submit to App Store review (owner 2026-11-29)
+- **Why now:** owner flies to China 4-12 Dec; submit before 4 Dec. A first review often comes back, so there is time for 2-3 rounds before the 2027-01-01 launch. When submitting choose **"Manually release this version"**: approval waits until the owner releases it on launch day. App Store Connect and Apple mail work in China.
+- **Already in place:** native push (4.2), Sign in with Apple (4.8), account deletion in the app (settings → ลบบัญชี), `/privacy`, TestFlight builds pass (docs/IOS_APP.md).
+- **Before submitting, in order of importance:**
+  1. **Demo account for App Review:** an @chillwaa.com email with a password (reviewers are abroad and cannot use LINE). Give it something to see: 1-2 joined challenges, a few moments, one memory. An empty account risks "incomplete app" (2.1). The owner creates it on live (never test data on live from a script); Claude writes the steps.
+  2. **Real iPhone checks (owner):** a notice arrives and opens the right page; the share button opens the iPhone share sheet; sign up with Apple, then delete the account and see Chillwaa gone from Settings › Apple ID › Sign in with Apple (LAUNCH_CHECKLIST lines on push/share and Apple deletion).
+  3. **Store listing:** 6.9" screenshots (owner's iPhone), Thai description, privacy "nutrition label" (what we collect: email, name, photos/clips, location of posts, etc.), age rating.
+  4. **Review notes (English):** short note that the app has native push, the system share sheet and Sign in with Apple, plus the demo login. Lowers the 4.2 risk.
+- **What Claude on the office notebook does:** draft the Thai description, the English review notes and the privacy-label answers from what the code really stores (check `lib/` and the DB schema, not guesses); write the demo-account steps for the owner. Screenshots and iPhone checks need the owner's phone. Put drafts in `docs/IOS_APP.md` (section "App Store listing") and post a `BE-###` when done.
+
+---
+
+### BE-503 · Card rows closer on phones (owner 2026-11-29)
+- **What changed:** the card grids on /community, /events, /spots, /challenges (and their loading skeleton) use `gap-y-6 sm:gap-y-8`: 24 px between rows on phones, 32 px from `sm` up as before. Side margins and gaps between cards unchanged.
+- **What to do about it:** nothing.
+
+---
+
+### BE-502 · Cached detail pages no longer turn dynamic while they rebuild (owner 2026-11-29)
+- **What changed:** Vercel logs showed "Page changed from static to dynamic" for `/challenges/[id]` and `/spots/[id]` (since BE-481). When a cached page (BE-472) rebuilt, it read a list snapshot from R2 through `r2Fetch` (`lib/media/r2.ts`), which sent `cache: 'no-store'`; Next.js marks a page dynamic on that and the rebuild failed (visitors kept the old copy). `r2Fetch` now sends no `cache` option: a signed fetch without one is still never kept in Next's data cache (checked in `next/dist/server/lib/patch-fetch.js`, "auto no cache"), and it does not switch the page to dynamic. Uploads, deletes and the snapshot write use the same call and behave as before.
+- **What to do about it:** after the next batch merge to `main`, check Vercel logs for the "static to dynamic" line on those two routes over a day; it should be gone. Not reproduced locally (needs a rebuild after a list change, 5 to 10 minutes).
+
+---
+
 ### BE-501 · Memory clips sharper and never black; memories tab as wide as moments (owner 2026-11-29)
 - **What changed:** `compressClip` takes a size (`ClipSize`); memory clips use `MEMORY_CLIP_SIZE` (1080 px, quality high), posts keep 720 px medium. `uploadTripClip` takes the cover from the H.264 copy, and refuses a clip that this browser can neither shrink nor draw ("เครื่องนี้เปิดคลิปนี้ไม่ได้ ลองเพิ่มจากมือถือที่ถ่ายคลิปนี้"), instead of uploading an iPhone HEVC original that plays black. Home ความทรงจำ tab uses the wide grid page (`gridMode`) like โมเมนต์.
 - **What to do about it:** Duke's 5 clips added from a computer are HEVC originals: delete and add again from the phone.

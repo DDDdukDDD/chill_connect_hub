@@ -1,3 +1,4 @@
+import { db } from '../db';
 import { momentRepository } from '../moments';
 import { evidencePassed } from '../moments/evidence';
 import type { Moment, MomentAchievement } from '../moments/types';
@@ -13,7 +14,18 @@ import { forgetCircles } from './circles';
  * posting form opened from that challenge (its Circle or page) names it as `questId`, which wins when several count.
  * Worked out once here and kept on the post, so no feed ever reads progress.
  */
+/** Marks a กิจกรรมสนุกๆ (BE-505) so the line under the post uses its word */
+async function withKind(achievement: MomentAchievement | undefined): Promise<MomentAchievement | undefined> {
+  if (!achievement) return achievement;
+  const quest = await db.findQuestById(achievement.questId);
+  return quest?.kind === 'fun' ? { ...achievement, fun: true } : achievement;
+}
+
 export async function achievementFor(memberId: string, moment: Moment, questId?: string): Promise<MomentAchievement | undefined> {
+  return withKind(await lineFor(memberId, moment, questId));
+}
+
+async function lineFor(memberId: string, moment: Moment, questId?: string): Promise<MomentAchievement | undefined> {
   const { quests } = await progressOf(memberId);
   if (moment.targetId && isVisitTargetType(moment.targetType) && evidencePassed(moment)) {
     const target = { targetType: moment.targetType, targetId: moment.targetId };

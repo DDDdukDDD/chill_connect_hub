@@ -1,5 +1,6 @@
 'use client';
 
+import { isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { TripsShelf } from '@/components/trips/TripsShelf';
 import { FriendMemoryPosts } from '@/components/trips/FriendMemoryPosts';
 import { SuggestedTripCard } from '@/components/trips/SuggestedTripCard';
@@ -436,8 +437,10 @@ function feedCards(props: MemberLiveHomeProps, showPicks: boolean): Record<numbe
     </>
   );
   // Different pictures first: two challenges with the same photo side by side look fake (as the ตี้ picks, tester 2026-11-09)
-  const quests = [...props.quests.filter((q, i) => !q.image || props.quests.findIndex((o) => o.image === q.image) === i), ...props.quests].filter((q, i, all) => all.indexOf(q) === i);
-  const lists: Record<FeedCardKind, number> = { meetup: props.meetups.length, challenge: props.quests.length, fair: props.fairs.length, spot: props.spots.length };
+  // Real challenges only under a ชาเลนจ์ heading (BE-505): กิจกรรมสนุกๆ live on กิจกรรม, first steps in My Hub
+  const realQuests = props.quests.filter((q) => !isFunActivity(q) && !isFirstStep(q));
+  const quests = [...realQuests.filter((q, i) => !q.image || realQuests.findIndex((o) => o.image === q.image) === i), ...realQuests].filter((q, i, all) => all.indexOf(q) === i);
+  const lists: Record<FeedCardKind, number> = { meetup: props.meetups.length, challenge: realQuests.length, fair: props.fairs.length, spot: props.spots.length };
   const used: Record<FeedCardKind, number> = { meetup: showPicks ? 3 : 0, challenge: 0, fair: 0, spot: 0 };
   const slotOf = (block: (typeof FIRST_BLOCKS)[number]) => FIRST_SLOTS[FIRST_BLOCKS.indexOf(block)];
   const slots = FIRST_SLOTS.filter((_, i) => FIRST_BLOCKS[i] === 'card');

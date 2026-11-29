@@ -9,7 +9,7 @@ import { Navbar } from '@/components/Navbar';
 import { SiteFooter } from '@/components/SiteFooter';
 import { MobileNav } from '@/components/MobileNav';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
-import { getQuestBrandReward } from '@/lib/questDisplay';
+import { getQuestBrandReward, isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { matchesQuery, questSearchText } from '@/lib/discoverMatch';
 import { ChallengeTile, prizeReasons } from '@/components/ChallengeTile';
 import { SponsoredBadge } from '@/components/SponsoredBadge';
@@ -113,7 +113,10 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
   // Points and the progress of challenges that count visits come from the account (GET /api/rewards)
   const myRewards = useMyRewards(isLoggedIn);
   const userXp = myRewards.balance;
-  const questList = useMemo(() => withRealProgress(storedQuestList, myRewards.quests), [storedQuestList, myRewards.quests]);
+  const allQuests = useMemo(() => withRealProgress(storedQuestList, myRewards.quests), [storedQuestList, myRewards.quests]);
+  // Only real challenges here (owner 2026-11-29): กิจกรรมสนุกๆ live on กิจกรรม (/this-week), first steps in onboarding
+  // and My Hub. "ที่ฉันทำอยู่" still shows everything the member joined.
+  const questList = useMemo(() => (mineOnly ? allQuests : allQuests.filter((quest) => !isFunActivity(quest) && !isFirstStep(quest))), [allQuests, mineOnly]);
 
   useEffect(() => {
     if (initialQuests) return;
@@ -397,7 +400,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
                 ) : (
                 <>
                   {/* The landing's tiles at the landing's widths, so moving between the pages feels the same (owner 2026-10-27) */}
-                  <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-4">
+                  <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-4">
                   {shownQuests.map((quest, i) => {
                     const isJoined = joinedQuestIds.includes(quest.id);
                     const mine = isJoined ? myRewards.quests.find((progress) => progress.questId === quest.id) : undefined;

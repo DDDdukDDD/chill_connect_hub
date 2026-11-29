@@ -6,6 +6,22 @@ const shortYear = (d: Date) => String((d.getFullYear() + 543) % 100).padStart(2,
 const dayMonth = (d: Date) => `${d.getDate()} ${THAI_MONTHS_SHORT[d.getMonth()]}`;
 
 /** "1 พ.ย. – 6 ธ.ค. 69", or "1 พ.ย. 69 – 31 ม.ค. 70" across a new year; empty without both dates */
+/** A กิจกรรมสนุกๆ: one outing and one post, not a challenge (owner 2026-11-29) */
+export const isFunActivity = (quest: Pick<ChallengeQuest, 'kind'>): boolean => quest.kind === 'fun';
+
+/** The word for one item: กิจกรรม for a กิจกรรมสนุกๆ (a Circle's quest carries `fun`), else ชาเลนจ์ */
+export const questWord = (quest: { kind?: string; fun?: boolean } | null | undefined): 'กิจกรรม' | 'ชาเลนจ์' =>
+  quest?.fun || quest?.kind === 'fun' ? 'กิจกรรม' : 'ชาเลนจ์';
+
+/** For a group of items: one word when they agree, none when they mix (ชาเลนจ์ + กิจกรรม) */
+export const groupWord = (quests: { kind?: string; fun?: boolean }[]): string => {
+  const words = new Set(quests.map(questWord));
+  return words.size === 1 ? [...words][0] : '';
+};
+
+/** A new member's first step (like, follow, save, join): shown in onboarding and My Hub, not in the challenge list */
+export const isFirstStep = (quest: Pick<ChallengeQuest, 'rule'>): boolean => Boolean(quest.rule?.actions);
+
 export function questDateRange(quest: Pick<ChallengeQuest, 'startDate' | 'endDate'>): string {
   const from = parseQuestDate(quest.startDate, false);
   const to = parseQuestDate(quest.endDate, true);
