@@ -15,7 +15,7 @@ import { compressImage } from '@/lib/media/compressor';
 import { photoUploadForm } from '@/lib/media/uploadPhoto';
 import { readPhotoFacts } from '@/lib/media/exif';
 import { clipFrame, plainCover, readClipDuration, readClipRecordedAt, withClipType } from '@/lib/media/clip';
-import { canShrinkClips, compressClip } from '@/lib/media/clipCompress';
+import { canShrinkClips, compressClip, MEMORY_CLIP_SIZE } from '@/lib/media/clipCompress';
 import { uploadClip } from '@/components/moments/publishMoment';
 import { TripMomentPicker } from '@/components/trips/TripMomentPicker';
 import { DateRangeField } from '@/components/DateRangeField';
@@ -102,10 +102,15 @@ async function uploadTripClip(picked: File): Promise<Record<string, unknown>> {
   const end = Math.min(seconds ?? MAX_VIDEO_SECONDS, MAX_VIDEO_SECONDS);
   const recorded = await readClipRecordedAt(file);
   const takenLocal = localNow(new Date(recorded ?? (file.lastModified || Date.now())));
-  const small = canShrinkClips() ? await compressClip(file, 0, end).catch(() => null) : null;
+  const small = canShrinkClips() ? await compressClip(file, 0, end, undefined, {}, MEMORY_CLIP_SIZE).catch(() => null) : null;
   const send = small?.file ?? file;
   if (send.size > MAX_VIDEO_BYTES) throw new Error(`คลิปใหญ่เกิน ${MAX_VIDEO_BYTES / 1024 / 1024}MB`);
-  const still = (await clipFrame(file, Math.min(0.5, end / 2))) ?? plainCover();
+  // The still comes from the H.264 copy when there is one: this device made it, so it can always draw it
+  const frame = (small ? await clipFrame(small.file, Math.min(0.5, end / 2)) : null) ?? (await clipFrame(file, Math.min(0.5, end / 2)));
+  // Neither shrunk nor drawable: this browser cannot read the clip (often an iPhone HEVC .mov on a computer), and the
+  // original would play as a black box for most people (owner 2026-11-29, five clips added from a computer)
+  if (!small && !frame) throw new Error('เครื่องนี้เปิดคลิปนี้ไม่ได้ ลองเพิ่มจากมือถือที่ถ่ายคลิปนี้');
+  const still = frame ?? plainCover();
   const poster = await upload(new File([await (await fetch(still)).blob()], 'clip-cover.jpg', { type: 'image/jpeg' }));
   const url = await uploadClip(send);
   if (!url) throw new Error('ตอนนี้ยังอัปโหลดคลิปไม่ได้');

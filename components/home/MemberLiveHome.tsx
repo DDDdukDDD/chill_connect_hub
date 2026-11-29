@@ -88,7 +88,8 @@ export function MemberLiveHome(props: MemberLiveHomeProps) {
   // The mode picked last time comes back on this device (owner 2026-11-26): someone who browses ค้นพบ is not sent to
   // สำหรับคุณ every visit. Read after the first paint, since the server's first page is สำหรับคุณ
   const [feedView, setFeedViewState] = useState<FeedView>('foryou');
-  const gridMode = feedView === 'discover';
+  // ความทรงจำ is a grid too: the same wide page as โมเมนต์, so its tiles are the same size (owner 2026-11-29: too cramped)
+  const gridMode = feedView === 'discover' || feedView === 'memories';
   const setFeedView = (view: FeedView) => {
     setFeedViewState(view);
     try {
