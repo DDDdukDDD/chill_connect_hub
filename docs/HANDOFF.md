@@ -20,6 +20,12 @@ Item template:
 
 ---
 
+### BE-503 · Card rows closer on phones (owner 2026-11-29)
+- **What changed:** the card grids on /community, /events, /spots, /challenges (and their loading skeleton) use `gap-y-6 sm:gap-y-8`: 24 px between rows on phones, 32 px from `sm` up as before. Side margins and gaps between cards unchanged.
+- **What to do about it:** nothing.
+
+---
+
 ### BE-502 · Cached detail pages no longer turn dynamic while they rebuild (owner 2026-11-29)
 - **What changed:** Vercel logs showed "Page changed from static to dynamic" for `/challenges/[id]` and `/spots/[id]` (since BE-481). When a cached page (BE-472) rebuilt, it read a list snapshot from R2 through `r2Fetch` (`lib/media/r2.ts`), which sent `cache: 'no-store'`; Next.js marks a page dynamic on that and the rebuild failed (visitors kept the old copy). `r2Fetch` now sends no `cache` option: a signed fetch without one is still never kept in Next's data cache (checked in `next/dist/server/lib/patch-fetch.js`, "auto no cache"), and it does not switch the page to dynamic. Uploads, deletes and the snapshot write use the same call and behave as before.
 - **What to do about it:** after the next batch merge to `main`, check Vercel logs for the "static to dynamic" line on those two routes over a day; it should be gone. Not reproduced locally (needs a rebuild after a list change, 5 to 10 minutes).
