@@ -52,6 +52,19 @@ export function HoldUntilBack({ checked, onChange }: { checked: boolean; onChang
   );
 }
 
+/** Owner 2026-11-29: when someone was where can be unsafe to show; readers then see the day only */
+export function HideTimes({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="mt-3 flex cursor-pointer items-start gap-3">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-5 shrink-0 cursor-pointer accent-[#2563EB]" />
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-slate-900">ซ่อนเวลาที่ถ่าย</span>
+        <span className="block text-xs text-slate-500">คนอื่นจะเห็นแค่วัน ไม่รู้ว่าคุณอยู่ที่ไหนตอนกี่โมง</span>
+      </span>
+    </label>
+  );
+}
+
 export const inputClass = 'w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-base text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]';
 
 /** /trips/new: a name and the days, nothing else; photos come in the editor */

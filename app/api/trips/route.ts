@@ -25,7 +25,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, trips: await tripsOf(viewer.id, viewer) }, { headers: NO_STORE });
     }
     const author = params.get('author');
-    const trips = author ? await tripsOf(author.slice(0, 100), viewer) : await recentTrips(viewer, 10);
+    // ?feed=1: the Home ความทรงจำ tab, more and further back than the feed's shelf
+    const trips = author ? await tripsOf(author.slice(0, 100), viewer) : params.get('feed') ? await recentTrips(viewer, 24, 365) : await recentTrips(viewer, 10);
     return NextResponse.json({ success: true, trips }, { headers: NO_STORE });
   } catch (error) {
     return tripFailure(error, 'list');

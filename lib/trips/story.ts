@@ -63,6 +63,8 @@ export interface TripView {
   musicId?: string;
   /** How fast photos move on in the player (owner 2026-11-28) */
   pace: TripPace;
+  /** The author hides the time of day (owner 2026-11-29): readers get each photo's day only, `takenLocal` at 00:00 */
+  hideTimes: boolean;
   items: TripItemView[];
   publishedAt?: string;
   createdAt: string;
@@ -350,8 +352,8 @@ export function thaiDateRange(from: string, to: string): string {
   return `${fd} ${THAI_MONTHS[fm - 1]} ${year(fy)} – ${td} ${THAI_MONTHS[tm - 1]} ${year(ty)}`;
 }
 
-/** "ความทรงจำ 10 วัน", or "เรื่องสั้น" for one day; not "ทริป", since a story can be a run or a day out (owner 2026-11-28) */
-export const tripTag = (trip: Pick<TripView, 'startsOn' | 'endsOn'>) => (tripLength(trip) > 1 ? `ความทรงจำ ${tripLength(trip)} วัน` : 'เรื่องสั้น');
+/** "ความทรงจำ 10 วัน", one day too: one word on every screen, not "ทริป" (a story can be a run or a day out, owner 2026-11-28) nor "เรื่องสั้น" (owner 2026-11-29) */
+export const tripTag = (trip: Pick<TripView, 'startsOn' | 'endsOn'>) => `ความทรงจำ ${tripLength(trip)} วัน`;
 
 /** The phone's wall-clock time now as "YYYY-MM-DDTHH:MM" (browser only) */
 export function localNow(date = new Date()): string {

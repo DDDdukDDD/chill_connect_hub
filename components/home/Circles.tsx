@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, LayoutGrid, Play, Trophy, UserPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutGrid, Loader2, Play, Trophy, UserPlus } from 'lucide-react';
 import { DialogShell } from '@/components/auth/DialogShell';
 import { FollowRow } from '@/components/home/onboardingFirstStep';
 import type { AchievementCircle, CircleItem, TripCircle, ViewerCircle } from '@/lib/social/circles';
@@ -19,6 +19,8 @@ import { AllCirclesSheet } from '@/components/home/AllCirclesSheet';
 
 // The memory player loads only when a memory Circle is tapped
 const TripPlayer = dynamic(() => import('@/components/trips/TripPlayer').then((m) => m.TripPlayer), { ssr: false });
+const FollowTripDialog = dynamic(() => import('@/components/trips/FollowTripDialog').then((m) => m.FollowTripDialog), { ssr: false });
+import { shareTrip } from '@/lib/trips/share';
 import { ACHIEVEMENTS_ROW_MAX } from '@/lib/social/socialRules';
 import { BADGE_DONE, BADGE_MINE, NAME_DONE, NAME_MINE, RING_DONE, RING_FRIENDS, RING_MINE } from '@/components/home/circleLook';
 
@@ -37,7 +39,7 @@ const FIND_PEOPLE_KEY = 'circles-find-people';
  * A tap opens the Circle (CircleViewer, round A 2026-11-16): who did what, who else is doing it, and one button to do it
  * too. Nothing shows until someone has achieved something.
  */
-export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead, refreshKey = 0 }: {
+export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, onToast, lead, refreshKey = 0 }: {
   initial?: CircleItem[];
   /** The row ends with "หาเพื่อน" (the reader follows few people; GET /api/circles `findPeople`) */
   initialFindPeople?: boolean;
@@ -49,6 +51,8 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead
   onPost?: (quest: { id: string; title: string; withPlace?: boolean }) => void;
   /** Goes up after the member posted: the row is asked again, so a new step shows */
   refreshKey?: number;
+  /** The feed's toast: a memory that would not open, a copied share link */
+  onToast?: (message: string) => void;
 }) {
   // From the server with the page (app/page.tsx), so the row never pops in above posts already on screen
   const [items, setItems] = useState<CircleItem[]>(() => initial ?? recall<CircleItem[]>(MEMORY_KEY) ?? []);
@@ -101,15 +105,26 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead
   }, [initial, initialFindPeople, refreshKey, stale, load]);
   // A friend's memory plays in the trip player at once (owner 2026-11-28); every other Circle opens the viewer
   const [playing, setPlaying] = useState<TripView | null>(null);
+  // The memory being fetched: its Circle spins, and further taps wait (a slow line opened it twice)
+  const [opening, setOpening] = useState<string | null>(null);
+  // "ไปตามรอยทริปนี้" from the end screen opens the same planner as the memory's page
+  const [following, setFollowing] = useState<TripView | null>(null);
+  const toast = (message: string) => onToast?.(message);
   const viewerItems = useMemo(() => ordered.filter((item): item is ViewerCircle => item.kind !== 'trip'), [ordered]);
   const open = (index: number) => {
     const item = ordered[index];
     if (item?.kind !== 'trip') return setOpenAt(index);
+    if (opening) return;
     markSeen(item.id);
+    setOpening(item.id);
     void fetch(`/api/trips/${item.tripId}`, { cache: 'no-store' })
       .then((res) => res.json())
-      .then((json) => json?.trip && setPlaying(json.trip as TripView))
-      .catch(() => undefined);
+      .then((json) => {
+        if (json?.trip) setPlaying(json.trip as TripView);
+        else toast(json?.message || 'เปิดความทรงจำนี้ไม่ได้ ลองอีกครั้งนะ');
+      })
+      .catch(() => toast('เปิดความทรงจำนี้ไม่ได้ ลองอีกครั้งนะ'))
+      .finally(() => setOpening(null));
   };
   // Past ACHIEVEMENTS_ROW_MAX the row ends with "ดูทั้งหมด" (Circles at scale, owner 2026-11-18): a list of every Circle
   const [allOpen, setAllOpen] = useState(false);
@@ -176,8 +191,8 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead
           const divider = afterMine && !isOwnCircle(item) ? (
             <li key={`divider-${item.id}`} aria-hidden="true" className={`shrink-0 self-start mt-[14px] w-px h-11 bg-slate-200 first:hidden ${afterLead ? 'lg:hidden' : ''}`} />
           ) : null;
-          if (divider) return [divider, rowCircle(item, faded, () => open(index))];
-          return rowCircle(item, faded, () => open(index));
+          if (divider) return [divider, rowCircle(item, faded, () => open(index), opening === item.id)];
+          return rowCircle(item, faded, () => open(index), opening === item.id);
         })}
         {hiddenCount > 0 && (
           <Circle
@@ -231,7 +246,7 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead
             };
             if (item.kind === 'group') return <GroupRowCircle key={item.id} item={item} seen={faded} onOpen={pick} />;
             if (item.kind === 'challenge') return <ChallengeRowCircle key={item.id} item={item} seen={faded} onOpen={pick} />;
-            if (item.kind === 'trip') return <TripRowCircle key={item.id} item={item} seen={faded} onOpen={pick} />;
+            if (item.kind === 'trip') return <TripRowCircle key={item.id} item={item} seen={faded} busy={opening === item.id} onOpen={pick} />;
             return <AchievementRowCircle key={item.id} item={item} seen={faded} onOpen={pick} />;
           }}
           onClose={() => setAllOpen(false)}
@@ -255,7 +270,20 @@ export function Circles({ initial, initialFindPeople, onOpenMoment, onPost, lead
           onClose={() => setOngoingOpen(false)}
         />
       )}
-      {playing && <TripPlayer trip={playing} onClose={() => setPlaying(null)} />}
+      {/* The end screen leads on as on the memory's page: share, follow it, a heart. Circles show only to members, so
+          nothing here needs a sign-in */}
+      {playing && (
+        <TripPlayer
+          trip={playing}
+          onClose={() => setPlaying(null)}
+          actions={{
+            onShare: () => shareTrip(playing, toast),
+            ...(!playing.isOwner && playing.status === 'published' ? { onFollow: () => { setPlaying(null); setFollowing(playing); } } : {}),
+            like: { isLoggedIn: true, requireLogin: () => undefined },
+          }}
+        />
+      )}
+      {following && <FollowTripDialog trip={following} plan={following} onClose={() => setFollowing(null)} onToast={toast} />}
       {openAt !== null && ordered[openAt] && ordered[openAt].kind !== 'trip' && (
         <CircleViewer
           items={viewerItems}
@@ -321,10 +349,10 @@ function OngoingCircle({ items, onOpen }: { items: AchievementCircle[]; onOpen: 
   );
 }
 
-function rowCircle(item: CircleItem, faded: boolean, onOpen: () => void) {
+function rowCircle(item: CircleItem, faded: boolean, onOpen: () => void, busy = false) {
   if (item.kind === 'group') return <GroupRowCircle key={item.id} item={item} seen={faded} onOpen={onOpen} />;
   if (item.kind === 'challenge') return <ChallengeRowCircle key={item.id} item={item} seen={faded} onOpen={onOpen} />;
-  if (item.kind === 'trip') return <TripRowCircle key={item.id} item={item} seen={faded} onOpen={onOpen} />;
+  if (item.kind === 'trip') return <TripRowCircle key={item.id} item={item} seen={faded} busy={busy} onOpen={onOpen} />;
   return <AchievementRowCircle key={item.id} item={item} seen={faded} onOpen={onOpen} />;
 }
 
@@ -468,7 +496,7 @@ function fadeMask(more: { left: boolean; right: boolean }): React.CSSProperties 
  * A friend's new memory in the row (owner 2026-11-28): its cover in a friend's blue ring, the friend's face on the
  * corner, a "เล่า" badge; a tap plays the story
  */
-function TripRowCircle({ item, seen: faded, onOpen }: { item: TripCircle; seen: boolean; onOpen: () => void }) {
+function TripRowCircle({ item, seen: faded, busy = false, onOpen }: { item: TripCircle; seen: boolean; busy?: boolean; onOpen: () => void }) {
   const meaning = `${item.person.name} เล่าความทรงจำ ${item.title} · ${item.timeAgo}`;
   const ring = faded ? 'bg-slate-200' : `bg-linear-to-tr ${RING_FRIENDS}`;
   const cover = safeImageSrc(item.cover ? optimizedImage(item.cover, 128) : undefined);
@@ -488,6 +516,11 @@ function TripRowCircle({ item, seen: faded, onOpen }: { item: TripCircle; seen: 
         <span className={`relative rounded-full p-[3px] ${ring}`}>
           <span className="block rounded-full bg-white p-[2px]">
             {cover ? <ImgOr src={cover} fallback={fallback} className="h-16 w-16 rounded-full bg-slate-100 object-cover transition-[filter] group-hover:brightness-95" /> : fallback}
+            {busy && (
+              <span className="absolute inset-[5px] flex items-center justify-center rounded-full bg-white/60" aria-hidden="true">
+                <Loader2 className="h-6 w-6 animate-spin text-[#1D4ED8]" />
+              </span>
+            )}
           </span>
           {face && (
             <span className="absolute -right-2 -top-1" aria-hidden="true">
