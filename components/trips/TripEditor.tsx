@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeftRight, Check, CheckSquare, ChevronLeft, ChevronRight, Eye, Sparkles, EyeOff, ImagePlus, Loader2, MapPin, MessageCircle, MessageSquareText, Music, Pencil, Play, Plus, Star, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, Check, CheckSquare, ChevronLeft, ChevronRight, GripVertical, Eye, Sparkles, EyeOff, ImagePlus, Loader2, MapPin, MessageCircle, MessageSquareText, Music, Pencil, Play, Plus, Star, Trash2, X } from 'lucide-react';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
 import { MusicPicker } from '@/components/moments/MusicPicker';
 import { openLineShare } from '@/components/moments/lineInvite';
@@ -354,26 +354,116 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     toast(failed ? `ทำไม่สำเร็จ ${failed} รูป ลองอีกครั้งนะ` : done);
   };
 
-  const moveItem = async (dayItems: TripItemView[], index: number, step: -1 | 1, toast: (m: string) => void) => {
-    const a = dayItems[index];
-    const b = dayItems[index + step];
-    if (!a || !b || busy) return;
-    const send = (item: TripItemView, takenLocal: string) =>
-      fetch(`/api/trips/${trip.id}/items/${item.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ takenLocal }) })
-        .then((r) => r.json())
-        .then((j) => Boolean(j?.success))
-        .catch(() => false);
-    setBusy(a.id);
-    let ok: boolean;
-    if (a.takenLocal.slice(0, 16) === b.takenLocal.slice(0, 16)) {
-      const [y, mo, d, h, mi] = a.takenLocal.split(/[-T:]/).map(Number);
-      ok = await send(a, localNow(new Date(y, mo - 1, d, h, mi + step)));
-    } else {
-      ok = (await Promise.all([send(a, b.takenLocal), send(b, a.takenLocal)])).every(Boolean);
+  /**
+   * A day's photos in a new order (owner 2026-11-29: drag and drop, not ‹ ›). The story plays by the time each photo
+   * was taken, so the day keeps its own times and hands them out in the new order; only photos whose time changes are
+   * saved. Two photos at the same minute get a minute apart, so the order holds.
+   */
+  const reorderDay = async (dayItems: TripItemView[], from: number, to: number, toast: (m: string) => void) => {
+    if (from === to || busy || !dayItems[from] || to < 0 || to >= dayItems.length) return;
+    const order = [...dayItems];
+    const [moved] = order.splice(from, 1);
+    order.splice(to, 0, moved);
+    const times: string[] = [];
+    for (const item of dayItems) {
+      const t = item.takenLocal.slice(0, 16);
+      const prev = times[times.length - 1];
+      if (prev && t <= prev) {
+        const [y, mo, d, h, mi] = prev.split(/[-T:]/).map(Number);
+        times.push(localNow(new Date(y, mo - 1, d, h, mi + 1)).slice(0, 16));
+      } else times.push(t);
     }
+    const changes = order.map((item, k) => ({ item, takenLocal: times[k] })).filter((c) => c.item.takenLocal.slice(0, 16) !== c.takenLocal);
+    setBusy(moved.id);
+    const ok = (
+      await Promise.all(
+        changes.map((c) =>
+          fetch(`/api/trips/${trip.id}/items/${c.item.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ takenLocal: c.takenLocal }) })
+            .then((r) => r.json())
+            .then((j) => Boolean(j?.success))
+            .catch(() => false)
+        )
+      )
+    ).every(Boolean);
     await refresh();
     setBusy('');
     if (!ok) toast('ย้ายรูปไม่สำเร็จ ลองอีกครั้งนะ');
+  };
+
+  // Drag to reorder: a finger holds a photo a moment to pick it up (a quick swipe still scrolls the page), a mouse picks
+  // it up at once; the others slide aside while it moves, and letting go saves the new order
+  const [drag, setDrag] = useState<{ day: string; from: number; to: number; id: string } | null>(null);
+  // A move that did not save, said in the arrange line (the listeners run outside the page's toast)
+  const [moveNote, setMoveNote] = useState('');
+  const dragRef = useRef<{ day: string; from: number; to: number; id: string; x: number; y: number; live: boolean; timer?: number } | null>(null);
+  const daysRef = useRef<{ day: string; items: TripItemView[] }[]>([]);
+  const startDrag = (e: React.PointerEvent, day: string, index: number, id: string) => {
+    if (!arranging || busy || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const d = { day, from: index, to: index, id, x: e.clientX, y: e.clientY, live: false } as NonNullable<typeof dragRef.current>;
+    dragRef.current = d;
+    const lift = () => {
+      d.live = true;
+      setDrag({ day, from: index, to: index, id });
+      navigator.vibrate?.(10);
+    };
+    if (e.pointerType === 'mouse') lift();
+    else d.timer = window.setTimeout(lift, 220);
+  };
+  useEffect(() => {
+    if (!arranging) return;
+    const end = () => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      if (!d) return;
+      window.clearTimeout(d.timer);
+      if (!d.live) return;
+      const items = daysRef.current.find((x) => x.day === d.day)?.items;
+      if (!items || d.from === d.to) return setDrag(null);
+      // The new order stays on screen while it saves (no snap back), set down, no longer lifted
+      setDrag({ day: d.day, from: d.from, to: d.to, id: '' });
+      void reorderDay(items, d.from, d.to, setMoveNote).finally(() => setDrag(null));
+    };
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      if (!d.live) {
+        // Moved before the hold finished: that was a scroll
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) {
+          window.clearTimeout(d.timer);
+          dragRef.current = null;
+        }
+        return;
+      }
+      const tile = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('[data-arrange-day]') as HTMLElement | null;
+      if (!tile || tile.dataset.arrangeDay !== d.day) return;
+      const to = Number(tile.dataset.arrangeIndex);
+      if (Number.isInteger(to) && to !== d.to) {
+        d.to = to;
+        setDrag({ day: d.day, from: d.from, to, id: d.id });
+      }
+    };
+    // While a photo is held the page must not scroll under the finger
+    const holdStill = (e: TouchEvent) => dragRef.current?.live && e.preventDefault();
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    document.addEventListener('touchmove', holdStill, { passive: false });
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      document.removeEventListener('touchmove', holdStill);
+    };
+    // reorderDay reads the latest trip through refresh; the listeners only need to follow the mode
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arranging]);
+  /** The day as it shows while a photo is being dragged: already in the order letting go would save */
+  const shown = (day: string, items: TripItemView[]) => {
+    if (!drag || drag.day !== day) return items;
+    const order = [...items];
+    const [moved] = order.splice(drag.from, 1);
+    order.splice(drag.to, 0, moved);
+    return order;
   };
 
   // Every day that has photos, hidden ones too; names come from the story so the editor shows what viewers will see
@@ -394,6 +484,9 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     });
     return { days: list, partCount: parts.length };
   }, [trip]);
+  useEffect(() => {
+    daysRef.current = days;
+  }, [days]);
   const suggestions = useMemo(() => legsFromPhotos(trip), [trip]);
 
   const outside = trip.items.filter((i) => i.takenLocal.slice(0, 10) < trip.startsOn || i.takenLocal.slice(0, 10) > trip.endsOn).length;
@@ -635,7 +728,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
               ) : (
                 <>
                   <span className="text-sm text-slate-700">
-                    {mode === 'arrange' ? 'กด ‹ › เพื่อย้ายรูปในวันเดียวกัน' : selected.size ? `เลือกแล้ว ${selected.size} รูป` : 'แตะรูปที่จะเลือก'}
+                    {mode === 'arrange' ? moveNote || 'แตะค้างที่รูปแล้วลากไปวางในวันเดียวกัน' : selected.size ? `เลือกแล้ว ${selected.size} รูป` : 'แตะรูปที่จะเลือก'}
                   </span>
                   {mode === 'select' && selected.size > 0 && (
                     <>
@@ -739,8 +832,15 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                 <span className="pb-0.5 text-xs text-slate-500">{thaiShortDate(day)} · {items.length} รูป</span>
               </div>
               <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {items.map((item, index) => (
-                  <li key={item.id} className="relative">
+                {shown(day, items).map((item, index) => (
+                  <li
+                    key={item.id}
+                    data-arrange-day={arranging ? day : undefined}
+                    data-arrange-index={arranging ? index : undefined}
+                    onPointerDown={arranging ? (e) => { setMoveNote(''); startDrag(e, day, index, item.id); } : undefined}
+                    onContextMenu={arranging ? (e) => e.preventDefault() : undefined}
+                    className={`relative ${arranging ? 'cursor-grab select-none [-webkit-touch-callout:none] transition-transform duration-150' : ''} ${drag?.id === item.id ? 'z-10 scale-105 cursor-grabbing rounded-xl shadow-xl ring-2 ring-[#2563EB]' : ''}`}
+                  >
                     <button
                       type="button"
                       onClick={() => (mode === 'select' ? toggleSelected(item.id) : mode === 'view' && setOpenItem(item))}
@@ -749,7 +849,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                       aria-label={`${mode === 'select' ? 'เลือก' : 'แก้'}${item.kind === 'video' ? 'คลิป' : 'รูป'}เวลา ${timeOf(item.takenLocal)}`}
                     >
                       <span className={`relative block aspect-square overflow-hidden rounded-xl bg-slate-100 ${item.hidden ? 'opacity-40' : ''} ${selected.has(item.id) ? 'outline outline-4 -outline-offset-4 outline-[#2563EB]' : ''}`}>
-                        <img src={optimizedImage(itemPicture(item), 320)} alt="" loading="lazy" className="size-full object-cover" />
+                        <img src={optimizedImage(itemPicture(item), 320)} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
                         {item.kind === 'video' && (
                           <span className="absolute inset-0 flex items-center justify-center">
                             <span className="flex size-9 items-center justify-center rounded-full bg-black/45 text-white">
@@ -770,14 +870,20 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                       </span>
                     )}
                     {arranging ? (
-                      <span className="absolute inset-x-1.5 bottom-1.5 flex justify-between">
-                        <button type="button" disabled={index === 0 || Boolean(busy)} onClick={() => moveItem(items, index, -1, showToast)} aria-label="ย้ายไปก่อนหน้า" className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-sm transition hover:bg-white disabled:invisible">
-                          <ChevronLeft className="size-4" />
-                        </button>
-                        <button type="button" disabled={index === items.length - 1 || Boolean(busy)} onClick={() => moveItem(items, index, 1, showToast)} aria-label="ย้ายไปถัดไป" className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-sm transition hover:bg-white disabled:invisible">
-                          <ChevronRight className="size-4" />
-                        </button>
-                      </span>
+                      <>
+                        {/* Dragged by hand; the grip says so. Keyboard users still move a photo one place with these */}
+                        <span aria-hidden className="pointer-events-none absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-full bg-black/50 text-white">
+                          <GripVertical className="size-4" />
+                        </span>
+                        <span className="absolute inset-x-1.5 bottom-1.5 flex justify-between">
+                          <button type="button" disabled={index === 0 || Boolean(busy)} onClick={() => reorderDay(items, index, index - 1, showToast)} aria-label="ย้ายไปก่อนหน้า" className="sr-only flex size-8 items-center justify-center rounded-full bg-white text-slate-900 shadow-sm focus:not-sr-only">
+                            <ChevronLeft className="size-4" />
+                          </button>
+                          <button type="button" disabled={index === items.length - 1 || Boolean(busy)} onClick={() => reorderDay(items, index, index + 1, showToast)} aria-label="ย้ายไปถัดไป" className="sr-only flex size-8 items-center justify-center rounded-full bg-white text-slate-900 shadow-sm focus:not-sr-only">
+                            <ChevronRight className="size-4" />
+                          </button>
+                        </span>
+                      </>
                     ) : mode === 'select' ? (
                       <span aria-hidden className={`pointer-events-none absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full border-2 ${selected.has(item.id) ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white bg-black/25'}`}>
                         {selected.has(item.id) && <Check className="size-3.5" />}

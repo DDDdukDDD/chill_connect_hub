@@ -1341,7 +1341,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
               {sort === value && <span className="absolute inset-x-6 sm:inset-x-4 -bottom-px h-0.5 rounded-full bg-slate-900" aria-hidden="true" />}
             </button>
           ))}
-          <div ref={moreRef} className="relative shrink-0">
+          <div ref={moreRef} className="relative ml-auto shrink-0">
             {(() => {
               const picked = MORE.find(([value]) => value === sort);
               return (
