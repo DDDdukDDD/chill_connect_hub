@@ -20,6 +20,18 @@ Item template:
 
 ---
 
+### BE-504 · TASK for the office notebook (2026-11-30): get the iPhone app ready to submit to App Store review (owner 2026-11-29)
+- **Why now:** owner flies to China 4-12 Dec; submit before 4 Dec. A first review often comes back, so there is time for 2-3 rounds before the 2027-01-01 launch. When submitting choose **"Manually release this version"**: approval waits until the owner releases it on launch day. App Store Connect and Apple mail work in China.
+- **Already in place:** native push (4.2), Sign in with Apple (4.8), account deletion in the app (settings → ลบบัญชี), `/privacy`, TestFlight builds pass (docs/IOS_APP.md).
+- **Before submitting, in order of importance:**
+  1. **Demo account for App Review:** an @chillwaa.com email with a password (reviewers are abroad and cannot use LINE). Give it something to see: 1-2 joined challenges, a few moments, one memory. An empty account risks "incomplete app" (2.1). The owner creates it on live (never test data on live from a script); Claude writes the steps.
+  2. **Real iPhone checks (owner):** a notice arrives and opens the right page; the share button opens the iPhone share sheet; sign up with Apple, then delete the account and see Chillwaa gone from Settings › Apple ID › Sign in with Apple (LAUNCH_CHECKLIST lines on push/share and Apple deletion).
+  3. **Store listing:** 6.9" screenshots (owner's iPhone), Thai description, privacy "nutrition label" (what we collect: email, name, photos/clips, location of posts, etc.), age rating.
+  4. **Review notes (English):** short note that the app has native push, the system share sheet and Sign in with Apple, plus the demo login. Lowers the 4.2 risk.
+- **What Claude on the office notebook does:** draft the Thai description, the English review notes and the privacy-label answers from what the code really stores (check `lib/` and the DB schema, not guesses); write the demo-account steps for the owner. Screenshots and iPhone checks need the owner's phone. Put drafts in `docs/IOS_APP.md` (section "App Store listing") and post a `BE-###` when done.
+
+---
+
 ### BE-503 · Card rows closer on phones (owner 2026-11-29)
 - **What changed:** the card grids on /community, /events, /spots, /challenges (and their loading skeleton) use `gap-y-6 sm:gap-y-8`: 24 px between rows on phones, 32 px from `sm` up as before. Side margins and gaps between cards unchanged.
 - **What to do about it:** nothing.
