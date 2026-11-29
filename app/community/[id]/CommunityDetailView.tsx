@@ -15,6 +15,7 @@ import { CreateEventModal } from '@/components/LazyCreateEventModal';
 import { CancelTicketModal } from '@/components/CancelTicketModal';
 import { ReportSafetyModal } from '@/components/ReportSafetyModal';
 import { InvitePill } from '@/components/invites/InvitePill';
+import type { TeePoster } from '@/components/invites/TeeStoryRow';
 import { PHONE_BAR_INVITE } from '@/components/detail/PhoneActionBar';
 import { InviteBanner } from '@/components/invites/InviteBanner';
 import { MomentAvatar } from '@/components/moments/CommentThread';
@@ -520,6 +521,17 @@ export default function CommunityDetailPage({
   const fillRatio = eventData.participantsCount / eventData.maxParticipants;
   const isAlmostFull = fillRatio >= 0.8;
   const seatsLeft = Math.max(eventData.maxParticipants - eventData.participantsCount, 0);
+  // What the story poster in ชวนไป shows (owner 2026-11-29): the same title, day and place as the page, and seats left
+  const teePoster: TeePoster = {
+    cover: galleryImages[0],
+    title: cleanText(eventData.title),
+    facts: [
+      eventData.scheduleType === 'recurring' && eventData.recurrence?.customSummary ? eventData.recurrence.customSummary : `${cleanText(eventData.date)} · ${cleanText(eventData.time)}`,
+      // The place's name only: the meeting-point note in brackets is for the page, and ran off the poster
+      ((eventData as { spotTitle?: string }).spotTitle || eventData.placeTitle || cleanText(eventData.location)).replace(/\s*\(.*$/, ''),
+    ],
+    ...(seatsLeft > 0 && seatsLeft <= 10 ? { badge: `เหลืออีก ${seatsLeft} ที่` } : {}),
+  };
   const isFull = !isSeriesEvent && seatsLeft === 0 && !isJoined;
   const isOnline = eventData.locationType === 'online' || eventData.province === 'ออนไลน์';
   // A recurring ตี้ is a series: members pick a date (each date is its own event, lib/social/recurring.ts)
@@ -665,7 +677,7 @@ export default function CommunityDetailPage({
                   ลงทะเบียนเข้าร่วม
                 </button>
               )}
-              {!isEnded && <InvitePill target={{ type: 'community', id: eventData.id }} place={eventData.title} isLoggedIn={isLoggedIn} onRequireLogin={() => { setMembershipActionTitle('เพื่อชวนเพื่อนมาตี้นี้ด้วยกัน'); setIsRequireMembershipOpen(true); }} onMessage={showToast} className={`${heroButton.quiet} max-sm:px-3.5`} iconOnlyOnPhone />}
+              {!isEnded && <InvitePill target={{ type: 'community', id: eventData.id }} place={eventData.title} poster={teePoster} isLoggedIn={isLoggedIn} onRequireLogin={() => { setMembershipActionTitle('เพื่อชวนเพื่อนมาตี้นี้ด้วยกัน'); setIsRequireMembershipOpen(true); }} onMessage={showToast} className={`${heroButton.quiet} max-sm:px-3.5`} iconOnlyOnPhone />}
               {/* Icon only on phones, so it stays on the row with the main button */}
               <button type="button" onClick={onShare} aria-label={shareLabel} className={`${heroButton.quiet} max-sm:w-12 max-sm:px-0 lg:max-xl:w-12 lg:max-xl:px-0`}>
                 {isCopied && !isTripMember ? <Check className="w-4 h-4" aria-hidden="true" /> : <Share2 className="w-4 h-4" aria-hidden="true" />}
@@ -1297,6 +1309,7 @@ export default function CommunityDetailPage({
             <InvitePill
               target={{ type: 'community', id: eventData.id }}
               place={eventData.title}
+              poster={teePoster}
               isLoggedIn={isLoggedIn}
               onRequireLogin={() => { setMembershipActionTitle('เพื่อชวนเพื่อนมาตี้นี้ด้วยกัน'); setIsRequireMembershipOpen(true); }}
               onMessage={showToast}

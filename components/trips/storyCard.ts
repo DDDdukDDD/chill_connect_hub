@@ -14,7 +14,7 @@ import { daysBetween, thaiDateRange, tripParts, tripStops, visibleItems, type Tr
 const W = 1080;
 const H = 1920;
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+export function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -24,7 +24,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 /** Breaks text into at most `max` lines that fit `width` (Thai has no spaces, so it breaks between letters if needed) */
-function lines(ctx: CanvasRenderingContext2D, text: string, width: number, max: number): string[] {
+export function lines(ctx: CanvasRenderingContext2D, text: string, width: number, max: number): string[] {
   const out: string[] = [];
   let line = '';
   const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter('th', { granularity: 'word' }) : null;

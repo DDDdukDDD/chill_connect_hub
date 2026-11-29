@@ -323,7 +323,6 @@ export function DateInput({ id, value, min, bad, onChange }: { id: string; value
   // What is being typed, until it is a whole date; otherwise the box shows the value (also one set by the picker or a draft)
   const [typed, setTyped] = useState<string | null>(null);
   const text = typed ?? isoToDmy(value);
-  const pickerRef = useRef<HTMLInputElement>(null);
   const type = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 8);
     const next = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join('/');
@@ -334,20 +333,30 @@ export function DateInput({ id, value, min, bad, onChange }: { id: string; value
   return (
     <div className="relative">
       <input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="วว/ดด/ปปปป (ค.ศ.)" value={text} onChange={(e) => type(e.target.value)} className={`${inputClass(bad)} pr-12 tabular-nums`} />
-      <input ref={pickerRef} type="date" tabIndex={-1} aria-hidden="true" min={min} value={value} onChange={(e) => { setTyped(null); onChange(e.target.value); }} className="absolute right-3 bottom-0 w-8 h-0 opacity-0 pointer-events-none" />
-      <button
-        type="button"
+      {/* The calendar icon is the browser's own date box made see-through and laid over the icon (2026-11-29): iPhone
+          Safari ignored a hidden box opened from code, so the finger has to land on the real one. A tap there opens the
+          phone's picker; computers open it through showPicker. 16 px text so iPhone does not zoom the page on focus */}
+      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-xl text-slate-600" aria-hidden="true">
+        <Calendar className="w-5 h-5" />
+      </span>
+      <input
+        type="date"
         aria-label="เลือกจากปฏิทิน"
-        onClick={() => {
-          const picker = pickerRef.current;
-          if (!picker) return;
-          if (typeof picker.showPicker === 'function') picker.showPicker();
-          else picker.click();
+        min={min}
+        value={value}
+        onChange={(e) => {
+          setTyped(null);
+          onChange(e.target.value);
         }}
-        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
-      >
-        <Calendar className="w-5 h-5" aria-hidden="true" />
-      </button>
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {
+            // Already open, or the browser opens it by itself on the tap
+          }
+        }}
+        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 cursor-pointer rounded-xl text-base opacity-0"
+      />
     </div>
   );
 }

@@ -440,7 +440,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   // Where to go for the challenge; shown in the right column on a desktop and after the rules on phones and tablets
   const placesSection = (anchorId: string) => isHostQuest ? hostSection(anchorId) : (
     <section id={anchorId} className="space-y-4 scroll-mt-24">
-      {quest.rule?.withFriends && isLoggedIn && <InviteFriendsCard questHref={`/challenges/${questId}`} />}
+      {quest.rule?.withFriends && isLoggedIn && <InviteFriendsCard heading questHref={`/challenges/${questId}`} className="rounded-3xl border border-slate-200 bg-white p-5" />}
       {/* The member's checklist: counted, waiting for review, not counted (owner 2026-10-23) */}
       {joined && <ChallengeChecklist questId={questId} />}
       {/* One line with their photos and how many; opens to the tiles (still in the HTML while closed, for search) */}

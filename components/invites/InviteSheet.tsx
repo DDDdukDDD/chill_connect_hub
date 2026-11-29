@@ -9,6 +9,7 @@ import type { TagFriend } from '@/components/moments/FriendTagPicker';
 import { openLineShare } from '@/components/moments/lineInvite';
 import { APPS_INVITE_HINT, appsInviteCopied, useAppsInvite } from './useAppsInvite';
 import { POST_PLACE_FALLBACK } from '@/lib/social/socialRules';
+import { TeeStoryRow, type TeePoster } from '@/components/invites/TeeStoryRow';
 
 /** Friends one plan can hold besides the one who asks (lib/social/socialRules.ts INVITE_MAX_FRIENDS) */
 export const MAX_INVITES = 15;
@@ -90,7 +91,7 @@ function weekendDays(): { sat: string; sun: string } {
  * to pick, several at once; LINE reaches the ones not on Chillwaa yet. Everyone who answers "ไปกัน" lands in one group
  * plan and its chat; a ตี้ invitation leads to the ตี้'s own sign-up instead.
  */
-export function InviteSheet({ target, place, onClose, onDone, exceptPlanId }: { target: InviteTarget; place: string; onClose: () => void; onDone: (message: string) => void; exceptPlanId?: string }) {
+export function InviteSheet({ target, place, onClose, onDone, exceptPlanId, poster }: { target: InviteTarget; place: string; onClose: () => void; onDone: (message: string) => void; exceptPlanId?: string; /** A ตี้'s story poster, on top of the sheet */ poster?: TeePoster }) {
   const [friends, setFriends] = useState<TagFriend[] | null>(null);
   // "คุณมีนัดที่นี่แล้ว" (owner 2026-11-12): plans the member is already going on here lead back to their chat
   const [plans, setPlans] = useState<{ id: string; title: string; dateLabel?: string; people: number; inPlan?: string[]; going?: string[] }[]>([]);
@@ -177,6 +178,7 @@ export function InviteSheet({ target, place, onClose, onDone, exceptPlanId }: { 
 
   return (
     <DialogShell onClose={onClose} title="ชวนไป" subtitle={place ? (isTee ? `ชวนเพื่อนมาตี้ ${place}` : `ชวนเพื่อนไป ${place} ด้วยกัน`) : 'ชวนเพื่อนไปด้วยกัน'} size="sm">
+      {poster && target.type === 'community' && <TeeStoryRow teeId={target.id} poster={poster} />}
       {planned.length > 0 && (
         <div className="mb-4 rounded-2xl bg-blue-50 px-3 py-2.5">
           <p className="text-[13px] font-semibold text-[#1D4ED8]">คุณมีนัดที่นี่แล้ว</p>
