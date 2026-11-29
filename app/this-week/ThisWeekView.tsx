@@ -11,6 +11,7 @@ import { Toast } from '@/components/Toast';
 import { MeetupTile } from '@/components/MeetupTile';
 import { FairTile } from '@/components/FairTile';
 import { ChallengeTile } from '@/components/ChallengeTile';
+import { isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { SpotTile } from '@/components/SpotTile';
 import { InviteSheet } from '@/components/invites/InviteSheet';
 import { ScrollRow } from '@/components/ScrollRow';
@@ -68,7 +69,13 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
   const rewards = useMyRewards(isLoggedIn);
   const progress = useMemo(() => new Map(rewards.quests.filter((q) => q.joined && !q.completed).map((q) => [q.questId, q])), [rewards.quests]);
   const myQuests = useMemo(() => quests.filter((quest) => progress.has(quest.id)), [quests, progress]);
-  const popularQuests = useMemo(() => quests.filter((quest) => !progress.has(quest.id)).slice(0, WEEK_QUESTS), [quests, progress]);
+  // Real challenges only; กิจกรรมสนุกๆ have their own row here (their home since BE-505), first steps stay in My Hub
+  const popularQuests = useMemo(
+    () => quests.filter((quest) => !progress.has(quest.id) && !isFunActivity(quest) && !isFirstStep(quest)).slice(0, WEEK_QUESTS),
+    [quests, progress]
+  );
+  // กิจกรรมสนุกๆ (owner 2026-11-29): one outing and one post, done alone on any free day; all of them, they are few
+  const funActivities = useMemo(() => quests.filter(isFunActivity), [quests]);
   const [inviteFor, setInviteFor] = useState<LifestyleSpotItem | null>(null);
   const [activeNavTab, setActiveNavTab] = useState('explore');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -258,6 +265,19 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
       </ScrollRow>
     </section>
   );
+  const funSection = funActivities.length > 0 && (
+    <section aria-labelledby="this-week-fun" className="space-y-1">
+      <h2 id="this-week-fun" className="text-lg sm:text-xl font-bold text-slate-900">กิจกรรมสนุกๆ</h2>
+      <p className="text-sm text-slate-500">วันว่างไม่มีนัด ลองอันนี้ ไปคนเดียวก็ได้ โพสต์โมเมนต์ก็ได้ XP</p>
+      <ScrollRow as="ul" className={QUEST_ROW} label="กิจกรรมสนุกๆ">
+        {funActivities.map((quest, index) => (
+          <li key={quest.id} className={TILE}>
+            <ChallengeTile quest={quest} index={index} isJoined={progress.has(quest.id)} />
+          </li>
+        ))}
+      </ScrollRow>
+    </section>
+  );
   const laterSection = shownLater.length > 0 && (
     <section aria-labelledby="this-week-later" className="space-y-3">
       <SectionHead id="this-week-later" title="เร็วๆ นี้" href="/community" more="ดูตี้ทั้งหมด" />
@@ -398,6 +418,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               {ongoingSection}
               {laterSection}
               {placesSection}
+              {funSection}
               {questsSection}
               {nearbySection}
             </>
@@ -440,6 +461,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
           })}
               {ongoingSection}
               {placesSection}
+              {funSection}
               {questsSection}
             </>
           )}

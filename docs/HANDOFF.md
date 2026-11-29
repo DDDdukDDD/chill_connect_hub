@@ -20,9 +20,14 @@ Item template:
 
 ---
 
-### BE-505 · กิจกรรมสนุกๆ apart from challenges on /challenges (owner 2026-11-29)
-- **What changed:** owner: many challenges were plain one-post activities, not challenges, and not ตี้ either; name กิจกรรมสนุกๆ. `ChallengeQuest.kind?: 'fun'` (stored in `details`, no migration), helpers `isFunActivity` / `isFirstStep` in `lib/questDisplay.ts`. /challenges lists only real challenges (counts, tabs, filters, list and grid); the open กิจกรรมสนุกๆ follow in their own block "กิจกรรมสนุกๆ" (only with no filter or search); first steps (`rule.actions`) leave the list (they stay in onboarding and My Hub); "ที่ฉันทำอยู่" still shows all joined. Same engine, XP, detail page and joins. `db/set-fun-activities.mjs` marks 13 launch items by `coverSlug` (#คาเฟ่ลับ, #จุดชมวิวยามเย็น, #วันหยุดสายอาร์ต, #สวนเขียวกลางเมือง, #ตลาดสุดสัปดาห์, มื้อเยียวยาใจวันศุกร์, 15 วิ พาเที่ยว, ภาพล่าสุดที่ทำให้ยิ้มได้, ทริปที่ยังคิดถึง, ร้านประจำ, ป้ายยา, โมเมนต์ดีที่สุดของปี 2026, ลองทำสิ่งที่ไม่เคยทำ); applied on dev (13 of 13). Not changed yet: other places that say ชาเลนจ์ for these (home circles, My Hub, detail page words, search).
-- **What to do about it:** after merge, owner runs on live: `node db/set-fun-activities.mjs` (expect 13) then `--apply`. Restart the dev server to see it locally (the challenge list stays cached until then).
+### BE-505 · กิจกรรมสนุกๆ moved from challenges to กิจกรรม (owner 2026-11-29)
+- **What changed:** owner: many challenges were plain one-post activities, not challenges and not ตี้; name กิจกรรมสนุกๆ, home = the กิจกรรม tab. `ChallengeQuest.kind?: 'fun'` (stored in `details`, no migration), helpers `isFunActivity` / `isFirstStep` in `lib/questDisplay.ts`.
+  - /challenges lists only real challenges (counts, tabs, filters, list and grid); first steps (`rule.actions`) leave it too (they stay in onboarding and My Hub); "ที่ฉันทำอยู่" still shows all joined.
+  - กิจกรรม (/this-week): new row "กิจกรรมสนุกๆ" after ที่เที่ยว; "ชาเลนจ์ยอดนิยม" keeps only real challenges.
+  - /challenges/[id] for a กิจกรรมสนุกๆ: label กิจกรรมสนุกๆ on the photo, กิจกรรม instead of ชาเลนจ์ in every line (ร่วมกิจกรรมนี้…), back link and breadcrumb JSON-LD to กิจกรรม, phone bar highlights กิจกรรม. Same engine, XP, joins.
+  - `db/set-fun-activities.mjs` marks 13 launch items by `coverSlug` (#คาเฟ่ลับ, #จุดชมวิวยามเย็น, #วันหยุดสายอาร์ต, #สวนเขียวกลางเมือง, #ตลาดสุดสัปดาห์, มื้อเยียวยาใจวันศุกร์, 15 วิ พาเที่ยว, ภาพล่าสุดที่ทำให้ยิ้มได้, ทริปที่ยังคิดถึง, ร้านประจำ, ป้ายยา, โมเมนต์ดีที่สุดของปี 2026, ลองทำสิ่งที่ไม่เคยทำ); applied on dev (13/13). A dry run (read only) on live also finds all 13. Checked at 390 on dev: the row, the detail page.
+  - Not changed yet: Circles, My Hub, search and the "อื่นที่น่าลอง" list on detail pages (it still shows first steps) still call them ชาเลนจ์; their badges stay.
+- **What to do about it:** after merge, owner runs on live: `node db/set-fun-activities.mjs` (expect 13) then `--apply`.
 
 ---
 
