@@ -12,7 +12,7 @@ const GRID = 'grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap
 
 /**
  * The Home ความทรงจำ tab (owner 2026-11-29): memories as cover cards, people the reader follows first, then good public
- * ones (GET /api/trips?feed=1), so the tab is rarely empty while few people follow anyone. The first tile starts one's own.
+ * ones (GET /api/trips?feed=1), so the tab is rarely empty while few people follow anyone. A small button above starts one's own.
  * `refreshRef`: the feed's pull to refresh calls it.
  */
 export function HomeMemoriesGrid({ onToast, refreshRef }: { onToast: (message: string) => void; refreshRef?: React.RefObject<(() => Promise<void>) | null> }) {
@@ -59,23 +59,20 @@ export function HomeMemoriesGrid({ onToast, refreshRef }: { onToast: (message: s
   }
 
   return (
-    <div className="mt-4 -mx-3 sm:mx-0">
-      {trips.length === 0 && (
-        <p className="pb-4 pt-2 text-center text-sm font-medium text-slate-500">ยังไม่มีความทรงจำ ทริปเที่ยว วันไปวิ่ง หรือวันดีๆ เล่าเป็นเรื่องแรกได้เลย</p>
-      )}
+    <div className="mt-3 -mx-3 sm:mx-0">
+      {/* A small way in above the grid: a whole tile for it was too big (owner 2026-11-29) */}
+      <div className="mb-3 flex items-center justify-between gap-3 px-3 sm:px-0">
+        <p className="min-w-0 truncate text-sm font-medium text-slate-500">
+          {trips.length === 0 ? 'ยังไม่มีความทรงจำ เล่าเรื่องแรกได้เลย' : 'ทริปและวันดีๆ ของทุกคน'}
+        </p>
+        <Link
+          href="/trips/new"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-3.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-200"
+        >
+          <Plus className="size-4" aria-hidden /> เล่าความทรงจำ
+        </Link>
+      </div>
       <ul className={GRID}>
-        {/* One's own first, as on a profile grid: the way in to tell a memory sits where memories are */}
-        <li>
-          <Link
-            href="/trips/new"
-            className="group flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-xl lg:rounded-2xl border-2 border-dashed border-slate-200 text-slate-600 transition-colors hover:border-[#2563EB] hover:text-[#2563EB]"
-          >
-            <span className="flex size-11 items-center justify-center rounded-full bg-blue-50 text-[#2563EB]">
-              <Plus className="size-5" aria-hidden />
-            </span>
-            <span className="text-sm font-semibold">เล่าความทรงจำ</span>
-          </Link>
-        </li>
         {trips.map((trip) => (
           <li key={trip.id}>
             <TripFeedCard trip={trip} />
