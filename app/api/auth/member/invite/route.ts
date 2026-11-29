@@ -18,5 +18,7 @@ export async function GET(request: Request) {
       wentTogether: await wentTogether(member.id, friend.id),
     }))
   );
-  return NextResponse.json({ success: true, code, url: `${origin}/?ref=${code}`, invitees }, { headers: { 'Cache-Control': 'no-store' } });
+  // `me`: the face and name on the story posters (components/invites/storyPoster.ts)
+  const me = { name: tidyDisplayName(member.displayName), ...(member.avatarUrl ? { avatar: member.avatarUrl } : {}) };
+  return NextResponse.json({ success: true, code, url: `${origin}/?ref=${code}`, me, invitees }, { headers: { 'Cache-Control': 'no-store' } });
 }
