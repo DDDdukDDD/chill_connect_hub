@@ -59,8 +59,12 @@ export function photoMs(caption: string, pace: TripPace = 'normal'): number {
   return Math.min(maxMs, Math.max(bareMs + 1000, bareMs + length * 30));
 }
 
-/** Wider than tall: shown whole on its own blurred copy, not cropped to the tall screen */
-const isWide = (ratio: number | undefined) => typeof ratio === 'number' && ratio > 1.05;
+/**
+ * Not close to the tall screen's shape: shown whole on its own blurred copy, not cropped to fill it. Since 2026-11-29
+ * that is anything wider than about 2:3 (was: wider than tall). A 3:4 phone photo filling a 9:16 screen lost a quarter of
+ * its width, so words in the photo ("บางแสน วันธรรมดา") ran off both edges. 9:16 and 2:3 photos still fill the screen.
+ */
+const isWide = (ratio: number | undefined) => typeof ratio === 'number' && ratio > 0.7;
 
 /**
  * cover → route → each sub-trip's opening (when there are several) → each day's opening (when its sub-trip, or the
@@ -281,7 +285,9 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   const nextPicture = pictureOf(frames[index + 1]);
   // Photos saved without a size are measured when they load
   const [measured, setMeasured] = useState<Record<string, number>>({});
-  const ratioOf = (f: Frame | undefined, src: string) => (f?.kind === 'item' ? (f.item.ratio ?? measured[src]) : undefined);
+  // By picture, not by frame: the cover and the day openings show an item's photo too, and were always cropped
+  const savedRatio = useMemo(() => new Map(trip.items.flatMap((i) => (i.ratio ? [[itemPicture(i), i.ratio] as const] : []))), [trip.items]);
+  const ratioOf = (_f: Frame | undefined, src: string) => savedRatio.get(src) ?? measured[src];
   const wide = isWide(ratioOf(frame, picture));
 
   // Crossfade: the frame that was showing stays underneath while the new one fades in over it
@@ -307,6 +313,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
       {track && <audio ref={audioRef} src={track.src} loop preload="auto" />}
       <style>{`
         @keyframes trip-zoom { from { transform: scale(1) } to { transform: scale(1.08) } }
+        @keyframes trip-settle { from { transform: scale(0.95) } to { transform: scale(1) } }
         @keyframes trip-rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
         @keyframes trip-draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
         @keyframes trip-fade { from { opacity: 0 } to { opacity: 1 } }
@@ -554,7 +561,8 @@ function FrameView({
     );
   }
 
-  const zoom: React.CSSProperties = { animation: `trip-zoom ${duration + 600}ms ease-out both`, ...playState };
+  // A photo shown whole drifts in from a little smaller, so it never grows past the screen's edges as a filled one does
+  const zoom: React.CSSProperties = { animation: `${wide ? 'trip-settle' : 'trip-zoom'} ${duration + 600}ms ease-out both`, ...playState };
   const item = frame.kind === 'item' ? frame.item : null;
 
   return (
@@ -573,7 +581,7 @@ function FrameView({
           onError={onClipEnd}
         />
       ) : (
-        picture && <Picture src={picture} wide={wide} alt={item?.caption || trip.title} onMeasure={item ? onMeasure : undefined} motion={zoom} />
+        picture && <Picture src={picture} wide={wide} alt={item?.caption || trip.title} onMeasure={onMeasure} motion={zoom} />
       )}
 
       {frame.kind === 'cover' && (
