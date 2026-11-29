@@ -1363,7 +1363,7 @@ export function OnboardingFlow({ preview, pledgeOnly = false, returnTo, cameFor 
                         <span className="rounded-xl border-2 border-dashed border-slate-200 aspect-[4/3] flex items-center justify-center text-slate-300"><Plus className="w-5 h-5" /></span>
                       </div>
                       <p className="mt-2.5 text-xs font-semibold text-slate-600 leading-snug line-clamp-2">
-                        <span className="text-[#C2410C]">โมเมนต์แรกของคุณ</span> {firstMoment.caption}
+                        <span className="text-[#C2410C]">ตัวอย่างโมเมนต์แรก</span> {firstMoment.caption}
                       </p>
                     </div>
                   </div>
@@ -1662,7 +1662,7 @@ export function OnboardingFlow({ preview, pledgeOnly = false, returnTo, cameFor 
                       {/* eslint-disable-next-line @next/next/no-img-element -- small local illustration */}
                       <img src={firstMoment.image} alt="" className="w-9 h-9 rounded-lg object-cover shrink-0 ring-2 ring-[#F26430]" />
                       <span className="min-w-0 text-xs font-semibold leading-snug">
-                        <span className="block text-[#C2410C]">โมเมนต์แรกของคุณ</span>
+                        <span className="block text-[#C2410C]">ตัวอย่างโมเมนต์แรก</span>
                         <span className="block text-slate-600 line-clamp-2">{firstMoment.caption}</span>
                       </span>
                     </div>
@@ -1838,20 +1838,16 @@ export function OnboardingFlow({ preview, pledgeOnly = false, returnTo, cameFor 
                     })}
                   </div>
 
-                  {/* Phones have no side panel: after the สาย, the moments line and where moments live (owner 2026-11-13:
-                      the task comes first, the tip after it) */}
-                  <div className="lg:hidden mt-8 rounded-2xl bg-slate-50 px-4 py-3.5">
-                    <p className="text-sm font-semibold text-slate-700 leading-snug">
-                      {samePeople !== null && samePeople > SAME_PEOPLE_MIN ? (
-                        <>เพื่อนสายเดียวกัน <span className="text-[#C2410C] font-bold tabular-nums">{samePeople.toLocaleString()}</span> คน รออยู่ที่นี่แล้ว</>
-                      ) : (
-                        <PhraseText text={MOMENTS_LINE} />
-                      )}
-                    </p>
-                    <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
-                      <MenuPills label="อยู่ที่" light />
-                    </p>
-                  </div>
+                  {/* Phones have no side panel: after the สาย, how many people share them (owner 2026-11-13: the task comes
+                      first, the tip after it). Without that number the box said "moments" to someone who picked ตี้, so it
+                      stays away (walk 2026-11-29); the moment card with that line is on the computer's side panel */}
+                  {samePeople !== null && samePeople > SAME_PEOPLE_MIN && (
+                    <div className="lg:hidden mt-8 rounded-2xl bg-slate-50 px-4 py-3.5">
+                      <p className="text-sm font-semibold text-slate-700 leading-snug">
+                        เพื่อนสายเดียวกัน <span className="text-[#C2410C] font-bold tabular-nums">{samePeople.toLocaleString()}</span> คน รออยู่ที่นี่แล้ว
+                      </p>
+                    </div>
+                  )}
                 </section>
               )}
 

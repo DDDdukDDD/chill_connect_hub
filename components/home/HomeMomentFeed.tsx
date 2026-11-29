@@ -870,7 +870,11 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
     // Opened for a challenge that counts posts (the challenge page's "โพสต์โมเมนต์"): &quest=<id>&questTitle=…&withPlace=1
     const questId = params.get('quest');
     const quest = questId ? { id: questId, title: params.get('questTitle') ?? '', withPlace: params.get('withPlace') === '1' } : undefined;
-    setComposerInitial({ ...shareInitial(type, rest.join(':'), params.get('title') ?? '', params.get('location') ?? '', withId ? { id: withId, name: params.get('withName') ?? '' } : undefined), ...(quest ? { quest } : {}) });
+    setComposerInitial({
+      ...shareInitial(type, rest.join(':'), params.get('title') ?? '', params.get('location') ?? '', withId ? { id: withId, name: params.get('withName') ?? '' } : undefined),
+      ...(quest ? { quest } : {}),
+      returnTo: window.location.pathname + window.location.search,
+    });
     setIsComposerOpen(true);
     window.history.replaceState(null, '', window.location.pathname);
   }, []);
@@ -1341,7 +1345,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
               {sort === value && <span className="absolute inset-x-6 sm:inset-x-4 -bottom-px h-0.5 rounded-full bg-slate-900" aria-hidden="true" />}
             </button>
           ))}
-          <div ref={moreRef} className="relative shrink-0">
+          <div ref={moreRef} className="relative ml-auto shrink-0">
             {(() => {
               const picked = MORE.find(([value]) => value === sort);
               return (

@@ -172,7 +172,7 @@ for (const pack of packs) {
       await tx`
         insert into app.trip_items (id, trip_id, kind, media_url, ratio, caption, taken_local, city, country, country_code, lat, lng, created_at)
         values (${item.id}, ${tripId}, 'photo', ${`${publicBase}/${item.key}`}, ${840 / 1260}, ${item.caption}, ${item.taken.replace('T', ' ')}::text::timestamp,
-          ${item.city || null}, 'ไทย', 'TH', ${item.lat ?? null}, ${item.lng ?? null}, ${now})`;
+          ${item.city || null}, ${pack.country ?? 'ไทย'}, ${pack.countryCode ?? 'TH'}, ${item.lat ?? null}, ${item.lng ?? null}, ${now})`;
     }
     await tx`update app.trips set cover_item_id = ${cover?.id ?? null} where id = ${tripId}`;
   });

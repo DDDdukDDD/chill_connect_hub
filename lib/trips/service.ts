@@ -198,7 +198,7 @@ export async function publishedTripFor(id: string, viewer: Member | null): Promi
   return { id: row.id as string, title: row.title as string, authorId: row.author as string, authorBlocked: new Set(author?.blockedIds ?? []) };
 }
 
-async function ownTrip(member: Member, id: string): Promise<Record<string, unknown>> {
+export async function ownTrip(member: Member, id: string): Promise<Record<string, unknown>> {
   requireDatabase();
   const row = await tripRow(id);
   if (!row || row.author !== member.id || row.status === 'removed') throw new TripError('ไม่พบทริปนี้', 404);

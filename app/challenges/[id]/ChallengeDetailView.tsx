@@ -201,7 +201,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
     ? [
         'กดร่วมชาเลนจ์ในหน้านี้ ไม่มีค่าใช้จ่าย',
         `${rules.goStep.replace('{n}', String(total))}${quest.endDate ? ` ภายในวันที่ ${questDay(quest.endDate)}` : ''}`,
-        `ยืนยันการไปแต่ละครั้ง: ${rules.proof}`,
+        ...(rules.proofIsStep === false ? [] : [`ยืนยันการไปแต่ละครั้ง: ${rules.proof}`]),
         isPartner ? 'เมื่อครบ ระบบมอบ XP และออกรหัสรับสิทธิ์ให้ในหน้านี้ทันที' : 'เมื่อครบ ระบบมอบ XP เข้าบัญชีให้ทันที',
       ]
     : ['กดร่วมชาเลนจ์ในหน้านี้ ไม่มีค่าใช้จ่าย', 'ทำตามเป้าหมายของชาเลนจ์ในแบบของคุณ', 'กลับมาบันทึกความคืบหน้าด้วยตนเองในหน้านี้ทุกครั้งที่ทำ'];

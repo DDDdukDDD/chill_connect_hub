@@ -1,6 +1,7 @@
 import { sql, type Sql } from '../db/postgres/client';
 import type { Member } from '../members/types';
 import { addMomentToTrip, createTrip, TRIPS_ENABLED, TripError } from './service';
+import { nameMomentCities } from './momentPicks';
 import { MAX_TRIP_TITLE, SUGGEST_MIN_PLACES, SUGGEST_WINDOW_DAYS } from './story';
 
 /**
@@ -122,11 +123,6 @@ export async function createSuggestedTrip(member: Member, from: unknown, to: unk
       { takenLocal: m.local },
     );
   }
-  // Moments carry no coordinates: places in Thailand name their province as the city
-  const db = sql();
-  await db`
-    update app.trip_items ti set city = coalesce(p.province_code, e.province_code), country = 'ไทย', country_code = 'TH'
-    from app.moments m left join app.places p on p.id = m.place_id left join app.events e on e.id = m.event_id
-    where ti.trip_id = ${id} and ti.moment_id = m.id and ti.city is null and coalesce(p.province_code, e.province_code) is not null`;
+  await nameMomentCities(id);
   return id;
 }

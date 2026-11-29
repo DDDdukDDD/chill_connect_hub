@@ -19,7 +19,7 @@ import { DiscoverSearch } from '@/components/discover/DiscoverSearch';
 import { useAuth } from '@/lib/useAuth';
 import { useMyRewards } from '@/lib/useMyRewards';
 import { activityActions, useMyActivity } from '@/lib/useMyActivity';
-import { ALL_PROVINCES, discoverHref, eventInProvince } from '@/lib/discoverMatch';
+import { ALL_PROVINCES, eventInProvince } from '@/lib/discoverMatch';
 import { avatarImage } from '@/lib/optimizedImage';
 import { parseEventDateToTimestamp } from '@/lib/dateUtils';
 import { nameInitial } from '@/lib/displayName';
@@ -108,7 +108,8 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
   const [query, setQuery] = useState('');
   // The schedule has no word filter: a search opens the ตี้ list with the word and province
   const search = () => {
-    if (query.trim()) router.push(discoverHref('meetups', query, province));
+    // Mixes ตี้, อีเวนต์ and places, so a word opens the site search, not the ตี้ list alone
+    if (query.trim()) router.push(`/search?q=${encodeURIComponent(query.trim())}`);
   };
   // "ที่น่าไปวันว่าง": the server's six for all of Thailand, asked again for a picked province (same list as /spots)
   const [provincePlaces, setProvincePlaces] = useState<{ province: string; items: LifestyleSpotItem[] } | null>(null);
@@ -127,7 +128,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
   const inviteTo = (spot: LifestyleSpotItem) => (isLoggedIn ? setInviteFor(spot) : setIsAuthModalOpen(true));
 
   const searchBox = (idPrefix: string, compact: boolean, className = '') => (
-    <DiscoverSearch idPrefix={idPrefix} kind="meetups" query={query} onQueryChange={setQuery} province={province} onProvinceChange={pickProvince} onSubmit={search} compact={compact} className={className} />
+    <DiscoverSearch idPrefix={idPrefix} kind="meetups" query={query} onQueryChange={setQuery} province={province} onProvinceChange={pickProvince} onSubmit={search} compact={compact} placeholder="ค้นหาตี้ อีเวนต์ ที่เที่ยว" className={className} />
   );
   const pickProvince = (value: string) => {
     setPickedProvince(value);
@@ -327,7 +328,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
                 <>
                   <span className={`text-[13px] font-semibold leading-tight ${day.weekend ? 'text-[#C2410C]' : count ? 'text-slate-900' : ''}`}>{day.short}</span>
                   {/* "ว่าง" read as "you are free"; the day simply has nothing yet (owner 2026-11-21) */}
-                  <span className="text-[11px] leading-tight text-slate-500 tabular-nums">{count ? `${count} อย่าง` : 'ยังไม่มี'}</span>
+                  <span className="text-[11px] leading-tight text-slate-500 tabular-nums">{count ? `${count} กิจกรรม` : 'ยังไม่มี'}</span>
                   {/* A day the member already goes to something (BE-449) */}
                   {going && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F26430]" aria-hidden="true" />}
                 </>
@@ -373,7 +374,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               <section aria-labelledby="this-week-all" className="space-y-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 id="this-week-all" className="text-lg sm:text-xl font-bold text-slate-900">
-                    {weekItems.length ? `7 วันนี้มี ${weekItems.length} อย่าง` : '7 วันนี้'}
+                    {weekItems.length ? `7 วันนี้มี ${weekItems.length} กิจกรรม` : '7 วันนี้'}
                   </h2>
                   <Link href={createHref()} className="shrink-0 text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">
                     ตั้งตี้เอง

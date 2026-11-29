@@ -3,7 +3,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Footprints, Lock, MapPin, Pencil, Play, Share2, Users } from 'lucide-react';
+import { ArrowLeft, Footprints, Lock, MapPin, Pencil, Play, Share2, Users } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { TripCardButton, TripComments, TripCommentsLink, TripLikeButton } from '@/components/trips/TripSocial';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
 import { TripPlayer } from '@/components/trips/TripPlayer';
@@ -48,7 +49,8 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
           else setFollowing({ legId: legIdToFollow });
         };
         return (
-        <main className="mx-auto max-w-3xl px-4 pb-32 pt-6 sm:pt-10">
+        <main className="mx-auto max-w-3xl px-4 pb-32 pt-4 sm:pt-8">
+          <TripBackLink />
           {leg && (
             <p className="mb-4 text-sm text-slate-500">
               ทริปย่อยใน{' '}
@@ -284,5 +286,39 @@ function DaySection({ chapter, hideTimes, level, onOpen }: { chapter: TripChapte
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * Back from a memory (owner 2026-11-29: there was no way back on phones and in the app, which have no browser back
+ * button). Opened from inside Chillwaa (Home's ความทรงจำ tab, a profile, the feed) it returns to that page as it was;
+ * opened from outside (a shared link, a QR) it goes to Home.
+ */
+function TripBackLink() {
+  const router = useRouter();
+  return (
+    <Link
+      href="/"
+      onClick={(event) => {
+        // Inside: reached by a tap within the site (this page is not the one the browser first loaded), or loaded from
+        // one of our own pages. document.referrer alone misses taps within the site, which do not reload the page
+        let inside = false;
+        try {
+          const first = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.name;
+          const movedWithin = Boolean(first) && new URL(first as string).pathname !== window.location.pathname;
+          const fromOurPage = Boolean(document.referrer) && new URL(document.referrer).origin === window.location.origin;
+          inside = movedWithin || fromOurPage;
+        } catch {
+          inside = false;
+        }
+        if (!inside || window.history.length < 2) return;
+        event.preventDefault();
+        router.back();
+      }}
+      className="mb-3 -ml-1 inline-flex min-h-10 cursor-pointer items-center gap-1.5 px-1 text-sm font-bold text-slate-600 hover:text-slate-900"
+    >
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      ย้อนกลับ
+    </Link>
   );
 }

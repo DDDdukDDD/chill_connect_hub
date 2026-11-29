@@ -153,6 +153,8 @@ export interface QuestRulesText {
   scope: string;
   /** How one visit is confirmed */
   proof: string;
+  /** false: the go step already says how it counts, so the join steps leave the proof line out (it stays in the rules) */
+  proofIsStep?: boolean;
   /** Why going to the same one twice adds nothing */
   onceEach: string;
   /** The step that says where to go and how many, with {n} for the number */
@@ -195,6 +197,7 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
       unit: words.unit,
       scope: words.scope,
       proof: 'ทำในแอปแล้วนับทันที',
+      proofIsStep: false,
       onceEach: 'ทำสำเร็จได้ครั้งเดียว',
       goStep: words.goStep,
       eligible: rule.newMemberDays ? `สมาชิกใหม่ ภายใน ${rule.newMemberDays} วันแรกหลังสมัคร` : undefined,
@@ -206,7 +209,8 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
     return {
       unit: 'โพสต์',
       scope: rule.posts.withPlace ? 'โมเมนต์ที่โพสต์จากหน้าชาเลนจ์นี้ และใส่ชื่อสถานที่' : 'โมเมนต์ที่โพสต์จากหน้าชาเลนจ์นี้',
-      proof: 'กด "โพสต์โมเมนต์" ในหน้าชาเลนจ์นี้ โพสต์อื่นในฟีดไม่นับ',
+      proof: 'นับทันทีที่โพสต์ เฉพาะโพสต์ที่เปิดจากปุ่ม "โพสต์โมเมนต์" ในหน้านี้ ระบบจะติดชื่อชาเลนจ์ไว้ที่โพสต์ให้',
+      proofIsStep: false,
       onceEach: 'ทำสำเร็จได้ครั้งเดียว',
       goStep: rule.posts.withPlace ? 'กด "โพสต์โมเมนต์" ในหน้าชาเลนจ์นี้ แล้วใส่ชื่อสถานที่ ให้ครบ {n} โพสต์' : 'กด "โพสต์โมเมนต์" ในหน้าชาเลนจ์นี้ ให้ครบ {n} โพสต์',
       eligible,
@@ -217,6 +221,7 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
       unit: 'โพสต์',
       scope: rule.posts.withPlace ? 'โมเมนต์ที่ใส่ชื่อสถานที่' : 'โมเมนต์จากรูปในเครื่อง',
       proof: 'โพสต์แล้วนับทันที ไม่ต้องอยู่ที่นั่นตอนโพสต์',
+      proofIsStep: false,
       onceEach: 'ทำสำเร็จได้ครั้งเดียว',
       goStep: rule.posts.withPlace ? 'โพสต์ร้านหรือมุมโปรดของคุณ แล้วใส่ชื่อสถานที่ ให้ครบ {n} โพสต์' : 'เลือกรูปที่ทำให้คุณยิ้มได้ แล้วโพสต์ ให้ครบ {n} โพสต์',
       eligible,

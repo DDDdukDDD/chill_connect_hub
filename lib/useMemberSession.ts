@@ -36,6 +36,11 @@ function setState(next: Partial<SessionState>) {
   } catch {
     /* storage unavailable */
   }
+  notifyListeners();
+}
+
+/** Subscribers re-read `state`; one that already holds it does not re-render */
+function notifyListeners() {
   listeners.forEach((listener) => listener());
 }
 
@@ -236,13 +241,19 @@ export function useMemberSession(options?: { background?: boolean }) {
   const background = options?.background ?? false;
 
   useEffect(() => {
-    if (state.isLoaded) return;
+    // A seed (seedMemberSession) tells no one, so a part that hydrated before it still holds the empty snapshot:
+    // nudge the subscribers once hydration is over. Without this OnboardingResume never saw the member on the home page
+    if (state.isLoaded) {
+      notifyListeners();
+      return;
+    }
     if (!background) {
       void refreshMemberSession();
       return;
     }
     const timer = setTimeout(() => {
-      if (!state.isLoaded) void refreshMemberSession();
+      if (state.isLoaded) notifyListeners();
+      else void refreshMemberSession();
     }, BACKGROUND_WAIT_MS);
     return () => clearTimeout(timer);
   }, [background]);

@@ -24,7 +24,7 @@ export function TeeIdeaRail({ onPick, inSection = false }: { onPick: (idea: TeeI
         </Heading>
       </div>
       <p className="mt-0.5 text-sm text-slate-600">กดไอเดียที่ชอบ ฟอร์มจะกรอกไว้ให้ เหลือเลือกวันกับที่นัด</p>
-      <ScrollRow as="ul" label="ไอเดียตี้" className="mt-3 flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
+      <ScrollRow as="ul" label="ไอเดียตี้" className="mt-3 flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-px-4 sm:scroll-px-0 -mx-4 px-4 sm:mx-0 sm:px-0 pb-1">
         {TEE_IDEAS.map((idea) => {
           const category = COMMUNITY_LIFESTYLE_CATEGORIES.find((c) => c.id === idea.category);
           const Icon = meetupCategoryIcon(idea.category) ?? category?.icon ?? Lightbulb;

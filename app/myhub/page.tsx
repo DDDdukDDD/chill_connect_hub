@@ -165,7 +165,10 @@ function MyHubContent() {
       .then((quests) => {
         if (isActive) setQuestCatalog(quests);
       })
-      .catch((error) => console.warn('Could not load challenges:', error));
+      .catch((error) => {
+        console.warn('Could not load challenges:', error);
+        if (isActive) setQuestCatalog([]);
+      });
     return () => {
       isActive = false;
     };
@@ -174,6 +177,8 @@ function MyHubContent() {
     if (!isLoggedIn) setMyChallenges([]);
     else if (myRewards.isLoaded && questCatalog) setMyChallenges(syncMyChallenges(myRewards.joinedQuestIds, questCatalog));
   }, [isLoggedIn, myRewards.isLoaded, myRewards.joinedQuestIds, questCatalog]);
+  // The joined challenges count as plans: until they arrive, an empty schedule is not yet "nothing" (walk 2026-11-29)
+  const challengesReady = !isLoggedIn || (myRewards.isLoaded && (questCatalog !== null || myRewards.joinedQuestIds.length === 0));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   // "แชร์โมเมนต์" on an attended event opens the share form here, tied to that event
   const [shareInitial, setShareInitial] = useState<MomentComposerInitial | null>(null);
@@ -1218,7 +1223,7 @@ function MyHubContent() {
 
   const renderMasterCalendarView = () => {
     // Before the account has answered, an empty schedule means nothing yet, not a new member
-    if (!activity.isLoaded) return <ScheduleLoading />;
+    if (!activity.isLoaded || !challengesReady) return <ScheduleLoading />;
     const savedCount = savedNotJoined.length + savedSpotsList.length;
     // Nothing anywhere yet: the first steps alone, no tabs full of zeros. A link to the saved tab still opens it
     // Goes by the account's saved ids: this page's own copies and the details of what was saved arrive a moment later

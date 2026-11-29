@@ -20,6 +20,24 @@ Item template:
 
 ---
 
+### BE-499 · Story walk fixes: onboarding on home, verify back to posting, memory dates + moments, wording (owner 2026-11-29)
+- **What changed:**
+  - **Onboarding on home** (`lib/useMemberSession.ts`): a seeded session now nudges subscribers after hydration, so `OnboardingResume` sees an un-onboarded member on `/` too (before, only other pages sent them back).
+  - **Email check from the post gate** returns to the form: `VerifyToPostDialog` sends `returnTo` (the composer's opening link, `MomentComposerInitial.returnTo`); the verify screen says "กลับไปโพสต์โมเมนต์ต่อ".
+  - **Memories:** one range calendar (`components/DateRangeField.tsx`, tap-tap or press-and-drag) on create, details and sub-trips; "โมเมนต์ของคุณในช่วงนี้" in the editor (`TripMomentPicker`, `lib/trips/momentPicks.ts`, new API `/api/trips/[id]/moments`). `ownTrip` is exported from `lib/trips/service.ts`.
+  - **Challenges:** post and in-app challenges drop the repeated proof step (`QuestRulesText.proofIsStep`).
+  - **Smaller:** /this-week search goes to /search and counts say กิจกรรม; My Hub waits for joined challenges before the empty state; event page shows the ชวนไป label; profile invite button matches its dialog; onboarding step 2 phone tip only with the same-สาย count, step 3 "ตัวอย่างโมเมนต์แรก"; lone "หรือ" hidden without social buttons; idea rail `scroll-px-4`.
+  - Tester's 6 overseas trip packs (ba46369) merged and imported on dev; live waits for an R2 token.
+
+### BE-498 · Memories: back link, feed-style tiles, drag to reorder, friends' memories as feed posts (owner 2026-11-29)
+- **What changed:**
+  - **Back from a memory** (`TripPage` `TripBackLink`): "ย้อนกลับ" at the top; returns to the page it came from inside Chillwaa, else Home (phones and the app have no browser back).
+  - **ความทรงจำ tab tiles** (`TripFeedCard`): built like a moment in the โมเมนต์ grid (3:4 photo, tag at its bottom right, title, where and when, author under it). Profiles keep `TripCard`.
+  - **⋯ tab** sits at the far right of the tab row.
+  - **Editor reorder** (`TripEditor`): hold a photo and drag it within its day (mouse drags at once); the day keeps its own times and hands them out in the new order. ‹ › stay for keyboards only.
+  - **Friends' new memories in the feed** (`FriendMemoryPosts`, after the first post): the newest of each person the member follows from the last 7 days, two at most, as a post (`GET /api/trips?friends=1`). The shelf further down stays for everyone's.
+- **Also:** feature freeze since 2026-11-29 (owner): no new features; the next work is the whole-story walk (polish, merge, reword).
+
 ### BE-497 · Invite story posters with QR, ตี้ date picker on iPhone, player keeps photos whole, 8 memory ideas on live (owner 2026-11-29)
 - **What changed:**
   - **Story posters** (`components/invites/storyPoster.ts`): a 9:16 picture drawn in the browser with a QR sticker (logo in the middle) and the member's face. ตั๋วเพื่อนซี้ (`InviteFriendsCard`, profile popup and challenge page) leads with the member's poster, QR = `/?ref=CODE`; ชวนไป on a ตี้ gets `TeeStoryRow` on top (cover, title, day, place, seats left), QR = `/community/<id>?ref=CODE`. Drawn when the sheet opens, so one tap shares the file (IG, Facebook, TikTok, LINE); computers save it.

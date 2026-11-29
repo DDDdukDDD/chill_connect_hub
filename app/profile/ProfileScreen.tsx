@@ -990,7 +990,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
                   {profile.isMe && (
                     <button type="button" onClick={() => setIsInviteOpen(true)} className="mt-3 w-full inline-flex items-center justify-center gap-1.5 min-h-10 text-sm font-semibold text-slate-600 hover:text-slate-900 hover:underline underline-offset-4 cursor-pointer">
                       <Ticket className="w-4 h-4" aria-hidden="true" />
-                      ชวนเพื่อนด้วยตั๋วเพื่อนซี้
+                      ชวนเพื่อนมาไปตี้ด้วยกัน
                     </button>
                   )}
                   {/* Accounts like IG (BE-393): switch to another of my accounts, or make one */}

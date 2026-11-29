@@ -389,7 +389,7 @@ export function AuthPanel({ initialView = 'login', returnTo, onAuthenticated, on
         <div>
           {header('เข้าสู่ระบบ', 'ยินดีต้อนรับกลับสู่ Chillwaa')}
           <SocialButtons verb="เข้าสู่ระบบ" available={session.providers} disabled={busy} onPick={social} />
-          <Divider label="หรือใช้อีเมล" />
+          {hasSocial && <Divider label="หรือใช้อีเมล" />}
           <form onSubmit={handleLogin} noValidate className="space-y-4">
             {emailField}
             <div className="space-y-1.5">
@@ -422,7 +422,7 @@ export function AuthPanel({ initialView = 'login', returnTo, onAuthenticated, on
           <p className="mt-3 text-center text-xs text-slate-500 font-medium leading-relaxed">
             <PhraseText text="การสมัครถือว่าคุณอายุ 18 ปีขึ้นไป และยอมรับ" />{' '}{termsLinks}
           </p>
-          <Divider label="หรือ" />
+          {hasSocial && <Divider label="หรือ" />}
           <button
             type="button"
             onClick={() => go('signup-email')}

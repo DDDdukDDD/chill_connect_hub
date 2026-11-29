@@ -1,6 +1,7 @@
 'use client';
 
 import { TripsShelf } from '@/components/trips/TripsShelf';
+import { FriendMemoryPosts } from '@/components/trips/FriendMemoryPosts';
 import { SuggestedTripCard } from '@/components/trips/SuggestedTripCard';
 import { SHARE_ASK_DAYS } from '@/lib/social/socialRules';
 import { HOME_MODE_KEY } from '@/lib/homeAgain';
@@ -422,13 +423,17 @@ function feedCards(props: MemberLiveHomeProps, showPicks: boolean): Record<numbe
   const cards: Record<number, React.ReactNode> = {};
   // Without plans the first post is followed by three ตี้ picks, so the invites start after them
   // Only when there is a ตี้ to pick: with none open, FirstPicks draws nothing and its frame left an empty band with two lines (owner 2026-11-26, seen live)
-  if (showPicks && props.meetups.length > 0) {
-    cards[0] = (
-      <section className="py-5 border-y border-slate-100 my-2">
-        <FirstPicks {...props} />
-      </section>
-    );
-  }
+  // A friend's new memory comes right after the first post, as a post of theirs (owner 2026-11-29); nothing when none
+  cards[0] = (
+    <>
+      <FriendMemoryPosts />
+      {showPicks && props.meetups.length > 0 && (
+        <section className="py-5 border-y border-slate-100 my-2">
+          <FirstPicks {...props} />
+        </section>
+      )}
+    </>
+  );
   // Different pictures first: two challenges with the same photo side by side look fake (as the ตี้ picks, tester 2026-11-09)
   const quests = [...props.quests.filter((q, i) => !q.image || props.quests.findIndex((o) => o.image === q.image) === i), ...props.quests].filter((q, i, all) => all.indexOf(q) === i);
   const lists: Record<FeedCardKind, number> = { meetup: props.meetups.length, challenge: props.quests.length, fair: props.fairs.length, spot: props.spots.length };
