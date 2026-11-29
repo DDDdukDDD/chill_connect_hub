@@ -20,6 +20,15 @@ Item template:
 
 ---
 
+### BE-497 · Invite story posters with QR, ตี้ date picker on iPhone, player keeps photos whole, 8 memory ideas on live (owner 2026-11-29)
+- **What changed:**
+  - **Story posters** (`components/invites/storyPoster.ts`): a 9:16 picture drawn in the browser with a QR sticker (logo in the middle) and the member's face. ตั๋วเพื่อนซี้ (`InviteFriendsCard`, profile popup and challenge page) leads with the member's poster, QR = `/?ref=CODE`; ชวนไป on a ตี้ gets `TeeStoryRow` on top (cover, title, day, place, seats left), QR = `/community/<id>?ref=CODE`. Drawn when the sheet opens, so one tap shares the file (IG, Facebook, TikTok, LINE); computers save it.
+  - **`GET /api/media/card?src=`**: pictures for the canvas from our own address, fixed hosts only (`lib/media/posterHosts.ts`: our media plus LINE/Google/Facebook profile pictures). `GET /api/auth/member/invite` adds `me: { name, avatar? }`.
+  - **Date field** (`DateInput`, create/edit ตี้, Spot Buddy): the browser's date box now sits under the calendar icon; iPhone Safari ignored the hidden box opened from code.
+  - **Player:** photos wider than about 2:3 (a 3:4 phone photo) show whole on a blurred copy instead of being cropped to the tall screen; the cover follows the photo's shape too; whole photos ease in, never zoom past the edges.
+  - **8 memory ideas on live:** the tester's packs (`db/content/trip-packs`, merged from `tester`) posted by Admin_Official with `db/import-trip-packs.mjs`, intros marked "ไอเดียเที่ยวจาก Chillwaa (ภาพประกอบ)" (owner: the photos are made). Photos in R2 at `trips/ideas/…`. The script skips packs already there.
+- **What to do about it:** live R2 keys cannot come from `vercel env pull` (sensitive values come back hidden): a run on live needs a short-lived Cloudflare token in `.env.vercel`, deleted afterwards; never touch the `chillwaa-live` token. Not checked on a real phone yet: scanning the QR, the share sheet on iPhone and Android, the date picker on iPhone.
+
 ### BE-496 · Memories: end screen X and heart, hide times, ความทรงจำ tab on Home; feed retry states (owner 2026-11-29)
 - **What changed:**
   - **Story end screen** (`TripPlayer.tsx`): the end screen sat over the top bar and swallowed the X; it now sits under it. A heart joins แชร์/ดูอีกครั้ง (`actions.like`, published trips), in step with the page's heart (`TripLikeButton` `dark`, `onChange`).
