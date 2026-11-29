@@ -20,6 +20,12 @@ Item template:
 
 ---
 
+### BE-502 · Cached detail pages no longer turn dynamic while they rebuild (owner 2026-11-29)
+- **What changed:** Vercel logs showed "Page changed from static to dynamic" for `/challenges/[id]` and `/spots/[id]` (since BE-481). When a cached page (BE-472) rebuilt, it read a list snapshot from R2 through `r2Fetch` (`lib/media/r2.ts`), which sent `cache: 'no-store'`; Next.js marks a page dynamic on that and the rebuild failed (visitors kept the old copy). `r2Fetch` now sends no `cache` option: a signed fetch without one is still never kept in Next's data cache (checked in `next/dist/server/lib/patch-fetch.js`, "auto no cache"), and it does not switch the page to dynamic. Uploads, deletes and the snapshot write use the same call and behave as before.
+- **What to do about it:** after the next batch merge to `main`, check Vercel logs for the "static to dynamic" line on those two routes over a day; it should be gone. Not reproduced locally (needs a rebuild after a list change, 5 to 10 minutes).
+
+---
+
 ### BE-501 · Memory clips sharper and never black; memories tab as wide as moments (owner 2026-11-29)
 - **What changed:** `compressClip` takes a size (`ClipSize`); memory clips use `MEMORY_CLIP_SIZE` (1080 px, quality high), posts keep 720 px medium. `uploadTripClip` takes the cover from the H.264 copy, and refuses a clip that this browser can neither shrink nor draw ("เครื่องนี้เปิดคลิปนี้ไม่ได้ ลองเพิ่มจากมือถือที่ถ่ายคลิปนี้"), instead of uploading an iPhone HEVC original that plays black. Home ความทรงจำ tab uses the wide grid page (`gridMode`) like โมเมนต์.
 - **What to do about it:** Duke's 5 clips added from a computer are HEVC originals: delete and add again from the phone.
