@@ -213,6 +213,11 @@ export interface ChallengeQuest {
   completedCountInfo: string;
   /** An id of the community categories (master data `communityCategories`), which challenges share since 2026-10-16 */
   category?: string;
+  /**
+   * `fun` = a กิจกรรมสนุกๆ (owner 2026-11-29): done in one go (go out once, post a moment), not a real challenge.
+   * Same engine, XP and page; /challenges lists them apart, after the challenges. Absent = a challenge. Kept in `details`.
+   */
+  kind?: 'fun';
   visibility?: 'public' | 'private';
   /**
    * Who a member's own private challenge is for (owner 2026-11-26): `me` only the maker, `friends` anyone the maker

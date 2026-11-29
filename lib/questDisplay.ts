@@ -6,6 +6,12 @@ const shortYear = (d: Date) => String((d.getFullYear() + 543) % 100).padStart(2,
 const dayMonth = (d: Date) => `${d.getDate()} ${THAI_MONTHS_SHORT[d.getMonth()]}`;
 
 /** "1 พ.ย. – 6 ธ.ค. 69", or "1 พ.ย. 69 – 31 ม.ค. 70" across a new year; empty without both dates */
+/** A กิจกรรมสนุกๆ: one outing and one post, not a challenge (owner 2026-11-29) */
+export const isFunActivity = (quest: Pick<ChallengeQuest, 'kind'>): boolean => quest.kind === 'fun';
+
+/** A new member's first step (like, follow, save, join): shown in onboarding and My Hub, not in the challenge list */
+export const isFirstStep = (quest: Pick<ChallengeQuest, 'rule'>): boolean => Boolean(quest.rule?.actions);
+
 export function questDateRange(quest: Pick<ChallengeQuest, 'startDate' | 'endDate'>): string {
   const from = parseQuestDate(quest.startDate, false);
   const to = parseQuestDate(quest.endDate, true);

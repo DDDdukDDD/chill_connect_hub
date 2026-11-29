@@ -9,7 +9,7 @@ import { Navbar } from '@/components/Navbar';
 import { SiteFooter } from '@/components/SiteFooter';
 import { MobileNav } from '@/components/MobileNav';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
-import { getQuestBrandReward } from '@/lib/questDisplay';
+import { getQuestBrandReward, isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { matchesQuery, questSearchText } from '@/lib/discoverMatch';
 import { ChallengeTile, prizeReasons } from '@/components/ChallengeTile';
 import { SponsoredBadge } from '@/components/SponsoredBadge';
@@ -113,7 +113,11 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
   // Points and the progress of challenges that count visits come from the account (GET /api/rewards)
   const myRewards = useMyRewards(isLoggedIn);
   const userXp = myRewards.balance;
-  const questList = useMemo(() => withRealProgress(storedQuestList, myRewards.quests), [storedQuestList, myRewards.quests]);
+  const allQuests = useMemo(() => withRealProgress(storedQuestList, myRewards.quests), [storedQuestList, myRewards.quests]);
+  // Only real challenges in the list (owner 2026-11-29): กิจกรรมสนุกๆ get their own block after it, first steps live in
+  // onboarding and My Hub. "ที่ฉันทำอยู่" still shows everything the member joined.
+  const questList = useMemo(() => (mineOnly ? allQuests : allQuests.filter((quest) => !isFunActivity(quest) && !isFirstStep(quest))), [allQuests, mineOnly]);
+  const funActivities = useMemo(() => allQuests.filter((quest) => isFunActivity(quest) && whenOf(quest) !== 'ended'), [allQuests]);
 
   useEffect(() => {
     if (initialQuests) return;
@@ -227,6 +231,8 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
     [filteredQuests, sponsoredId, currentPage, itemsPerPage]
   );
   const tileReasons = useMemo(() => prizeReasons(filteredQuests), [filteredQuests]);
+  // The กิจกรรมสนุกๆ block shows on the plain page only; a filter or a search is about challenges
+  const showFun = funActivities.length > 0 && !mineOnly && whenFilter === 'open' && byFilter === 'all' && rewardFilter === 'all' && !selectedCategory && !searchQuery.trim();
 
   return (
     <div className="min-h-screen bg-white text-[#1E293B] flex flex-col font-sans selection:bg-purple-600 selection:text-white">
@@ -415,6 +421,28 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
                 )
             )}
           </div>
+
+          {showFun && (
+            <section aria-labelledby="fun-activities" className="pt-10 sm:pt-12">
+              <div className="pb-2 border-b border-slate-200">
+                <h2 id="fun-activities" className="text-base sm:text-lg font-bold text-slate-900">
+                  กิจกรรมสนุกๆ <span className="ml-1 text-sm font-medium text-slate-500 tabular-nums">{funActivities.length}</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">ไม่ต้องท้าทาย ออกไปครั้งเดียวแล้วโพสต์โมเมนต์ ก็ได้ XP แล้ว</p>
+              </div>
+              <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-4">
+                {funActivities.map((quest, i) => {
+                  const isJoined = joinedQuestIds.includes(quest.id);
+                  const mine = isJoined ? myRewards.quests.find((progress) => progress.questId === quest.id) : undefined;
+                  return (
+                    <li key={quest.id}>
+                      <ChallengeTile quest={quest} index={i} mine={mine} isJoined={isJoined} />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
         </section>
 

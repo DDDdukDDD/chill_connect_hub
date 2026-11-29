@@ -20,6 +20,12 @@ Item template:
 
 ---
 
+### BE-505 · กิจกรรมสนุกๆ apart from challenges on /challenges (owner 2026-11-29)
+- **What changed:** owner: many challenges were plain one-post activities, not challenges, and not ตี้ either; name กิจกรรมสนุกๆ. `ChallengeQuest.kind?: 'fun'` (stored in `details`, no migration), helpers `isFunActivity` / `isFirstStep` in `lib/questDisplay.ts`. /challenges lists only real challenges (counts, tabs, filters, list and grid); the open กิจกรรมสนุกๆ follow in their own block "กิจกรรมสนุกๆ" (only with no filter or search); first steps (`rule.actions`) leave the list (they stay in onboarding and My Hub); "ที่ฉันทำอยู่" still shows all joined. Same engine, XP, detail page and joins. `db/set-fun-activities.mjs` marks 13 launch items by `coverSlug` (#คาเฟ่ลับ, #จุดชมวิวยามเย็น, #วันหยุดสายอาร์ต, #สวนเขียวกลางเมือง, #ตลาดสุดสัปดาห์, มื้อเยียวยาใจวันศุกร์, 15 วิ พาเที่ยว, ภาพล่าสุดที่ทำให้ยิ้มได้, ทริปที่ยังคิดถึง, ร้านประจำ, ป้ายยา, โมเมนต์ดีที่สุดของปี 2026, ลองทำสิ่งที่ไม่เคยทำ); applied on dev (13 of 13). Not changed yet: other places that say ชาเลนจ์ for these (home circles, My Hub, detail page words, search).
+- **What to do about it:** after merge, owner runs on live: `node db/set-fun-activities.mjs` (expect 13) then `--apply`. Restart the dev server to see it locally (the challenge list stays cached until then).
+
+---
+
 ### BE-504 · TASK for the office notebook (2026-11-30): get the iPhone app ready to submit to App Store review (owner 2026-11-29)
 - **Why now:** owner flies to China 4-12 Dec; submit before 4 Dec. A first review often comes back, so there is time for 2-3 rounds before the 2027-01-01 launch. When submitting choose **"Manually release this version"**: approval waits until the owner releases it on launch day. App Store Connect and Apple mail work in China.
 - **Already in place:** native push (4.2), Sign in with Apple (4.8), account deletion in the app (settings → ลบบัญชี), `/privacy`, TestFlight builds pass (docs/IOS_APP.md).
