@@ -426,7 +426,7 @@ function FairsPageContent({ initialEvents, initialCounts, sponsoredId = null }: 
               <EventDateList kind="fairs" events={filteredEvents} />
             ) : (
               // The ตี้ grid and tile shape, so switching tabs feels like one page; posters show whole (owner 2026-10-27)
-              <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-1">
+              <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-1">
                 {paginatedEvents.map((event) => (
                   <li key={event.id}>{tileFor(event, event.id === sponsoredId)}</li>
                 ))}

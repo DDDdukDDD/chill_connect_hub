@@ -383,7 +383,7 @@ function SpotsPageContent({ initial, openedAt: serverOpenedAt, initialCounts, sp
               ))}
             </div>
           ) : (
-            <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-1">
+            <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-1">
               {Array.from({ length: 12 }).map((_, i) => (
                 <li key={i}><SpotTileSkeleton /></li>
               ))}
@@ -406,7 +406,7 @@ function SpotsPageContent({ initial, openedAt: serverOpenedAt, initialCounts, sp
               </div>
             ) : (
               // The ตี้ / อีเวนต์ grid and tile, so the three tabs feel like one page
-              <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-1">
+              <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-1">
                 {gridSpots.map((spot) => (
                   <li key={spot.id}>
                     <SpotTile spot={spot} isSaved={isLoggedIn && favoriteSpots.includes(spot.id)} onToggleSave={(id) => toggleFavoriteSpot(id)} sponsored={showSponsored && spot.id === sponsoredSpot?.id} />

@@ -397,7 +397,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
                 ) : (
                 <>
                   {/* The landing's tiles at the landing's widths, so moving between the pages feels the same (owner 2026-10-27) */}
-                  <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-4">
+                  <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-4">
                   {shownQuests.map((quest, i) => {
                     const isJoined = joinedQuestIds.includes(quest.id);
                     const mine = isJoined ? myRewards.quests.find((progress) => progress.questId === quest.id) : undefined;
