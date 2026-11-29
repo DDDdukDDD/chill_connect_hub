@@ -17,6 +17,8 @@ import { readPhotoFacts } from '@/lib/media/exif';
 import { clipFrame, plainCover, readClipDuration, readClipRecordedAt, withClipType } from '@/lib/media/clip';
 import { canShrinkClips, compressClip } from '@/lib/media/clipCompress';
 import { uploadClip } from '@/components/moments/publishMoment';
+import { TripMomentPicker } from '@/components/trips/TripMomentPicker';
+import { DateRangeField } from '@/components/DateRangeField';
 import { MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from '@/lib/moments/types';
 import { optimizedImage } from '@/lib/optimizedImage';
 import {
@@ -559,29 +561,17 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                 className={`${inputClass} resize-none text-sm`}
                 onBlur={(e) => e.target.value.trim() !== trip.intro && patch({ intro: e.target.value }, showToast, 'บันทึกแล้ว')}
               />
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">วันเริ่ม</span>
-                  <input
-                    type="date"
-                    defaultValue={trip.startsOn}
-                    className={`${inputClass} mt-1`}
-                    onBlur={async (e) => {
-                      if (e.target.value && e.target.value !== trip.startsOn && (await patch({ startsOn: e.target.value }, showToast, 'บันทึกวันแล้ว'))) setLegsKey((k) => k + 1);
-                    }}
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">วันกลับ</span>
-                  <input
-                    type="date"
-                    defaultValue={trip.endsOn}
-                    className={`${inputClass} mt-1`}
-                    onBlur={async (e) => {
-                      if (e.target.value && e.target.value !== trip.endsOn && (await patch({ endsOn: e.target.value }, showToast, 'บันทึกวันแล้ว'))) setLegsKey((k) => k + 1);
-                    }}
-                  />
-                </label>
+              <div>
+                <span className="text-xs font-medium text-slate-600">วันไป – วันกลับ</span>
+                <DateRangeField
+                  label="วันไป – วันกลับ"
+                  from={trip.startsOn}
+                  to={trip.endsOn}
+                  onChange={async (startsOn, endsOn) => {
+                    if (await patch({ startsOn, endsOn }, showToast, 'บันทึกวันแล้ว')) setLegsKey((k) => k + 1);
+                  }}
+                  className="mt-1"
+                />
               </div>
               <div>
                 <VisibilitySwitch value={trip.visibility} onChange={(visibility) => patch({ visibility }, showToast)} />
@@ -596,6 +586,8 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
               กำลังอยู่ในทริป: โพสต์โมเมนต์จากหน้าแรก แล้วเปิด &ldquo;เพิ่มเข้าทริป&rdquo; รูปจะมาอยู่ที่นี่พร้อมเวลาและเมือง
             </p>
           )}
+
+          <TripMomentPicker tripId={trip.id} startsOn={trip.startsOn} endsOn={trip.endsOn} onAdded={refresh} onToast={showToast} />
 
           <section className="mt-6 flex flex-wrap items-center gap-3 border-y border-slate-200 py-5">
             <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => addPhotos([...(e.target.files ?? [])], showToast)} />
@@ -1315,10 +1307,8 @@ function LegsEditor({
                   aria-label={`เมืองของทริปย่อย ${i + 1}`}
                   className={`${inputClass} py-2 text-sm sm:flex-1`}
                 />
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:w-80">
-                  <input type="date" value={row.from} min={trip.startsOn} max={trip.endsOn} onChange={(e) => e.target.value && change(i, { from: e.target.value, ...(row.to < e.target.value ? { to: e.target.value } : {}) }, true)} aria-label={`วันแรกของทริปย่อย ${i + 1}`} className={`${inputClass} min-w-0 px-3 py-2 text-sm`} />
-                  <span className="text-slate-400" aria-hidden>–</span>
-                  <input type="date" value={row.to} min={row.from} max={trip.endsOn} onChange={(e) => e.target.value && change(i, { to: e.target.value }, true)} aria-label={`วันสุดท้ายของทริปย่อย ${i + 1}`} className={`${inputClass} min-w-0 px-3 py-2 text-sm`} />
+                <div className="sm:w-72">
+                  <DateRangeField label={`วันของทริปย่อย ${i + 1}`} from={row.from} to={row.to} min={trip.startsOn} max={trip.endsOn} onChange={(from, to) => change(i, { from, to }, true)} size="sm" />
                 </div>
                 <input
                   value={row.note ?? ''}

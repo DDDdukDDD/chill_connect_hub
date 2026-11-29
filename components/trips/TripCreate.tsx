@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
 import { ExampleTrip } from '@/components/trips/ExampleTrip';
+import { DateRangeField } from '@/components/DateRangeField';
 import { localNow, MAX_TRIP_TITLE, type TripVisibility } from '@/lib/trips/story';
 
 export const VISIBILITY_OPTIONS: { value: TripVisibility; label: string; hint: string }[] = [
@@ -119,15 +120,18 @@ export function TripCreate() {
               />
             </label>
 
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="text-sm font-semibold text-slate-900">วันเริ่ม</span>
-                <input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className={`${inputClass} mt-2`} required />
-              </label>
-              <label className="block">
-                <span className="text-sm font-semibold text-slate-900">วันกลับ</span>
-                <input type="date" value={endsOn} min={startsOn} onChange={(e) => setEndsOn(e.target.value)} className={`${inputClass} mt-2`} required />
-              </label>
+            <div>
+              <span className="text-sm font-semibold text-slate-900">วันไป – วันกลับ</span>
+              <DateRangeField
+                label="วันไป – วันกลับ"
+                from={startsOn}
+                to={endsOn}
+                onChange={(from, to) => {
+                  setStartsOn(from);
+                  setEndsOn(to);
+                }}
+                className="mt-2"
+              />
             </div>
 
             <div>
