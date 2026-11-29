@@ -2,14 +2,15 @@ import { NextResponse } from 'next/server';
 import { getSessionMember, isSameOrigin } from '@/lib/members/session';
 import { guardPosting } from '@/lib/members/safety';
 import { isRateLimited } from '@/lib/rateLimit';
-import { activeTrip, createTrip, recentTrips, tripsOf } from '@/lib/trips/service';
+import { activeTrip, createTrip, friendTripsForCircles, recentTrips, tripsOf } from '@/lib/trips/service';
+import { thaiTimeAgo } from '@/lib/moments/service';
 import { FORBIDDEN, NO_STORE, SIGN_IN, tripFailure } from '@/lib/trips/http';
 
 /**
  * Trip stories (docs/API.md "Trips"):
  * GET ?author=<memberId> → { trips } that member's trips the viewer may see; GET ?mine=1 → { trips } own trips, drafts too;
  * GET ?active=YYYY-MM-DD → { trip: { id, title } | null } the trip going on that day (the phone's date), for posting;
- * GET (nothing) → { trips } newest published trips.
+ * GET ?friends=1 → { trips } newest memory of each followed person from the last 7 days (two at most, with timeAgo); GET ?feed=1 → { trips } up to 24 from the last year; GET (nothing) → { trips } newest published trips.
  * POST { title, startsOn, endsOn, intro?, visibility?, taggedIds? } → { id }
  */
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,14 @@ export async function GET(request: Request) {
     if (params.get('mine')) {
       if (!viewer) return SIGN_IN();
       return NextResponse.json({ success: true, trips: await tripsOf(viewer.id, viewer) }, { headers: NO_STORE });
+    }
+    // ?friends=1: what people the member follows published in the last 7 days, for posts in the main feed (owner 2026-11-29)
+    if (params.get('friends')) {
+      if (!viewer) return NextResponse.json({ success: true, trips: [] }, { headers: NO_STORE });
+      // The newest of each friend, two at most, so one friend posting many does not fill the feed
+      const seen = new Set<string>();
+      const trips = (await friendTripsForCircles(viewer, viewer.followingIds ?? [], 7, 12)).filter((t) => !seen.has(t.author.id) && Boolean(seen.add(t.author.id))).slice(0, 2);
+      return NextResponse.json({ success: true, trips: trips.map((t) => ({ ...t, ...(t.publishedAt ? { timeAgo: thaiTimeAgo(t.publishedAt) } : {}) })) }, { headers: NO_STORE });
     }
     const author = params.get('author');
     // ?feed=1: the Home ความทรงจำ tab, more and further back than the feed's shelf
