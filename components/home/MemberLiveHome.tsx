@@ -99,7 +99,7 @@ export function MemberLiveHome(props: MemberLiveHomeProps) {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(FEED_MODE_KEY);
-      if (saved === 'discover' || saved === 'following') setFeedViewState(saved);
+      if (saved === 'discover' || saved === 'memories' || saved === 'following') setFeedViewState(saved);
     } catch {
       // as above
     }
