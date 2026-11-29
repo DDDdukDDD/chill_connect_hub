@@ -20,6 +20,10 @@ Item template:
 
 ---
 
+### BE-500 · Memories tab: small start button, place route on tiles; tester's 20 songs (owner 2026-11-29)
+- **What changed:** Home ความทรงจำ tab starts a memory from a small "+ เล่าความทรงจำ" button above the grid (no big first tile). `TripFeedCard` badge shows the cities ("เกียวโต → โอซาก้า"), falling back to "ความทรงจำ n วัน"; the days move to the date line. Merged tester's e93cd71: 20 CC0 travel/memory songs in `lib/media/musicLibrary.ts` (`CC0_MEMORY_SONGS`), files in `public/music/`.
+- **Note:** friends' new memories as feed posts (BE-498) are not on production until `claude` is merged to `main`; they show only for people the viewer follows, published in the last 7 days, never one's own.
+
 ### BE-499 · Story walk fixes: onboarding on home, verify back to posting, memory dates + moments, wording (owner 2026-11-29)
 - **What changed:**
   - **Onboarding on home** (`lib/useMemberSession.ts`): a seeded session now nudges subscribers after hydration, so `OnboardingResume` sees an un-onboarded member on `/` too (before, only other pages sent them back).
