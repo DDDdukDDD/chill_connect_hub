@@ -72,6 +72,12 @@ export function CommentSheet({ count, onClose, children, composer }: { count: nu
             if (drag > CLOSE_DRAG) onClose();
             else setDrag(0);
           }}
+          // iOS cuts a drag short (a notice, a call): the sheet springs back instead of staying halfway down
+          onTouchCancel={() => {
+            startY.current = null;
+            setDragging(false);
+            setDrag(0);
+          }}
         >
           <span aria-hidden className="mx-auto mb-2 block h-1 w-10 rounded-full bg-slate-300" />
           <div className="flex items-center justify-between gap-3">

@@ -41,6 +41,7 @@ export const EXAMPLE_TRIP: TripView = {
   commentCount: 0,
   musicId: 'holizna-currents-we-used-to-know',
   pace: 'normal',
+  hideTimes: false,
   items: [
     {
       id: 'example-01',

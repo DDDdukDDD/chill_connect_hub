@@ -10,7 +10,7 @@ import { MusicPicker } from '@/components/moments/MusicPicker';
 import { openLineShare } from '@/components/moments/lineInvite';
 import { DEFAULT_MUSIC_VOLUME, findTrack, type MusicTrack } from '@/lib/media/musicLibrary';
 import { TripPlayer } from '@/components/trips/TripPlayer';
-import { HoldUntilBack, inputClass, VISIBILITY_OPTIONS, VisibilitySwitch } from '@/components/trips/TripCreate';
+import { HideTimes, HoldUntilBack, inputClass, VISIBILITY_OPTIONS, VisibilitySwitch } from '@/components/trips/TripCreate';
 import { compressImage } from '@/lib/media/compressor';
 import { photoUploadForm } from '@/lib/media/uploadPhoto';
 import { readPhotoFacts } from '@/lib/media/exif';
@@ -493,6 +493,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
               <div>
                 <VisibilitySwitch value={trip.visibility} onChange={(visibility) => patch({ visibility }, showToast)} />
                 {trip.visibility === 'public' && <HoldUntilBack checked={trip.followersUntilBack} onChange={(followersUntilBack) => patch({ followersUntilBack }, showToast, followersUntilBack ? 'ระหว่างทริปเห็นเฉพาะผู้ติดตามแล้ว' : 'ทุกคนเห็นได้แล้ว')} />}
+                <HideTimes checked={trip.hideTimes} onChange={(hideTimes) => patch({ hideTimes }, showToast, hideTimes ? 'ซ่อนเวลาแล้ว คนอื่นเห็นแค่วัน' : 'แสดงเวลาแล้ว')} />
               </div>
             </section>
           )}

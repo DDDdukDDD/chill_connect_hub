@@ -103,7 +103,8 @@ const selectTrips = (db: Sql) => db`
     coalesce((select array_agg(m.legacy_id) from app.members m where m.id = any(t.tagged_ids)), '{}') as tagged
   from app.trips t join app.members a on a.id = t.author_id`;
 
-function toItem(r: Record<string, unknown>, owner: boolean): TripItemView {
+/** `hideTime`: the author hid times, so a reader gets only the day; the order stays the server's (sorted by real time) */
+function toItem(r: Record<string, unknown>, owner: boolean, hideTime = false): TripItemView {
   return {
     id: r.id as string,
     kind: r.kind as 'photo' | 'video',
@@ -111,7 +112,7 @@ function toItem(r: Record<string, unknown>, owner: boolean): TripItemView {
     ...(r.poster_url ? { posterUrl: r.poster_url as string } : {}),
     ...(typeof r.ratio === 'number' ? { ratio: r.ratio } : {}),
     caption: r.caption as string,
-    takenLocal: r.taken as string,
+    takenLocal: hideTime ? `${(r.taken as string).slice(0, 10)}T00:00` : (r.taken as string),
     ...(r.city ? { city: r.city as string } : {}),
     ...(r.country ? { country: r.country as string } : {}),
     ...(r.country_code ? { countryCode: r.country_code as string } : {}),
@@ -177,7 +178,9 @@ export async function getTrip(id: string, viewer: Member | null): Promise<TripVi
     commentCount: social.comments,
     ...(findTrack(row.music_id as string | null) ? { musicId: row.music_id as string } : {}),
     pace: cleanPace(row.pace),
-    items: items.map((r) => toItem(r, owner)),
+    hideTimes: Boolean(row.hide_times),
+    // Cut on the server, not only hidden on screen: the times never reach a reader's browser
+    items: items.map((r) => toItem(r, owner, Boolean(row.hide_times) && !owner)),
     ...(row.published_at ? { publishedAt: iso(row.published_at) } : {}),
     createdAt: iso(row.created_at)!,
     isOwner: owner,
@@ -261,6 +264,7 @@ export async function updateTrip(member: Member, id: string, input: Record<strin
     set.music_id = input.musicId;
   }
   if ('pace' in input) set.pace = cleanPace(input.pace);
+  if ('hideTimes' in input) set.hide_times = input.hideTimes === true;
   if ('coverItemId' in input) {
     const cover = typeof input.coverItemId === 'string' && UUID.test(input.coverItemId) ? input.coverItemId : null;
     if (cover && !(await db`select 1 from app.trip_items where id = ${cover} and trip_id = ${id}`).length) throw new TripError('ไม่พบรูปนี้ในทริป');
@@ -470,16 +474,16 @@ export async function tripsOf(authorId: string, viewer: Member | null): Promise<
   return summaries(rows, viewer);
 }
 
-/** Newest published trips the viewer may see, for the feed */
-export async function recentTrips(viewer: Member | null, limit = 10): Promise<TripSummary[]> {
+/** Newest published trips the viewer may see, for the feed (`days`: how far back; the Home ความทรงจำ tab looks back a year) */
+export async function recentTrips(viewer: Member | null, limit = 10, days = 60): Promise<TripSummary[]> {
   if (!TRIPS_ENABLED) return [];
   const db = sql();
   const rows = await db`
     select t.*, t.starts_on::text as starts, t.ends_on::text as ends, a.legacy_id as author,
       coalesce((select array_agg(m.legacy_id) from app.members m where m.id = any(t.tagged_ids)), '{}') as tagged, ${summaryColumns(db)}
     from app.trips t join app.members a on a.id = t.author_id
-    where t.status = 'published' and t.visibility <> 'private' and t.published_at > now() - interval '60 days'
-    order by t.published_at desc limit ${Math.min(45, limit * 3)}`;
+    where t.status = 'published' and t.visibility <> 'private' and t.published_at > now() - make_interval(days => ${days})
+    order by t.published_at desc limit ${Math.min(90, limit * 3)}`;
   // People the viewer follows first, then everyone, each newest first (owner 2026-11-27)
   const following = new Set(viewer?.followingIds ?? []);
   const list = await summaries(rows, viewer);

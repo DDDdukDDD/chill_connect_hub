@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Footprints, Music, RotateCcw, Share2, Volume2, VolumeX, X } from 'lucide-react';
 import { DEFAULT_MUSIC_VOLUME, findTrack } from '@/lib/media/musicLibrary';
+import { TripLikeButton } from '@/components/trips/TripSocial';
 import { optimizedImage, safeImageSrc } from '@/lib/optimizedImage';
 import {
   itemPicture,
@@ -119,6 +120,8 @@ export interface TripPlayerActions {
   onPublish?: () => void;
   /** The example story (components/trips/ExampleTrip.tsx): on to making one's own */
   onStart?: () => void;
+  /** A heart on the end screen of a published trip (2026-11-29): readers who just watched could not answer it */
+  like?: { isLoggedIn: boolean; requireLogin: (reason: string) => void; onChange?: (liked: boolean, count: number) => void };
 }
 
 export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip: TripView; onClose: () => void; actions?: TripPlayerActions; /** Open at this photo instead of the cover */ startItemId?: string }) {
@@ -143,6 +146,8 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   const track = findTrack(trip.musicId);
   const [musicOn, setMusicOn] = useState(true);
   const audioRef = useRef<HTMLAudioElement>(null);
+  // Sound refused without a fresh tap (iPhone, opened after a fetch): the next tap on the story starts it
+  const musicBlocked = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const holdTimer = useRef<number | null>(null);
@@ -206,7 +211,11 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
     if (!audio) return;
     audio.volume = isClip && !muted ? 0.15 : DEFAULT_MUSIC_VOLUME;
     if (held || hidden || !musicOn) audio.pause();
-    else audio.play().catch(() => setMusicOn(false));
+    else audio.play().catch((error: unknown) => {
+      // Opened after a fetch (a Circle), iPhone Safari may refuse sound without a fresh tap: the next tap on the story starts it
+      if (error instanceof DOMException && error.name === 'NotAllowedError') musicBlocked.current = true;
+      setMusicOn(false);
+    });
   }, [held, hidden, musicOn, isClip, muted]);
 
   useEffect(() => {
@@ -233,6 +242,10 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   }, [go, onClose]);
 
   const onPointerDown = () => {
+    if (musicBlocked.current && audioRef.current) {
+      musicBlocked.current = false;
+      void audioRef.current.play().then(() => setMusicOn(true)).catch(() => undefined);
+    }
     wasHold.current = false;
     holdTimer.current = window.setTimeout(() => {
       wasHold.current = true;
@@ -348,6 +361,24 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
           <img src={optimizedImage(nextPicture, STAGE_SIZES)} alt="" aria-hidden className="pointer-events-none absolute size-px opacity-0" />
         )}
 
+        {/* Before the top bar, so the bar and its X stay on top: the end screen covered the X (2026-11-29) */}
+        {frame.kind === 'end' && (
+          <EndActions
+            trip={trip}
+            actions={actions}
+            onReplay={() => {
+              setIndex(0);
+              elapsedRef.current = 0;
+              setElapsed(0);
+            }}
+            onJump={(itemId) => {
+              setIndex(Math.max(0, frames.findIndex((f) => f.kind === 'item' && f.item.id === itemId)));
+              elapsedRef.current = 0;
+              setElapsed(0);
+            }}
+          />
+        )}
+
         <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/60 to-transparent px-3 pb-8 pt-[max(12px,env(safe-area-inset-top))]">
           <div className="flex gap-1">
             {frames.map((_, i) => (
@@ -400,23 +431,6 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
             </button>
           </div>
         </div>
-
-        {frame.kind === 'end' && (
-          <EndActions
-            trip={trip}
-            actions={actions}
-            onReplay={() => {
-              setIndex(0);
-              elapsedRef.current = 0;
-              setElapsed(0);
-            }}
-            onJump={(itemId) => {
-              setIndex(Math.max(0, frames.findIndex((f) => f.kind === 'item' && f.item.id === itemId)));
-              elapsedRef.current = 0;
-              setElapsed(0);
-            }}
-          />
-        )}
       </div>
 
       <button
@@ -618,7 +632,7 @@ function FrameView({
           )}
           {frame.item.caption && <p className="trip-motion mt-3 line-clamp-4 max-w-prose text-base leading-relaxed" style={rise(80)}>{frame.item.caption}</p>}
           <p className="trip-motion mt-1.5 text-xs tabular-nums text-white/75" style={rise(140)}>
-            {frame.chapter.label} · {timeOf(frame.item.takenLocal)}
+            {trip.hideTimes ? frame.chapter.label : `${frame.chapter.label} · ${timeOf(frame.item.takenLocal)}`}
           </p>
         </div>
       )}
@@ -646,6 +660,8 @@ function EndActions({ trip, actions, onReplay, onJump }: { trip: TripView; actio
   const shown = items.length <= MOSAIC_MAX ? items : Array.from({ length: MOSAIC_MAX }, (_, i) => items[Math.round((i * (items.length - 1)) / (MOSAIC_MAX - 1))]);
   const more = items.length - shown.length;
   const columns = shown.length <= 4 ? 2 : shown.length <= 9 ? 3 : shown.length <= 16 ? 4 : 5;
+  const like = trip.status === 'published' ? actions.like : undefined;
+  const [note, setNote] = useState<string | null>(null);
 
   return (
     <div className="absolute inset-0 flex flex-col px-5 pb-[max(28px,env(safe-area-inset-bottom))] pt-24 text-white" {...stop}>
@@ -708,13 +724,22 @@ function EndActions({ trip, actions, onReplay, onJump }: { trip: TripView; actio
           เล่าความทรงจำของฉัน
         </button>
       )}
-      <div className={`grid gap-3 ${actions.onShare ? 'grid-cols-2' : 'grid-cols-1'} ${actions.onFollow || actions.onPublish || actions.onStart ? 'mt-3' : 'mt-5'}`}>
+      {note && <p className="mt-3 text-center text-sm text-white/85" role="status">{note}</p>}
+      <div className={`flex gap-3 ${actions.onFollow || actions.onPublish || actions.onStart ? 'mt-3' : 'mt-5'}`}>
+        {like && (
+          <TripLikeButton
+            trip={trip}
+            dark
+            onChange={like.onChange}
+            chrome={{ isLoggedIn: like.isLoggedIn, requireLogin: like.requireLogin, showToast: setNote }}
+          />
+        )}
         {actions.onShare && (
-          <button type="button" onClick={actions.onShare} className="flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
+          <button type="button" onClick={actions.onShare} className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
             <Share2 className="size-4" aria-hidden /> แชร์เรื่องนี้
           </button>
         )}
-        <button type="button" onClick={onReplay} className="flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
+        <button type="button" onClick={onReplay} className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
           <RotateCcw className="size-4" aria-hidden /> ดูอีกครั้ง
         </button>
       </div>

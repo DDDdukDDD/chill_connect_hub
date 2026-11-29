@@ -9,7 +9,7 @@ import { PullToRefresh } from '@/components/home/PullToRefresh';
 import Link from 'next/link';
 import { TaggedFriends } from '@/components/moments/TaggedFriends';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ArrowUp, ChevronLeft, ChevronRight, Flag, Image as ImageIcon, Link2, MoreHorizontal, Pencil, Send, Tag, Trash2, UserMinus, Video, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Flag, Image as ImageIcon, Link2, MoreHorizontal, Pencil, Route, Send, Tag, Trash2, UserMinus, Video, X } from 'lucide-react';
 import { InviteIcon } from '@/components/icons/InviteIcon';
 import { ClosedOptionsLine } from '@/components/moments/ClosedOptionsLine';
 import { CommentIcon, LikeIcon, SaveIcon, SendIcon } from '@/components/icons/ActionIcons';
@@ -28,6 +28,8 @@ import { uploadPicture } from '@/components/moments/publishMoment';
 import { recall, remember } from '@/lib/clientMemory';
 import { COMPOSE_EVENT, HOME_AGAIN_EVENT, MOMENT_POSTED_EVENT, takePosted } from '@/lib/homeAgain';
 import { HomeDiscoverGrid } from '@/components/home/HomeDiscoverGrid';
+import { HomeMemoriesGrid } from '@/components/home/HomeMemoriesGrid';
+import { RetryLine } from '@/components/home/RetryLine';
 import { flushSeen, watchSeen } from '@/lib/moments/seenTracker';
 import { targetLiveText } from '@/components/moments/targetLiveText';
 import { inviteViaLine } from '@/components/moments/lineInvite';
@@ -60,11 +62,18 @@ const TARGETS = MOMENT_TARGETS;
 // day; the view id stays 'discover') is the /moments photo grid inside Home; ล่าสุด left (ติดตาม is newest first),
 // ของฉัน and saved posts moved to the profile's tabs. 'all', 'saved' and 'mine' stay as views the API knows, for links
 // and code that still name them
-export type FeedView = 'foryou' | 'discover' | 'all' | 'following' | 'saved' | 'mine';
+// Since 2026-11-29 (owner): สำหรับคุณ · โมเมนต์ · ความทรงจำ · ⋯, the ⋯ holding ติดตาม, ของคุณ and ที่บันทึก. ติดตาม went
+// into the ⋯ while few members follow anyone (it was mostly empty); bring it back out as follows grow
+export type FeedView = 'foryou' | 'discover' | 'memories' | 'all' | 'following' | 'saved' | 'mine';
 const TABS: [FeedView, string][] = [
   ['foryou', 'สำหรับคุณ'],
   ['discover', 'โมเมนต์'],
+  ['memories', 'ความทรงจำ'],
+];
+const MORE: [FeedView, string][] = [
   ['following', 'ติดตาม'],
+  ['mine', 'ของคุณ'],
+  ['saved', 'ที่บันทึก'],
 ];
 
 /** Where a mode was left (owner 2026-11-26): its list, and the post at the top of the screen with its distance from the top */
@@ -74,10 +83,12 @@ interface ModeSpot {
   anchorId?: string;
   anchorTop?: number;
 }
-/** The grid mode: its own list (HomeDiscoverGrid), not the feed's */
-const isGrid = (view: FeedView) => view === 'discover';
-const PERSONAL: Partial<Record<FeedView, string>> = { saved: 'โมเมนต์ที่บันทึก' };
+/** The grid modes: their own lists (HomeDiscoverGrid, HomeMemoriesGrid), not the feed's */
+const isGrid = (view: FeedView) => view === 'discover' || view === 'memories';
+/** Views of one's own: no Circles row above them */
+const PERSONAL: Partial<Record<FeedView, string>> = { saved: 'ที่บันทึก', mine: 'ของคุณ' };
 const EMPTY: Record<FeedView, string> = {
+  memories: '',
   foryou: 'ยังไม่มีโมเมนต์ ออกไปเที่ยวแล้วมาเล่าให้เพื่อนๆ ฟังกัน',
   discover: 'ยังไม่มีโมเมนต์ ออกไปเที่ยวแล้วมาเล่าให้เพื่อนๆ ฟังกัน',
   all: 'ยังไม่มีโมเมนต์ ออกไปเที่ยวแล้วมาเล่าให้เพื่อนๆ ฟังกัน',
@@ -789,6 +800,9 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
   // The view whose list is on screen; until it matches the chosen view, placeholders show
   const [loadedView, setLoadedView] = useState<FeedView | null>(() => (serverFirst || recall(`home-feed:${sort}`) ? sort : null));
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // A load that failed: the view whose first page did not come, and whether the next page did not (weak signal)
+  const [failedView, setFailedView] = useState<FeedView | null>(null);
+  const [moreFailed, setMoreFailed] = useState(false);
   const [newCount, setNewCount] = useState(0);
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [composerInitial, setComposerInitial] = useState<MomentComposerInitial | null>(null);
@@ -811,11 +825,28 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
   const [modeSpots, setModeSpots] = useState<Partial<Record<FeedView, ModeSpot>>>({});
   const pendingSpot = useRef<ModeSpot | null>(null);
   // The โมเมนต์ grid stays mounted (hidden) once opened, so its cards and their order are still there on the way back
-  const [gridOpened, setGridOpened] = useState(isGrid(sort));
-  const showGrid = gridOpened || isGrid(sort);
+  // Each grid stays mounted once opened, so going back to it keeps its list and place
+  const [gridOpened, setGridOpened] = useState(sort === 'discover');
+  const showGrid = gridOpened || sort === 'discover';
+  const [memoriesOpened, setMemoriesOpened] = useState(sort === 'memories');
+  const showMemories = memoriesOpened || sort === 'memories';
   useEffect(() => {
-    if (isGrid(sort)) setGridOpened(true);
+    if (sort === 'discover') setGridOpened(true);
+    if (sort === 'memories') setMemoriesOpened(true);
   }, [sort]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const away = (e: PointerEvent) => !moreRef.current?.contains(e.target as Node) && setMoreOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setMoreOpen(false);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [moreOpen]);
   // After the mode's list is on screen: its top post back where it was, else the same scroll height
   useLayoutEffect(() => {
     const spot = pendingSpot.current;
@@ -864,6 +895,9 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
     return { items: result.moments as FeedItem[], hasNext: Boolean(result.pagination?.hasNextPage), nextCursor: result.pagination?.nextCursor as string | undefined };
   }, []);
 
+  // ค้นพบ's grid hands its own reload here, for the pull to refresh
+  const gridRefresh = useRef<(() => Promise<void>) | null>(null);
+  const memoriesRefresh = useRef<(() => Promise<void>) | null>(null);
   const reload = useCallback(
     (which: FeedView) => {
       // The current list stays on screen until the new one arrives
@@ -875,8 +909,15 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
           setCursor(nextCursor);
           setPage(1);
           setNewCount(0);
+          setFailedView(null);
+          setMoreFailed(false);
+          return true;
         })
-        .catch((error) => console.warn('Home moments:', error))
+        .catch((error) => {
+          console.warn('Home moments:', error);
+          setFailedView(which);
+          return false;
+        })
         .finally(() => setLoadedView(which));
     },
     [fetchPage]
@@ -910,7 +951,13 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
     // ค้นพบ loads its own grid
     if (fetchedView.current === sort || isGrid(sort)) return;
     fetchedView.current = sort;
-    reload(sort);
+    void reload(sort).then((ok) => {
+      if (ok) return;
+      // The old view's posts must not stay on screen under the new view's name; ลองใหม่ shows instead
+      setMoments([]);
+      setHasMore(false);
+      fetchedView.current = null;
+    });
   }, [sort, reload]);
 
   // New moments: a quiet check every minute; the list itself never jumps while someone is reading
@@ -932,7 +979,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
   }, [sort, moments, fetchPage]);
 
   const loadMore = useCallback(() => {
-    if (isLoadingMore || !hasMore) return;
+    if (isLoadingMore || !hasMore || moreFailed) return;
     setIsLoadingMore(true);
     fetchPage(sort, page + 1, cursor)
       .then(({ items, hasNext, nextCursor }) => {
@@ -941,9 +988,12 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
         setCursor(nextCursor);
         setPage(page + 1);
       })
-      .catch((error) => console.warn('Home moments:', error))
+      .catch((error) => {
+        console.warn('Home moments:', error);
+        setMoreFailed(true);
+      })
       .finally(() => setIsLoadingMore(false));
-  }, [isLoadingMore, hasMore, fetchPage, sort, page, cursor]);
+  }, [isLoadingMore, hasMore, moreFailed, fetchPage, sort, page, cursor]);
 
   /** The first post whose bottom shows below the stuck modes row, and how far from the top of the screen it starts */
   const readSpot = (): ModeSpot => {
@@ -1237,7 +1287,18 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
 
   return (
     <div ref={topRef} className="scroll-mt-24" onClickCapture={rememberPlace}>
-      <PullToRefresh onRefresh={() => reload(sort)} />
+      {/* ค้นพบ is its own grid with its own list: the pull reloads that one (it only spun before) */}
+      <PullToRefresh
+        onRefresh={() => {
+          // The Circles row too: a friend's new memory shows after the pull (it only refreshed the posts before)
+          setCirclesVersion((v) => v + 1);
+          if (sort === 'discover') return gridRefresh.current?.() ?? Promise.resolve();
+          if (sort === 'memories') return memoriesRefresh.current?.() ?? Promise.resolve();
+          return reload(sort).then((ok) => {
+            if (!ok && moments.length > 0) showToast('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้งนะ');
+          });
+        }}
+      />
       {/* Friends out living, where other apps put stories (owner 2026-11-10); on the main tabs only. At the very top since
           2026-11-13 (owner), in place of the next-plan line, which is now its first circle (rowLead) */}
       {!PERSONAL[sort] && (
@@ -1246,6 +1307,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
           initialFindPeople={start?.findPeople}
           lead={rowLead}
           refreshKey={circlesVersion}
+          onToast={showToast}
           onOpenMoment={(id) => loadedView === sort && saveReturn(id)}
           onPost={(quest) => {
             // A Circle's "โพสต์โมเมนต์" opens the form right here, tied to its challenge (owner 2026-11-18)
@@ -1262,19 +1324,8 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
           is away (html[data-header-tucked], Navbar). White edge to edge on phones, where the photos run full width */}
       <div ref={modesRow} className="sticky z-30 -mx-4 px-4 sm:mx-0 sm:px-0 bg-white transition-[top] duration-300 top-[calc(env(safe-area-inset-top)+4rem)] sm:top-[calc(env(safe-area-inset-top)+4.25rem)] max-xl:[html[data-header-tucked]_&]:top-[env(safe-area-inset-top)] flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="sr-only shrink-0 whitespace-nowrap text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">โมเมนต์จากเพื่อนๆ</h2>
-        {PERSONAL[sort] ? (
-          <button
-            type="button"
-            onClick={() => setSort('foryou')}
-            className="shrink-0 h-8 pl-3 pr-2 rounded-full bg-[#FFF1F2] text-[#BE123C] text-[13px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            aria-label={`${PERSONAL[sort]} กลับไปที่สำหรับคุณ`}
-          >
-            {PERSONAL[sort]}
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-        ) : (
-        // On a narrow phone (or larger text) the tabs scroll inside the row instead of pushing the page wider
-        // Three modes as quiet text tabs with a dark underline (owner 2026-11-26): an equal share of a phone's width, side by side from sm
+        {/* Quiet text tabs with a dark underline (owner 2026-11-26): an equal share of a phone's width, side by side from sm.
+            The ⋯ tab names the view picked in it, so the reader always sees where they are */}
         <div className="flex w-full border-b border-slate-200" role="group" aria-label="เลือกโมเมนต์">
           {TABS.map(([value, label]) => (
             <button
@@ -1290,8 +1341,56 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
               {sort === value && <span className="absolute inset-x-6 sm:inset-x-4 -bottom-px h-0.5 rounded-full bg-slate-900" aria-hidden="true" />}
             </button>
           ))}
+          <div ref={moreRef} className="relative shrink-0">
+            {(() => {
+              const picked = MORE.find(([value]) => value === sort);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={moreOpen}
+                  aria-label={picked ? `${picked[1]} เลือกมุมมองอื่น` : 'มุมมองอื่น: ติดตาม ของคุณ ที่บันทึก'}
+                  className={`relative inline-flex h-11 items-center gap-1 px-3 sm:px-5 text-[15px] whitespace-nowrap cursor-pointer transition-colors ${
+                    picked ? 'font-semibold text-slate-900' : 'font-medium text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {picked ? (
+                    <>
+                      {picked[1]}
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  ) : (
+                    <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+                  )}
+                  {picked && <span className="absolute inset-x-3 sm:inset-x-4 -bottom-px h-0.5 rounded-full bg-slate-900" aria-hidden="true" />}
+                </button>
+              );
+            })()}
+            {moreOpen && (
+              <div role="menu" aria-label="มุมมองอื่น" className="absolute right-0 top-full z-40 mt-1 w-44 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                {MORE.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={sort === value}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      pickMode(value);
+                    }}
+                    className={`flex h-11 w-full items-center justify-between rounded-xl px-3 text-left text-[15px] cursor-pointer transition-colors hover:bg-slate-50 ${
+                      sort === value ? 'font-semibold text-slate-900' : 'font-medium text-slate-700'
+                    }`}
+                  >
+                    {label}
+                    {sort === value && <Check className="w-4 h-4 text-slate-900" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-        )}
       </div>
 
       {/* Computers only (owner 2026-11-26): below xl the bottom bar's ＋ opens the form from anywhere in the feed. Not in ค้นพบ, a grid to browse */}
@@ -1316,6 +1415,11 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
             คลิป
             <input type="file" accept="video/*" className="sr-only" onChange={(e) => openWithFiles(e, 'clip')} />
           </label>
+          {/* A memory from Home too (owner 2026-11-29); before, only My Hub led to one */}
+          <Link href="/trips/new" className="shrink-0 h-9 px-2.5 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-700 focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+            <Route className="w-[18px] h-[18px] text-[#2563EB]" aria-hidden="true" />
+            ความทรงจำ
+          </Link>
         </div>
       </div>
 
@@ -1336,8 +1440,13 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
       )}
 
       {showGrid && (
-        <div hidden={!isGrid(sort)}>
-          <HomeDiscoverGrid onToast={showToast} />
+        <div hidden={sort !== 'discover'}>
+          <HomeDiscoverGrid onToast={showToast} refreshRef={gridRefresh} />
+        </div>
+      )}
+      {showMemories && (
+        <div hidden={sort !== 'memories'}>
+          <HomeMemoriesGrid onToast={showToast} refreshRef={memoriesRefresh} />
         </div>
       )}
       {isGrid(sort) ? null : loadedView !== sort ? (
@@ -1345,13 +1454,15 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
           {[0, 1].map((i) => (
             <div key={i} className="space-y-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-full bg-slate-100" />
-                <div className="h-4 w-40 rounded bg-slate-100" />
+                <div className="w-10 h-10 animate-pulse rounded-full bg-slate-100" />
+                <div className="h-4 w-40 animate-pulse rounded bg-slate-100" />
               </div>
-              <div className="aspect-[4/3] rounded-2xl bg-slate-100" />
+              <div className="aspect-[4/3] animate-pulse rounded-2xl bg-slate-100" />
             </div>
           ))}
         </div>
+      ) : moments.length === 0 && failedView === sort ? (
+        <RetryLine roomy onRetry={() => void reload(sort)} />
       ) : moments.length === 0 ? (
         <>
           <p className="py-10 text-center text-sm font-medium text-slate-500">{EMPTY[sort]}</p>
@@ -1375,6 +1486,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
             </div>
           )}
           {!hasMore && moments.length > PAGE_SIZE && <p className="py-8 text-center text-[13px] font-medium text-slate-500">ดูครบทุกโมเมนต์แล้ว</p>}
+          {moreFailed && !isLoadingMore && <RetryLine onRetry={() => setMoreFailed(false)} />}
         </>
       )}
 

@@ -460,7 +460,14 @@ export function MomentComposer({ onClose, onPosted, onToast, initial, onSubmitte
         {step === 'pick' && (
           <>
             <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-100 shrink-0">
-              <h3 id="create-moment-title" className="font-bold text-base sm:text-lg text-slate-900">แชร์โมเมนต์</h3>
+              <h3 id="create-moment-title" className="mr-auto font-bold text-base sm:text-lg text-slate-900">แชร์โมเมนต์</h3>
+              {/* The other thing to make (owner 2026-11-29): ＋ still opens a moment in one tap, a memory is one tap away here.
+                  Not when the form was opened for a challenge or an activity, which wants a moment */}
+              {!linkedTarget && !forQuest && (
+                <Link href="/trips/new" onClick={onClose} className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-[#2563EB] transition-colors hover:bg-blue-50">
+                  <Route className="size-4" aria-hidden /> เล่าความทรงจำ
+                </Link>
+              )}
               {/* Like Esc: a draft asks before it is thrown away (TR-011) */}
               <button type="button" onClick={leave} aria-label="ปิด" className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors flex items-center justify-center cursor-pointer shrink-0">
                 <X className="w-5 h-5" />
