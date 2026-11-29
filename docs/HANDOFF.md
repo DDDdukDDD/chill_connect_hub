@@ -20,6 +20,18 @@ Item template:
 
 ---
 
+### BE-496 · Memories: end screen X and heart, hide times, ความทรงจำ tab on Home; feed retry states (owner 2026-11-29)
+- **What changed:**
+  - **Story end screen** (`TripPlayer.tsx`): the end screen sat over the top bar and swallowed the X; it now sits under it. A heart joins แชร์/ดูอีกครั้ง (`actions.like`, published trips), in step with the page's heart (`TripLikeButton` `dark`, `onChange`).
+  - **One word:** `tripTag` is "ความทรงจำ N วัน" for one day too (was "เรื่องสั้น").
+  - **Hide times** (migration **0073**, `trips.hide_times`): the editor's "ซ่อนเวลาที่ถ่าย". For everyone but the author, `takenLocal` comes as the day at `T00:00` (cut on the server, order kept); page and player show no times. `TripView.hideTimes` (docs/API.md).
+  - **Circles memories:** the circle spins while loading and ignores repeat taps; the end screen gets แชร์ and ไปตามรอย (`FollowTripDialog`); `Circles` takes `onToast`. `shareTrip` moved to `lib/trips/share.ts` so Home does not load the trip page.
+  - **Home tabs:** สำหรับคุณ · โมเมนต์ · ความทรงจำ · ⋯ (ติดตาม, ของคุณ, ที่บันทึก). The ⋯ tab shows the name of the view picked in it. ความทรงจำ is `HomeMemoriesGrid` (`GET /api/trips?feed=1`: 24 from a year, followed first, then everyone; first tile เล่าความทรงจำ). The saved-posts chip is gone.
+  - **Making a memory from Home:** "เล่าความทรงจำ" in the moment form's header (not when opened for a challenge or activity) and "ความทรงจำ" in the desktop posting bar.
+  - **Weak signal:** feed and grids show `RetryLine` ("เชื่อมต่อไม่ได้ · ลองใหม่") instead of stopping quietly or saying "no posts"; a failed pull keeps the list and toasts. Pull to refresh also reloads Circles and each grid. Skeletons pulse.
+  - **iPhone:** music the browser refused after a fetch starts on the next tap on the story. `CommentSheet` springs back on `touchcancel`.
+- **What to do about it:** run **0073** on live before merging (dev has it). TR-019 (member home skeleton flash) is to be planned as its own task (owner 2026-11-29). Not walked signed in on a real phone: grid pull, Circles spinner and buttons, editor switch.
+
 ### BE-495 · Member home feels like an app: spaced cards, comment sheet, pull to refresh, photo gestures; memories in Circles (owner 2026-11-28)
 - **What changed:**
   - **Blocks between posts** (`MemberLiveHome.tsx` `FIRST_BLOCKS`): one block a slot, after posts 3, 6, 9 … 21, then every 6. Order: card, campaign (phones), card, people to follow, card, memories shelf, card. Before, a block came after each of posts 2 to 5, and two shared a slot on phones. A short feed ends with the blocks up to people to follow.
