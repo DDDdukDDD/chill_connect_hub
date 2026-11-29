@@ -870,7 +870,11 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
     // Opened for a challenge that counts posts (the challenge page's "โพสต์โมเมนต์"): &quest=<id>&questTitle=…&withPlace=1
     const questId = params.get('quest');
     const quest = questId ? { id: questId, title: params.get('questTitle') ?? '', withPlace: params.get('withPlace') === '1' } : undefined;
-    setComposerInitial({ ...shareInitial(type, rest.join(':'), params.get('title') ?? '', params.get('location') ?? '', withId ? { id: withId, name: params.get('withName') ?? '' } : undefined), ...(quest ? { quest } : {}) });
+    setComposerInitial({
+      ...shareInitial(type, rest.join(':'), params.get('title') ?? '', params.get('location') ?? '', withId ? { id: withId, name: params.get('withName') ?? '' } : undefined),
+      ...(quest ? { quest } : {}),
+      returnTo: window.location.pathname + window.location.search,
+    });
     setIsComposerOpen(true);
     window.history.replaceState(null, '', window.location.pathname);
   }, []);

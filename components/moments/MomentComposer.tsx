@@ -61,6 +61,8 @@ export interface MomentComposerInitial {
    * the post counts for it, and the server gives the post that challenge's line. `withPlace`: it counts only with a place.
    */
   quest?: { id: string; title: string; withPlace?: boolean };
+  /** The link that opens this same form again (the page clears it from the address bar): the email-check link returns here */
+  returnTo?: string;
 }
 
 /** What the author closes on a post */
@@ -371,7 +373,7 @@ export function MomentComposer({ onClose, onPosted, onToast, initial, onSubmitte
     onSubmitted?.();
   };
 
-  if (needsVerification) return <VerifyToPostDialog onClose={onClose} />;
+  if (needsVerification) return <VerifyToPostDialog onClose={onClose} returnTo={initial?.returnTo} />;
 
   // Where it is from, and who was there: one optional row each, like Instagram
   const rowButton = 'w-full flex items-center gap-3 min-h-12 py-2 text-left cursor-pointer';

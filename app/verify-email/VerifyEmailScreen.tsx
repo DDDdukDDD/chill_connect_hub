@@ -98,7 +98,7 @@ export function VerifyEmailScreen({ token, next = '' }: { token: string; next?: 
               ) : next ? (
                 <>
                   <Link href={next} className="inline-flex items-center justify-center w-full px-6 py-3.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm sm:text-base font-bold shadow-sm">
-                    {next.startsWith('/community?create=1') ? 'กลับไปตั้งตี้ต่อ' : next.startsWith('/community/') ? 'กลับไปเข้าร่วมตี้ต่อ' : 'ไปต่อจากที่ค้างไว้'}
+                    {next.startsWith('/community?create=1') ? 'กลับไปตั้งตี้ต่อ' : next.startsWith('/community/') ? 'กลับไปเข้าร่วมตี้ต่อ' : next.includes('share=') ? 'กลับไปโพสต์โมเมนต์ต่อ' : 'ไปต่อจากที่ค้างไว้'}
                   </Link>
                   <Link href="/profile" className="inline-block mt-4 text-sm font-bold text-slate-600 hover:text-slate-900">
                     ไปที่โปรไฟล์ของฉัน
