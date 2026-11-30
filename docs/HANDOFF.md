@@ -20,6 +20,17 @@ Item template:
 
 ---
 
+### BE-507 · กิจกรรม tabs walk fixes, TAT place photos onto R2, Gemini's ตี้ covers merged (owner 2026-11-30)
+- **What changed:**
+  - Place photos: `lib/media/placePhotoBackfill.ts` also copies `files.thailandtourismdirectory.go.th` (full size + `.s.webp`). That server leaves out its intermediate certificate; `download()` in `lib/media/posterCopy.ts` now fetches the missing ones from each certificate's CA Issuers link, the way browsers do, and uses them only if each is signed by the next up to a root Node already trusts. /spots page 1 on dev: 24 photos 12.8 MB → 1.6 MB. Dev: 211 of 1,945 TAT covers copied, the GitHub job does the rest.
+  - /this-week: the day buttons say "N อย่าง" and empty days "ยังไม่มีตี้หรืออีเวนต์" (กิจกรรม is the tab's name and the กิจกรรมสนุกๆ row's).
+  - Phones: `VenueCircles` (/events) and `DestinationCircles` (/spots) are hidden unless one is picked; desktop unchanged. The first card moved from 545 px to 430 px on /events at 500 px wide.
+  - /community with no ตี้ open at all: filters, saved, card/list switch and the category bar are hidden (`nothingOpen`). `DiscoverCategoryTabs` renders nothing when only "ทั้งหมด" is left (every page using it).
+  - Merged `origin/tester` 93a7c4e (Gemini, at the owner's request): 20 local 1000×1000 WebP ตี้ covers in `public/images/community/`, `COMMUNITY_CATEGORY_COVERS` / `communityCategoryCover()` in the shared `lib/eventImageResolver.ts`, used by the create form (the cover follows the picked category while it is still a default) and `defaultEventImage()`. The sample-event galleries now use these covers instead of Unsplash; real events still show only their own photos. Reviewed: no problems found.
+- **What to do about it:** on live the photo copy runs only after the GitHub secrets in LAUNCH_CHECKLIST (BE-467). Android URL bar on every launch: the site side checked fine (assetlinks correct, 0.17 s, Google's lookup finds the app); next step is phone logs over USB.
+
+---
+
 ### BE-506 · กิจกรรมสนุกๆ say กิจกรรม everywhere, not only on their page (owner 2026-11-29)
 - **What changed:** the rest of BE-505, so a กิจกรรมสนุกๆ is never called ชาเลนจ์. Helpers `questWord` / `groupWord` in `lib/questDisplay.ts`.
   - Circles: the Circle's quest carries `fun` (`CircleQuest`, `circleQuest()` in `lib/social/circles.ts`; `CircleDetail.quest.fun` in `circleActions.ts`). Every line in `Circles.tsx`, `ChallengeCircleView.tsx` and `CircleViewer.tsx` uses the item's word (ทำกิจกรรม…, กิจกรรมนี้จบแล้ว, ดูกิจกรรม…). "ที่คุณทำอยู่" uses one word when all items agree, none when they mix.
