@@ -16,7 +16,8 @@ import { copyPosterToOwnMedia, eachLimited, isOwnMedia } from './posterCopy';
  *   copies after its time budget.
  * - A place whose photo cannot be copied is marked and tried again after RETRY_AFTER; its link stays as it was.
  * Thailand Tourism Directory photos too since 2026-11-30: /spots loaded 24 of them at full size (200-800 KB each) on its
- * first page. That server leaves out its intermediate certificate; posterCopy.ts fetches it the way browsers do.
+ * first page. That server leaves out its intermediate certificate; posterCopy.ts adds Let's Encrypt's published ones, each
+ * checked up to a trusted root.
  */
 const COPY_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org', 'commons.wikimedia.org', 'dmc.tatdataapi.io', 'files.thailandtourismdirectory.go.th'];
 const GALLERY_KEEP = 3;

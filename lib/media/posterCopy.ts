@@ -46,7 +46,7 @@ async function download(src: string): Promise<Buffer | null> {
   try {
     response = await fetch(url, { headers: downloadHeaders(url), redirect: 'follow', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   } catch (error) {
-    // A server that leaves out its intermediate certificate (Thailand Tourism Directory): fetch it and ask again
+    // A server that leaves out its intermediate certificate (Thailand Tourism Directory): add the known ones and ask again
     const code = (error as { cause?: { code?: string } })?.cause?.code;
     if (url.protocol === 'https:' && code && CHAIN_ERRORS.has(code)) return downloadWithChain(url);
     throw error;
@@ -59,53 +59,47 @@ async function download(src: string): Promise<Buffer | null> {
 }
 
 const CHAIN_ERRORS = new Set(['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY']);
-const chains = new Map<string, Promise<string[] | null>>();
-let roots: X509Certificate[] | null = null;
+/** Let's Encrypt's current intermediates at their published addresses (letsencrypt.org/certificates); the Thailand
+ *  Tourism Directory server uses Let's Encrypt and leaves its intermediate out */
+const LETS_ENCRYPT_INTERMEDIATES = ['e5', 'e6', 'e7', 'e8', 'e9', 'r10', 'r11', 'r12', 'r13', 'r14', 'ye1', 'ye2', 'ye3', 'yr1', 'yr2', 'yr3'].map((name) => `http://${name}.i.lencr.org/`);
+let extraChain: Promise<string[]> | null = null;
 
 /**
- * The intermediate certificates a server forgot to send, fetched from each certificate's "CA Issuers" link (what
- * browsers do). Each one must be signed by the next, ending at a root Node already trusts, or none are used, so a
- * forged certificate from a tampered link can never become trusted. Only the checked intermediates are returned.
+ * One intermediate and the certificates above it, following each "CA Issuers" link: each must be a CA certificate
+ * signed by the next, ending at a root Node already trusts, or none is used, so a tampered download can never become
+ * trusted. Server certificates are still checked in full by the TLS connection; nothing here turns a check off.
  */
-function missingChain(host: string): Promise<string[] | null> {
-  if (!chains.has(host)) {
-    chains.set(host, (async () => {
-      roots ??= tls.rootCertificates.map((pem) => new X509Certificate(pem));
-      const peer = await new Promise<tls.PeerCertificate>((resolve, reject) => {
-        // Only reads the certificate the server shows; nothing is sent or trusted over this connection
-        const socket = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, timeout: FETCH_TIMEOUT_MS }, () => {
-          resolve(socket.getPeerCertificate());
-          socket.end();
-        });
-        socket.on('error', reject);
-        socket.on('timeout', () => socket.destroy(new Error('timeout')));
-      });
-      let link = peer.infoAccess?.['CA Issuers - URI']?.[0];
-      let child = new X509Certificate(peer.raw);
-      const found: string[] = [];
-      for (let hop = 0; hop < 4; hop++) {
-        const trusted = roots.find((root) => root.subject === child.issuer && child.verify(root.publicKey));
-        if (trusted) return found;
-        if (!link || !/^https?:\/\//.test(link)) return null;
-        const response = await fetch(link, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-        const der = Buffer.from(await response.arrayBuffer());
-        if (!response.ok || der.byteLength > 16_384) return null;
-        const issuer = new X509Certificate(der);
-        if (!issuer.ca || issuer.subject !== child.issuer || !child.verify(issuer.publicKey)) return null;
-        found.push(issuer.toString());
-        link = issuer.infoAccess?.match(/CA Issuers - URI:(\S+)/)?.[1];
-        child = issuer;
-      }
-      return null;
-    })().catch(() => null));
+async function verifiedUpward(start: string, roots: X509Certificate[]): Promise<string[]> {
+  const path: X509Certificate[] = [];
+  let link: string | undefined = start;
+  for (let hop = 0; hop < 4 && link && /^https?:\/\//.test(link); hop++) {
+    const response = await fetch(link, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    const der = Buffer.from(await response.arrayBuffer());
+    if (!response.ok || der.byteLength > 16_384) return [];
+    const cert = new X509Certificate(der);
+    const below = path[path.length - 1];
+    if (!cert.ca || (below && (below.issuer !== cert.subject || !below.verify(cert.publicKey)))) return [];
+    path.push(cert);
+    if (roots.some((root) => root.subject === cert.issuer && cert.verify(root.publicKey))) return path.map((item) => item.toString());
+    link = cert.infoAccess?.match(/CA Issuers - URI:(\S+)/)?.[1];
   }
-  return chains.get(host)!;
+  return [];
+}
+
+/** The checked intermediates, fetched once per process */
+function missingChain(): Promise<string[]> {
+  extraChain ??= (async () => {
+    const roots = tls.rootCertificates.map((pem) => new X509Certificate(pem));
+    const chains = await Promise.all(LETS_ENCRYPT_INTERMEDIATES.map((url) => verifiedUpward(url, roots).catch(() => [])));
+    return [...new Set(chains.flat())];
+  })();
+  return extraChain;
 }
 
 /** download() for a server with a broken chain: the same checks, with the missing intermediates added; no redirects */
 async function downloadWithChain(url: URL): Promise<Buffer | null> {
-  const chain = await missingChain(url.hostname);
-  if (!chain?.length) return null;
+  const chain = await missingChain();
+  if (!chain.length) return null;
   return new Promise((resolve) => {
     const request = https.get(url, { headers: downloadHeaders(url), ca: [...tls.rootCertificates, ...chain], timeout: FETCH_TIMEOUT_MS }, (response) => {
       const type = String(response.headers['content-type'] ?? '');
