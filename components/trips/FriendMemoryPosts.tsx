@@ -7,10 +7,13 @@ import { Play } from 'lucide-react';
 import ImgOr from '@/components/ImgOr';
 import { avatarImage, optimizedImage, safeImageSrc } from '@/lib/optimizedImage';
 import { nameInitial } from '@/lib/displayName';
-import { thaiDateRange, tripTag } from '@/lib/trips/story';
-import type { TripSummary } from '@/lib/trips/service';
+import { Toast } from '@/components/Toast';
+import { CommentIcon, LikeIcon, SendIcon } from '@/components/icons/ActionIcons';
+import { thaiDateRange, tripLength, tripTag } from '@/lib/trips/story';
+import { shareTrip } from '@/lib/trips/share';
+import type { TripSocialCounts, TripSummary } from '@/lib/trips/service';
 
-type FriendMemory = TripSummary & { timeAgo?: string };
+type FriendMemory = TripSummary & Partial<TripSocialCounts> & { timeAgo?: string };
 
 /**
  * A friend's new memory as a post in the main feed (owner 2026-11-29: "once a friend adds a memory it should be shown
@@ -67,17 +70,69 @@ function MemoryPost({ trip }: { trip: FriendMemory }) {
               <Play className="size-6 translate-x-0.5 fill-current" aria-hidden />
             </span>
           </span>
-          <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-black/30 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-[2px] [text-shadow:0_1px_2px_rgb(0_0_0/0.45)]">
-            <span className="size-1.5 rounded-full bg-[#FB7185]" aria-hidden />
-            {tripTag(trip)}
+          <span className="absolute bottom-2.5 right-2.5 inline-flex max-w-[calc(100%-1.25rem)] items-center gap-1 rounded-full bg-black/30 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-[2px] [text-shadow:0_1px_2px_rgb(0_0_0/0.45)]">
+            <span className="size-1.5 shrink-0 rounded-full bg-[#FB7185]" aria-hidden />
+            {/* Where it went, as on every memory card (owner 2026-11-30), not "ความทรงจำ n วัน" */}
+            <span className="truncate">{where || tripTag(trip)}</span>
           </span>
         </span>
       </Link>
 
-      <Link href={`/trips/${trip.id}`} className="mt-3 block text-[15px] font-semibold leading-snug text-slate-900 hover:underline">{trip.title}</Link>
+      <MemoryActions trip={trip} />
+
+      <Link href={`/trips/${trip.id}`} className="mt-1 block text-[15px] font-semibold leading-snug text-slate-900 hover:underline">{trip.title}</Link>
       <p className="mt-0.5 truncate text-[13px] text-slate-500">
-        {where ? `${where} · ` : ''}{thaiDateRange(trip.startsOn, trip.endsOn)} · {trip.itemCount} โมเมนต์
+        {thaiDateRange(trip.startsOn, trip.endsOn)}{where ? ` · ${tripLength(trip)} วัน` : ''} · {trip.itemCount} โมเมนต์
       </p>
     </article>
+  );
+}
+
+/**
+ * The buttons a moment has, right under the photo (owner 2026-11-30): a heart (the trip's own hearts, as on its page),
+ * comments (they open on the memory's page) and share. No save: memories have no saved list.
+ */
+function MemoryActions({ trip }: { trip: FriendMemory }) {
+  const [heart, setHeart] = useState({ liked: trip.liked ?? false, count: trip.likeCount ?? 0 });
+  const [toast, setToast] = useState<string | null>(null);
+  const showToast = (message: string) => {
+    setToast(message);
+    setTimeout(() => setToast(null), 2500);
+  };
+  const toggle = async () => {
+    const before = heart;
+    const liked = !before.liked;
+    setHeart({ liked, count: Math.max(0, before.count + (liked ? 1 : -1)) });
+    const json = await fetch(`/api/trips/${trip.id}/like`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liked }) })
+      .then((res) => res.json())
+      .catch(() => null);
+    if (json?.success) setHeart({ liked: json.liked, count: json.likeCount });
+    else {
+      setHeart(before);
+      showToast(json?.message || 'ส่งหัวใจไม่สำเร็จ ลองอีกครั้งนะ');
+    }
+  };
+  const comments = trip.commentCount ?? 0;
+  return (
+    <div className="mt-1.5 -mb-1.5 flex items-center gap-1 text-[15px] font-semibold text-slate-800">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-pressed={heart.liked}
+        aria-label={heart.liked ? 'เลิกถูกใจ' : 'ถูกใจ'}
+        className={`inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center hover:text-[#F43F5E] ${heart.liked ? 'text-[#E11D48]' : ''}`}
+      >
+        <LikeIcon active={heart.liked} className="h-7 w-7" />
+      </button>
+      {heart.count > 0 && <span className="-ml-2.5 pr-2 tabular-nums">{heart.count.toLocaleString()}</span>}
+      <Link href={`/trips/${trip.id}#comments`} aria-label="ความคิดเห็น" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-slate-950">
+        <CommentIcon className="h-7 w-7" />
+        {comments > 0 && <span className="tabular-nums">{comments.toLocaleString()}</span>}
+      </Link>
+      <button type="button" onClick={() => void shareTrip(trip, showToast)} aria-label="แชร์" className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center hover:text-slate-950">
+        <SendIcon className="h-7 w-7" />
+      </button>
+      <Toast message={toast} />
+    </div>
   );
 }
