@@ -73,10 +73,10 @@ async function verifiedUpward(start: string, roots: X509Certificate[]): Promise<
   const path: X509Certificate[] = [];
   let link: string | undefined = start;
   for (let hop = 0; hop < 4 && link && /^https?:\/\//.test(link); hop++) {
-    const response = await fetch(link, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    const der = Buffer.from(await response.arrayBuffer());
+    const response: Response = await fetch(link, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    const der: Buffer = Buffer.from(await response.arrayBuffer());
     if (!response.ok || der.byteLength > 16_384) return [];
-    const cert = new X509Certificate(der);
+    const cert: X509Certificate = new X509Certificate(der);
     const below = path[path.length - 1];
     if (!cert.ca || (below && (below.issuer !== cert.subject || !below.verify(cert.publicKey)))) return [];
     path.push(cert);
