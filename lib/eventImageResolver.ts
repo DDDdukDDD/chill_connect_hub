@@ -2,39 +2,79 @@
 import { EventItem } from '@/data/mockData';
 import { eventOrigin } from './contentOrigin';
 
+/**
+ * Local square (1000x1000 WebP) default covers for every community meetup category (`MASTER_COMMUNITY_LIFESTYLE_CATEGORIES`).
+ * Stored in `public/images/community/<id>.webp` so covers load fast from our own domain and match each activity.
+ */
+export const DEFAULT_COMMUNITY_COVER = '/images/community/default_general.webp';
+
+export const COMMUNITY_CATEGORY_COVERS: Record<string, string> = {
+  cafe_social: '/images/community/cafe_social.webp',
+  food_hunt: '/images/community/food_hunt.webp',
+  movies_music: '/images/community/movies_music.webp',
+  running_fitness: '/images/community/running_fitness.webp',
+  bars_nightlife: '/images/community/bars_nightlife.webp',
+  boardgames_party: '/images/community/boardgames_party.webp',
+  travel_outdoor: '/images/community/travel_outdoor.webp',
+  sports_club: '/images/community/sports_club.webp',
+  photo_content: '/images/community/photo_content.webp',
+  gaming_anime: '/images/community/gaming_anime.webp',
+  arts_crafts: '/images/community/arts_crafts.webp',
+  wellness_mind: '/images/community/wellness_mind.webp',
+  dance_move: '/images/community/dance_move.webp',
+  cooking_baking: '/images/community/cooking_baking.webp',
+  pets_family: '/images/community/pets_family.webp',
+  beauty_selfcare: '/images/community/beauty_selfcare.webp',
+  books_language: '/images/community/books_language.webp',
+  tech_skills: '/images/community/tech_skills.webp',
+  volunteer: '/images/community/volunteer.webp',
+};
+
+const MOOD_DEFAULT_COVERS: Record<string, string> = {
+  chill: COMMUNITY_CATEGORY_COVERS.cafe_social,
+  move: COMMUNITY_CATEGORY_COVERS.running_fitness,
+  heal: COMMUNITY_CATEGORY_COVERS.wellness_mind,
+  learn: COMMUNITY_CATEGORY_COVERS.arts_crafts,
+};
+
+/** Best local default cover for a community meetup by its specific category, falling back to mood then general */
+export function communityCategoryCover(lifestyleCategory?: string, coreMood?: string): string {
+  if (lifestyleCategory && COMMUNITY_CATEGORY_COVERS[lifestyleCategory]) {
+    return COMMUNITY_CATEGORY_COVERS[lifestyleCategory];
+  }
+  if (coreMood && MOOD_DEFAULT_COVERS[coreMood]) {
+    return MOOD_DEFAULT_COVERS[coreMood];
+  }
+  return DEFAULT_COMMUNITY_COVER;
+}
+
 const EVENT_CATEGORY_GALLERIES: Record<string, string[]> = {
   heal: [
-    'https://images.unsplash.com/photo-1545205597-3d9d02c29597?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1518241353330-0f7941c2d9b5?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1200&q=80'
+    COMMUNITY_CATEGORY_COVERS.wellness_mind,
+    COMMUNITY_CATEGORY_COVERS.travel_outdoor,
+    COMMUNITY_CATEGORY_COVERS.volunteer,
+    COMMUNITY_CATEGORY_COVERS.beauty_selfcare,
   ],
   chill: [
-    'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1508009603885-50cf7c579365?auto=format&fit=crop&w=1200&q=80'
+    COMMUNITY_CATEGORY_COVERS.cafe_social,
+    COMMUNITY_CATEGORY_COVERS.food_hunt,
+    COMMUNITY_CATEGORY_COVERS.boardgames_party,
+    COMMUNITY_CATEGORY_COVERS.movies_music,
+    COMMUNITY_CATEGORY_COVERS.pets_family,
+    DEFAULT_COMMUNITY_COVER,
   ],
   learn: [
-    'https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1524758631624-e2822e304c36?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1531058020387-3be344556be6?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1565008447742-97f6f38c985c?auto=format&fit=crop&w=1200&q=80'
+    COMMUNITY_CATEGORY_COVERS.arts_crafts,
+    COMMUNITY_CATEGORY_COVERS.photo_content,
+    COMMUNITY_CATEGORY_COVERS.cooking_baking,
+    COMMUNITY_CATEGORY_COVERS.books_language,
+    COMMUNITY_CATEGORY_COVERS.tech_skills,
   ],
-  // The first is the stand-in cover (defaultEventImage): a run, not the surf photo it used to be (2026-11-15)
   move: [
-    'https://images.unsplash.com/photo-1476480862126-209bfaa8edc8?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1519331379826-f10be5486c6f?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1502680390469-be75c86b636f?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1546587348-d12660c30c50?auto=format&fit=crop&w=1200&q=80'
+    COMMUNITY_CATEGORY_COVERS.running_fitness,
+    COMMUNITY_CATEGORY_COVERS.sports_club,
+    COMMUNITY_CATEGORY_COVERS.travel_outdoor,
+    COMMUNITY_CATEGORY_COVERS.dance_move,
   ],
   expo: [
     'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1200&q=80',
@@ -47,8 +87,9 @@ const EVENT_CATEGORY_GALLERIES: Record<string, string[]> = {
 };
 
 /** A cover for an event sent without one (the create form always sets a preset; an API call may not) */
-export function defaultEventImage(category: string | undefined, isFair = false): string {
-  return (isFair ? EVENT_CATEGORY_GALLERIES.expo : EVENT_CATEGORY_GALLERIES[category ?? ''] ?? EVENT_CATEGORY_GALLERIES.chill)[0];
+export function defaultEventImage(category: string | undefined, isFair = false, lifestyleCategory?: string): string {
+  if (isFair) return EVENT_CATEGORY_GALLERIES.expo[0];
+  return communityCategoryCover(lifestyleCategory, category);
 }
 
 export function resolveEventGallery(event: EventItem): string[] {

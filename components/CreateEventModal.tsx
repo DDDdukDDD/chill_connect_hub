@@ -7,6 +7,7 @@ import { DayOfWeek, EventItem } from '@/data/mockData';
 // From masterHub, not spotsData: importing spotsData ships its ~400 KB of sample places to the browser
 import { MASTER_77_PROVINCES as ALL_THAI_PROVINCES } from '@/data/masterHub';
 import { formatThaiDateBE, isValidTimeRange } from '@/lib/dateUtils';
+import { COMMUNITY_CATEGORY_COVERS, DEFAULT_COMMUNITY_COVER, communityCategoryCover } from '@/lib/eventImageResolver';
 import { compressImage } from '@/lib/media/compressor';
 import { photoUploadForm } from '@/lib/media/uploadPhoto';
 import { SPOT_CATEGORY_OPTIONS } from '@/lib/spotCategories';
@@ -68,12 +69,14 @@ const CANCEL_OPTIONS = [
 ] as const;
 
 const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=800&q=80`;
-/** Which community sample photo fits each mood (index into PRESET_IMAGES.community) */
-const MOOD_PRESET: Record<string, number> = { chill: 0, move: 1, heal: 2, learn: 3 };
+const COMMUNITY_PRESET_URL_SET = new Set<string>([DEFAULT_COMMUNITY_COVER, ...Object.values(COMMUNITY_CATEGORY_COVERS)]);
 const PRESET_IMAGES: Record<CreationEntityType, Array<{ label: string; url: string }>> = {
   community: [
-    { label: 'คาเฟ่', url: photo('1554118811-1e0d58224f24') }, { label: 'วิ่ง', url: photo('1476480862126-209bfaa8edc8') },
-    { label: 'ธรรมชาติ', url: photo('1464822759023-fed622ff2c3b') }, { label: 'เวิร์กช็อป', url: photo('1513364776144-60967b0f800f') },
+    { label: 'คาเฟ่', url: COMMUNITY_CATEGORY_COVERS.cafe_social },
+    { label: 'ตะลุยกิน', url: COMMUNITY_CATEGORY_COVERS.food_hunt },
+    { label: 'วิ่ง', url: COMMUNITY_CATEGORY_COVERS.running_fitness },
+    { label: 'ท่องเที่ยว', url: COMMUNITY_CATEGORY_COVERS.travel_outdoor },
+    { label: 'เวิร์กช็อป', url: COMMUNITY_CATEGORY_COVERS.arts_crafts },
   ],
   fair: [
     { label: 'งานเอ็กซ์โป', url: photo('1540575467063-178a50c2df87') }, { label: 'งานศิลปะ', url: photo('1531058020387-3be344556be6') },
@@ -118,7 +121,11 @@ type Seed = { title?: string; location?: string; category?: Category; image?: st
 const initialForm = (type: CreationEntityType, seed: Seed) => ({
   title: seed.title ?? seed.idea?.title ?? '',
   category: seed.category ?? seed.idea?.mood ?? ('chill' as Category),
-  image: seed.image || (seed.idea && PRESET_IMAGES[type][MOOD_PRESET[seed.idea.mood] ?? 0]?.url) || PRESET_IMAGES[type][0].url,
+  image:
+    seed.image ||
+    (type === 'community'
+      ? communityCategoryCover(seed.idea?.category, seed.category ?? seed.idea?.mood)
+      : PRESET_IMAGES[type][0].url),
   description: seed.idea?.description ?? '',
   province: seed.place?.province && ALL_THAI_PROVINCES.includes(seed.place.province) ? seed.place.province : seed.province && ALL_THAI_PROVINCES.includes(seed.province) ? seed.province : 'กรุงเทพฯ',
   district: seed.place?.district ?? '',
@@ -943,9 +950,10 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
       {categoryTiles(questCategories, form.lifestyleCategory, meetupCategoryIcon, (item) => {
         set('lifestyleCategory', item.id);
         set('category', item.coreMood);
-        // While the cover is still the first sample, show one that fits the mood (a run gets the running photo)
-        const fitting = PRESET_IMAGES.community[MOOD_PRESET[item.coreMood] ?? 0];
-        if (form.image === PRESET_IMAGES.community[0].url && fitting) set('image', fitting.url);
+        // While the cover is still a system default, switch it to match the chosen meetup category
+        if (COMMUNITY_PRESET_URL_SET.has(form.image)) {
+          set('image', communityCategoryCover(item.id, item.coreMood));
+        }
       })}
     </Field>
   );
@@ -954,6 +962,16 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
       {categoryTiles(fairCategories, form.fairCategory, fairCategoryIcon, (item) => set('fairCategory', item.id))}
     </Field>
   );
+
+  const visiblePresets = (() => {
+    if (!type) return [];
+    const base = PRESET_IMAGES[type];
+    if (type !== 'community' || !form.lifestyleCategory) return base;
+    const catUrl = COMMUNITY_CATEGORY_COVERS[form.lifestyleCategory];
+    if (!catUrl || base.some((p) => p.url === catUrl)) return base;
+    const catName = questCategories.find((item) => item.id === form.lifestyleCategory)?.name ?? 'ประจำหมวด';
+    return [{ label: catName, url: catUrl }, ...base.slice(0, 4)];
+  })();
 
   const imageField = type && (
     <Field label="รูปปก" error={uploadError ?? undefined}>
@@ -965,7 +983,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
             {isUploading ? 'กำลังอัปโหลด…' : 'อัปโหลดรูป'}
             <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" disabled={isUploading} onChange={handleUpload} />
           </label>
-          {PRESET_IMAGES[type].map((preset) => (
+          {visiblePresets.map((preset) => (
             <button key={preset.url} type="button" aria-pressed={form.image === preset.url} aria-label={`ใช้รูป${preset.label}`} onClick={() => set('image', preset.url)}
               className={`w-12 aspect-square rounded-xl overflow-hidden border-2 cursor-pointer ${form.image === preset.url ? 'border-[#2563EB]' : 'border-transparent hover:border-slate-300'}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
