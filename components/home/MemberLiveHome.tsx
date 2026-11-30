@@ -5,7 +5,6 @@ import { TripsShelf } from '@/components/trips/TripsShelf';
 import { FriendMemoryPosts } from '@/components/trips/FriendMemoryPosts';
 import { SuggestedTripCard } from '@/components/trips/SuggestedTripCard';
 import { SHARE_ASK_DAYS } from '@/lib/social/socialRules';
-import { HOME_MODE_KEY } from '@/lib/homeAgain';
 import React, { useEffect, useState } from 'react';
 import { CampaignShelf, type CampaignMemberState } from '@/components/CampaignStrip';
 import type { Campaign } from '@/lib/campaigns/types';
@@ -80,33 +79,16 @@ export interface MemberLiveHomeProps {
  * ถัดไปของคุณ move above the feed, in the feed's column); phones keep one column with picks between the posts.
  * Without plans the feed still comes first: the first-meetup picks sit after the first post, never in front of it.
  */
-const FEED_MODE_KEY = HOME_MODE_KEY;
 
 export function MemberLiveHome(props: MemberLiveHomeProps) {
   const { name, plans, isLoaded } = props;
   // A page opened from here says "กลับหน้าหลัก" and comes back here (owner 2026-11-16)
   useHomeExitNote();
-  // The mode picked last time comes back on this device (owner 2026-11-26): someone who browses ค้นพบ is not sent to
-  // สำหรับคุณ every visit. Read after the first paint, since the server's first page is สำหรับคุณ
-  const [feedView, setFeedViewState] = useState<FeedView>('foryou');
+  // Home always opens on สำหรับคุณ at the top (owner 2026-11-30, replacing the mode remembered per device from
+  // 2026-11-26). Back from a clip still returns to the same mode and place (HomeMomentFeed's showcase snapshot)
+  const [feedView, setFeedView] = useState<FeedView>('foryou');
   // ความทรงจำ is a grid too: the same wide page as โมเมนต์, so its tiles are the same size (owner 2026-11-29: too cramped)
   const gridMode = feedView === 'discover' || feedView === 'memories';
-  const setFeedView = (view: FeedView) => {
-    setFeedViewState(view);
-    try {
-      localStorage.setItem(FEED_MODE_KEY, view);
-    } catch {
-      // private window or blocked storage: the mode is simply not remembered
-    }
-  };
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(FEED_MODE_KEY);
-      if (saved === 'discover' || saved === 'memories' || saved === 'following') setFeedViewState(saved);
-    } catch {
-      // as above
-    }
-  }, []);
   const hasPlans = plans.length > 0;
   const [shareRequest, setShareRequest] = useState<ShareRequest | null>(null);
   const showPicks = isLoaded && !hasPlans;
