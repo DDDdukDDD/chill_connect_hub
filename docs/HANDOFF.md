@@ -20,6 +20,16 @@ Item template:
 
 ---
 
+### BE-508 · Home: memory cards like the other rows, buttons on memory posts, always opens on สำหรับคุณ (owner 2026-11-30)
+- **What changed:**
+  - "ความทรงจำจากเพื่อนๆ" row (`TripsShelf`): its own 200 px card with a 4:3 photo and the text under it, the size of the ที่เที่ยว and อีเวนต์ rows (the tall story card was small and its title covered the photo). Profiles keep `TripCard`.
+  - Memory cards show where it went on the photo, not "ความทรงจำ n วัน" (shelf and the feed's memory post, as `TripFeedCard`); the line under the title gives the dates and days.
+  - Friends' memory posts (`FriendMemoryPosts`) have a heart, comments (opens `/trips/:id#comments`) and share under the photo, as a moment. No save: memories have no saved list. `GET /api/trips?friends=1` adds `likeCount`, `liked`, `commentCount` (`tripSocialCounts()` in `lib/trips/service.ts`, docs/API.md).
+  - Home always opens on สำหรับคุณ at the top: the mode remembered per device (owner 2026-11-26) is gone, with `HOME_MODE_KEY` in `lib/homeAgain.ts`. Back from a clip still restores the mode and place.
+  - Follow-up to BE-507: `posterCopy.ts` no longer opens a connection with `rejectUnauthorized: false` (CodeQL); it adds Let's Encrypt's published intermediates, each checked up to a trusted root.
+
+---
+
 ### BE-507 · กิจกรรม tabs walk fixes, TAT place photos onto R2, Gemini's ตี้ covers merged (owner 2026-11-30)
 - **What changed:**
   - Place photos: `lib/media/placePhotoBackfill.ts` also copies `files.thailandtourismdirectory.go.th` (full size + `.s.webp`). That server leaves out its intermediate certificate; `download()` in `lib/media/posterCopy.ts` now fetches the missing ones from each certificate's CA Issuers link, the way browsers do, and uses them only if each is signed by the next up to a root Node already trusts. /spots page 1 on dev: 24 photos 12.8 MB → 1.6 MB. Dev: 211 of 1,945 TAT covers copied, the GitHub job does the rest.
