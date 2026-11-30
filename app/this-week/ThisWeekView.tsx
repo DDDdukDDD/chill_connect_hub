@@ -45,7 +45,7 @@ const WEEKDAYS_SHORT = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', '�
 /**
  * สัปดาห์นี้ (owner 2026-11-19): the next 7 days as a schedule. The job: "I have a free day: what is on, and who is
  * going" answered at a glance. Friends first (the strongest reason to go), a day strip to jump to the free day, then
- * one row per day mixing ตี้ and อีเวนต์ in time order; days in a row with nothing fold into one "ยังไม่มีกิจกรรม" line.
+ * one row per day mixing ตี้ and อีเวนต์ in time order; days in a row with nothing fold into one "ยังไม่มีตี้หรืออีเวนต์" line.
  * อีเวนต์ already running sit once in "กำลังจัดอยู่", challenges (no date) close the page as something for any free day.
  * Since BE-449 (owner 2026-11-21) this page is what is on and My Hub is what the member is doing: the member's own
  * challenges and plans moved out, and what they joined, run or saved is only marked on the tiles and the day strip.
@@ -347,8 +347,9 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               const label = (
                 <>
                   <span className={`text-[13px] font-semibold leading-tight ${day.weekend ? 'text-[#C2410C]' : count ? 'text-slate-900' : ''}`}>{day.short}</span>
-                  {/* "ว่าง" read as "you are free"; the day simply has nothing yet (owner 2026-11-21) */}
-                  <span className="text-[11px] leading-tight text-slate-500 tabular-nums">{count ? `${count} กิจกรรม` : 'ยังไม่มี'}</span>
+                  {/* "ว่าง" read as "you are free"; the day simply has nothing yet (owner 2026-11-21). "อย่าง", not
+                      "กิจกรรม": that word is the page's name and the กิจกรรมสนุกๆ row's (2026-11-30) */}
+                  <span className="text-[11px] leading-tight text-slate-500 tabular-nums">{count ? `${count} อย่าง` : 'ยังไม่มี'}</span>
                   {/* A day the member already goes to something (BE-449) */}
                   {going && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F26430]" aria-hidden="true" />}
                 </>
@@ -394,7 +395,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               <section aria-labelledby="this-week-all" className="space-y-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 id="this-week-all" className="text-lg sm:text-xl font-bold text-slate-900">
-                    {weekItems.length ? `7 วันนี้มี ${weekItems.length} กิจกรรม` : '7 วันนี้'}
+                    {weekItems.length ? `7 วันนี้มี ${weekItems.length} อย่าง` : '7 วันนี้'}
                   </h2>
                   <Link href={createHref()} className="shrink-0 text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">
                     ตั้งตี้เอง
@@ -432,7 +433,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               return (
                 <section key={block.days[0].iso} aria-labelledby={`h-${block.days[0].iso}`} className="flex flex-wrap items-baseline gap-x-2">
                   <h2 id={`h-${block.days[0].iso}`} className="text-base font-semibold text-slate-500">{range}</h2>
-                  <p className="text-sm text-slate-500">ยังไม่มีกิจกรรม</p>
+                  <p className="text-sm text-slate-500">ยังไม่มีตี้หรืออีเวนต์</p>
                   <Link href={createHref(block.days[0].iso)} className="text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">
                     {block.days.length === 1 ? 'ตั้งตี้วันนั้น' : `ตั้งตี้${/^(วันนี้|พรุ่งนี้)$/.test(block.days[0].name) ? block.days[0].name : `วัน${block.days[0].name}`}`}
                   </Link>

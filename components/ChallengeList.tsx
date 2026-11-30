@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays } from 'lucide-react';
 import type { ChallengeQuest } from '@/data/mockData';
-import { getQuestBrandReward, questDateRange } from '@/lib/questDisplay';
+import { getQuestBrandReward, questDateRange, questPrizeLabel } from '@/lib/questDisplay';
 import { parseQuestDate } from '@/lib/questLifecycle';
 import { optimizedImage } from '@/lib/optimizedImage';
 import type { QuestProgress } from '@/lib/useMyRewards';
@@ -29,6 +29,7 @@ function ChallengeRow({ quest, on, isJoined, mine }: RowProps) {
   const isEnded = isEndedQuest(quest);
   const reward = getQuestBrandReward(quest);
   const isPartner = reward.type === 'brand_partner';
+  const prize = questPrizeLabel(quest);
   const isUrgent = !isEnded && on === 'end' && quest.daysRemaining !== undefined && quest.daysRemaining <= 5;
   const range = questDateRange(quest);
   const when = isEnded
@@ -63,7 +64,9 @@ function ChallengeRow({ quest, on, isJoined, mine }: RowProps) {
           ) : (
             <span className="shrink-0 px-2 py-px rounded-full bg-slate-100 text-slate-600 font-bold">บันทึกเอง</span>
           )}
-          <span className={`truncate font-semibold ${isPartner ? 'text-amber-900' : 'text-[#5B21B6]'}`} title={reward.title}>{reward.title}</span>
+          {/* Only a real prize (a medal, a shop's reward), and never on a challenge logged by hand, which gives no XP
+              or reward (SELF_NOTED_HINT); the same "สะสม XP แลกของรางวัลที่ชอบ" on every row said nothing (2026-11-30) */}
+          {quest.rule && prize && <span className={`truncate font-semibold ${isPartner ? 'text-amber-900' : 'text-[#5B21B6]'}`} title={reward.title}>{prize}</span>}
         </p>
       </div>
       {/* When it runs comes first and reads clearly: the dates decide whether a member can take part.
@@ -131,23 +134,29 @@ function MonthRows({ quests, on, monthWord, joinedIds, progress }: { quests: Cha
  */
 const SOON_ROWS = 3;
 
-export function ChallengeList({ quests, joinedIds, progress, onBrowseAllSoon, pageSize }: {
+export function ChallengeList({ quests, joinedIds, progress, onBrowseAllSoon, pageSize, mineFirst = false }: {
   quests: ChallengeQuest[];
   joinedIds: string[];
   progress: QuestProgress[];
   onBrowseAllSoon?: () => void;
   /** Rows shown at first and per "ดูเพิ่ม", across the groups in order; leave out to show every row */
   pageSize?: number;
+  /** /challenges: the member's running, unfinished challenges as the first group (2026-11-30); My Hub lists only theirs */
+  mineFirst?: boolean;
 }) {
   const [shown, setShown] = useState(pageSize ?? Infinity);
   const ended = quests.filter(isEndedQuest).sort((a, b) => endTs(b) - endTs(a));
   const open = quests.filter((q) => !isEndedQuest(q));
   const upcoming = open.filter((q) => q.startsInDays).sort((a, b) => startTs(a) - startTs(b));
+  const isDoing = (q: ChallengeQuest) => mineFirst && joinedIds.includes(q.id) && !progress.some((p) => p.questId === q.id && p.completed);
   const running = open.filter((q) => !q.startsInDays).sort((a, b) => endTs(a) - endTs(b));
-  const soonShown = running.length > 0 ? upcoming.slice(0, SOON_ROWS) : upcoming;
+  const doing = running.filter(isDoing);
+  const others = running.filter((q) => !isDoing(q));
+  const soonShown = others.length > 0 ? upcoming.slice(0, SOON_ROWS) : upcoming;
   const groups = [
+    { key: 'mine', title: 'ที่คุณทำอยู่', note: 'เรียงตามวันปิด อันที่ใกล้ปิดอยู่บนสุด', count: doing.length, items: doing, on: () => 'end' as const, monthWord: 'ปิด' },
     { key: 'upcoming', title: 'เริ่มเร็วๆ นี้', note: 'ร่วมล่วงหน้าได้ แต่จะนับตั้งแต่วันเริ่ม', count: upcoming.length, items: soonShown, on: () => 'start' as const, monthWord: 'เริ่ม' },
-    { key: 'running', title: 'ทำได้เลยตอนนี้', note: 'เรียงตามวันปิด อันที่ใกล้ปิดอยู่บนสุด', count: running.length, items: running, on: () => 'end' as const, monthWord: 'ปิด' },
+    { key: 'running', title: 'ทำได้เลยตอนนี้', note: 'เรียงตามวันปิด อันที่ใกล้ปิดอยู่บนสุด', count: others.length, items: others, on: () => 'end' as const, monthWord: 'ปิด' },
     { key: 'ended', title: 'จบไปแล้ว', note: 'ล่าสุดอยู่บนสุด', count: ended.length, items: ended, on: () => 'end' as const, monthWord: 'จบ' },
   ].filter((group) => group.items.length > 0);
   // Each group shows what is left of the budget, like the ค้นพบ lists

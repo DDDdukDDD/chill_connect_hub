@@ -507,6 +507,26 @@ export async function friendTripsForCircles(viewer: Member, followingIds: string
   return (await summaries(rows, viewer)).slice(0, limit);
 }
 
+export interface TripSocialCounts {
+  likeCount: number;
+  liked: boolean;
+  commentCount: number;
+}
+
+/** Hearts and comments for several trips in one query, counted as getTrip does (the feed's memory posts, owner 2026-11-30) */
+export async function tripSocialCounts(ids: string[], viewer: Member | null): Promise<Map<string, TripSocialCounts>> {
+  const valid = ids.filter((id) => UUID.test(id));
+  if (!TRIPS_ENABLED || valid.length === 0) return new Map();
+  const db = sql();
+  const rows = await db<{ id: string; likes: number; comments: number; liked: boolean }[]>`
+    select t.id::text as id,
+      (select count(*)::int from app.trip_likes l where l.trip_id = t.id) as likes,
+      (select count(*)::int from app.trip_comments c where c.trip_id = t.id) as comments,
+      ${viewer ? db`exists (select 1 from app.trip_likes l where l.trip_id = t.id and l.member_id = ${memberRow(db, viewer.id)})` : db`false`} as liked
+    from app.trips t where t.id = any(${valid}::uuid[])`;
+  return new Map(rows.map((row) => [row.id, { likeCount: row.likes, liked: row.liked, commentCount: row.comments }]));
+}
+
 /** Staff: hide or bring back a trip */
 export async function setTripModeration(id: string, status: 'hidden' | 'published'): Promise<void> {
   requireDatabase();

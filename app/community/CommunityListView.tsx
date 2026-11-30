@@ -346,8 +346,9 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
               </button>
             )
           }
+          // With no ตี้ open at all the filters, saved list and card/list switch have nothing to act on (2026-11-30)
           tools={
-            <>
+            !nothingOpen && <>
               {/* Saved list sits with the view tools; on phones only the heart and count */}
               <button
                 type="button"
@@ -374,7 +375,7 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
           }
         >
           {/* ตัวกรอง, the two filters people use most, then a chip for each filter set in the sheet; one row that scrolls on phones */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
+          {!nothingOpen && <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
             <FilterButton kind="meetups" count={sheetCount} onClick={() => setIsFilterOpen(true)} />
             <QuickChip kind="meetups" on={datePreset === 'weekend'} onToggle={() => chooseDate(datePreset === 'weekend' ? 'any' : 'weekend')}>สุดสัปดาห์นี้</QuickChip>
             <QuickChip kind="meetups" on={openOnly} onToggle={() => { setOpenOnly(!openOnly); setCurrentPage(1); }}>ยังมีที่ว่าง</QuickChip>
@@ -382,7 +383,7 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
             {priceFilter === 'free' && <ActiveChip kind="meetups" label="เข้าร่วมฟรี" onClear={() => { setPriceFilter('all'); setCurrentPage(1); }} />}
             {selectedProvince === ONLINE && <ActiveChip kind="meetups" label="ออนไลน์" onClear={() => { setSelectedProvince('all'); setCurrentPage(1); }} />}
             {statusFilter !== 'upcoming' && <ActiveChip kind="meetups" label={statusFilter === 'ended' ? 'ที่ผ่านมาแล้ว' : 'ทุกสถานะ'} onClear={() => { setStatusFilter('upcoming'); setCurrentPage(1); }} />}
-          </div>
+          </div>}
         </DiscoverHeader>
 
         {/* Categories as icon tabs, right above the list */}

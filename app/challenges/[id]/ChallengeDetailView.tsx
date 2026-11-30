@@ -5,14 +5,14 @@ import { DetailBackLink } from '@/components/detail/DetailBackLink';
 import Link from 'next/link';
 import { useOutboundTracking } from '@/lib/social/trackClient';
 import { useParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, Award, Calendar, Check, ChevronDown, Clock, Gift, Share2, Ticket, Trophy, Users, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Award, Calendar, Check, ChevronDown, Clock, Share2, Ticket, Trophy, Users, Zap } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
 import { RequireMembershipModal } from '@/components/RequireMembershipModal';
 import { DialogShell, dialogButton } from '@/components/auth/DialogShell';
 import { heroButton } from '@/components/detail/DetailHero';
-import { EVIDENCE_HINTS, NOTES_KEY, QuestDetail, SELF_NOTED_HINT, describeQuestRule, getQuestBrandReward, isFunActivity, questActionLink, questDateRange, questDay, readNotes } from '@/lib/questDisplay';
+import { EVIDENCE_HINTS, GENERIC_HUB_TERMS, NOTES_KEY, QuestDetail, SELF_NOTED_HINT, describeQuestRule, getQuestBrandReward, isFunActivity, questActionLink, questDateRange, questDay, readNotes } from '@/lib/questDisplay';
 import { EventAttendees } from '@/components/EventAttendees';
 import { QuestFriendsDoing } from '@/components/social/FriendsDoingLine';
 import { InvitePill } from '@/components/invites/InvitePill';
@@ -208,7 +208,12 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
         isPartner ? 'เมื่อครบ ระบบมอบ XP และออกรหัสรับสิทธิ์ให้ในหน้านี้ทันที' : 'เมื่อครบ ระบบมอบ XP เข้าบัญชีให้ทันที',
       ]
     : [`กดร่วม${W}ในหน้านี้ ไม่มีค่าใช้จ่าย`, `ทำตามเป้าหมายของ${W}ในแบบของคุณ`, 'กลับมาบันทึกความคืบหน้าด้วยตนเองในหน้านี้ทุกครั้งที่ทำ'];
-  const terms: { label: string; text: string }[] = plan
+  // While "ขั้นตอนการเข้าร่วม" shows, the rules leave out what a step already says (the plan, the proof, free for
+  // every member), 2026-11-30; once joined the steps are gone and the rules are whole again
+  const stepsShown = !joined && !earned && !isEnded;
+  const sayTwice = (label: string, text: string) =>
+    stepsShown && (label === 'แผน' || (label === 'การยืนยัน' && (plan || rules?.proofIsStep !== false)) || (label === 'ผู้มีสิทธิ์ร่วม' && text === 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย'));
+  const allTerms: { label: string; text: string }[] = plan
     ? [
         { label: 'ระยะเวลา', text: `${plan.weeks} สัปดาห์ นับจากวันที่คุณกดร่วม${quest.endDate ? ` กดร่วมได้ถึง ${questDay(quest.endDate)}` : ''}` },
         { label: 'แผน', text: planSummary(plan) },
@@ -234,6 +239,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
         { label: 'ผู้มีสิทธิ์ร่วม', text: 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย' },
         { label: 'ผู้จัด', text: reward.partnerName },
       ];
+  const terms = allTerms.filter((term) => !sayTwice(term.label, term.text));
   // Where to go shows while deciding too, so a visitor sees where before joining (owner 2026-10-16);
   // with nothing in the period yet it says so instead of leaving the question open
   const showPlaces = tracked && !plan && !earned && !isEnded && !quest.rule?.posts && !quest.rule?.actions;
@@ -665,19 +671,27 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           ) : tracked ? (
             <div className="p-5 sm:p-6 rounded-3xl bg-[#F5F3FF] border border-slate-200 space-y-4">
               <h2 className="text-sm sm:text-base font-bold text-slate-900">รางวัลเมื่อทำครบ</h2>
+              {/* XP said once (2026-11-30: it was the first line, the second and the note under them) */}
               <ul className="space-y-3">
-                <li className="flex items-start gap-3">
-                  {isPartner ? <Ticket className="w-5 h-5 mt-0.5 text-[#7C3AED] shrink-0" aria-hidden="true" /> : <Gift className="w-5 h-5 mt-0.5 text-[#7C3AED] shrink-0" aria-hidden="true" />}
-                  <span className="min-w-0 space-y-0.5">
-                    <span className="block text-sm sm:text-base font-bold text-slate-900">{isPartner ? reward.title : 'นำ XP ไปแลกของรางวัลอะไรก็ได้'}</span>
-                    {isPartner && reward.exclusiveNotice && <span className="block text-xs sm:text-sm font-medium text-slate-600">{reward.exclusiveNotice}</span>}
-                  </span>
-                </li>
+                {isPartner && (
+                  <li className="flex items-start gap-3">
+                    <Ticket className="w-5 h-5 mt-0.5 text-[#7C3AED] shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block text-sm sm:text-base font-bold text-slate-900">{reward.title}</span>
+                      {reward.exclusiveNotice && <span className="block text-xs sm:text-sm font-medium text-slate-600">{reward.exclusiveNotice}</span>}
+                    </span>
+                  </li>
+                )}
                 {points > 0 && (
-                  <li className="flex items-center gap-3">
-                    <Zap className="w-5 h-5 text-[#7C3AED] shrink-0" aria-hidden="true" />
+                  <li className="flex items-start gap-3">
+                    <Zap className="w-5 h-5 mt-0.5 text-[#7C3AED] shrink-0" aria-hidden="true" />
                     <span className={BODY}>
                       <strong className="font-bold text-slate-900 tabular-nums">+{points.toLocaleString()} XP</strong> เข้าบัญชีทันที
+                      {!isPartner && (
+                        <>
+                          {' '}นำไป<Link href="/rewards" className="font-semibold text-[#2563EB] hover:underline">แลกของรางวัล</Link>ได้ตลอดเวลา
+                        </>
+                      )}
                     </span>
                   </li>
                 )}
@@ -688,10 +702,14 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
                   </span>
                 </li>
               </ul>
-              <p className="pt-3 border-t border-slate-200 text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
-                {isPartner ? 'ทำครบแล้วรหัสรับสิทธิ์ของคุณจะขึ้นในหน้านี้ ' : 'ทำครบแล้ว XP เข้าบัญชีของคุณเอง '}
-                {reward.terms}
-              </p>
+              {/* The note only when it adds something: the partner's code, or a challenge's own terms (not the generic
+                  "นำ XP ไปเลือกของรางวัล…", said in the XP line now) */}
+              {(isPartner || (reward.terms && reward.terms !== GENERIC_HUB_TERMS)) && (
+                <p className="pt-3 border-t border-slate-200 text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
+                  {isPartner ? 'ทำครบแล้วรหัสรับสิทธิ์ของคุณจะขึ้นในหน้านี้ ' : ''}
+                  {reward.terms}
+                </p>
+              )}
             </div>
           ) : (
             <div className="p-5 sm:p-6 rounded-3xl bg-slate-50 border border-slate-200 space-y-2">
@@ -805,7 +823,8 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
             </div>
           )}
 
-          <div className="order-6">
+          {/* empty:hidden: with nobody on it yet both draw nothing, and the empty box kept a gap above the related row */}
+          <div className="order-6 empty:hidden">
             <QuestFriendsDoing questId={quest.id} refreshKey={joined} className="mb-4" />
             <EventAttendees
               src={`/api/quests/${encodeURIComponent(quest.id)}/members`}

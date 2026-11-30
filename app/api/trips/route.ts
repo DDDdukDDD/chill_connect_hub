@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionMember, isSameOrigin } from '@/lib/members/session';
 import { guardPosting } from '@/lib/members/safety';
 import { isRateLimited } from '@/lib/rateLimit';
-import { activeTrip, createTrip, friendTripsForCircles, recentTrips, tripsOf } from '@/lib/trips/service';
+import { activeTrip, createTrip, friendTripsForCircles, recentTrips, tripSocialCounts, tripsOf } from '@/lib/trips/service';
 import { thaiTimeAgo } from '@/lib/moments/service';
 import { FORBIDDEN, NO_STORE, SIGN_IN, tripFailure } from '@/lib/trips/http';
 
@@ -10,7 +10,7 @@ import { FORBIDDEN, NO_STORE, SIGN_IN, tripFailure } from '@/lib/trips/http';
  * Trip stories (docs/API.md "Trips"):
  * GET ?author=<memberId> → { trips } that member's trips the viewer may see; GET ?mine=1 → { trips } own trips, drafts too;
  * GET ?active=YYYY-MM-DD → { trip: { id, title } | null } the trip going on that day (the phone's date), for posting;
- * GET ?friends=1 → { trips } newest memory of each followed person from the last 7 days (two at most, with timeAgo); GET ?feed=1 → { trips } up to 24 from the last year; GET (nothing) → { trips } newest published trips.
+ * GET ?friends=1 → { trips } newest memory of each followed person from the last 7 days (two at most, with timeAgo, likeCount, liked, commentCount); GET ?feed=1 → { trips } up to 24 from the last year; GET (nothing) → { trips } newest published trips.
  * POST { title, startsOn, endsOn, intro?, visibility?, taggedIds? } → { id }
  */
 export const dynamic = 'force-dynamic';
@@ -31,7 +31,9 @@ export async function GET(request: Request) {
       // The newest of each friend, two at most, so one friend posting many does not fill the feed
       const seen = new Set<string>();
       const trips = (await friendTripsForCircles(viewer, viewer.followingIds ?? [], 7, 12)).filter((t) => !seen.has(t.author.id) && Boolean(seen.add(t.author.id))).slice(0, 2);
-      return NextResponse.json({ success: true, trips: trips.map((t) => ({ ...t, ...(t.publishedAt ? { timeAgo: thaiTimeAgo(t.publishedAt) } : {}) })) }, { headers: NO_STORE });
+      // Hearts and comments, so the post has the same buttons as a moment (owner 2026-11-30)
+      const social = await tripSocialCounts(trips.map((t) => t.id), viewer);
+      return NextResponse.json({ success: true, trips: trips.map((t) => ({ ...t, ...(t.publishedAt ? { timeAgo: thaiTimeAgo(t.publishedAt) } : {}), ...(social.get(t.id) ?? { likeCount: 0, liked: false, commentCount: 0 }) })) }, { headers: NO_STORE });
     }
     const author = params.get('author');
     // ?feed=1: the Home ความทรงจำ tab, more and further back than the feed's shelf

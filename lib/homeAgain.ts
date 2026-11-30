@@ -44,6 +44,3 @@ export function takePosted(): PostedHandoff | null {
   pendingPosted = null;
   return posted;
 }
-
-/** Home's last mode on this device (MemberLiveHome); ＋ away from Home sets it to สำหรับคุณ so the new post shows */
-export const HOME_MODE_KEY = 'chillwaa:home-mode';

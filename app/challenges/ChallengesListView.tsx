@@ -76,11 +76,13 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
   const [rewardFilter, setRewardFilter] = useState<'all' | 'partner' | 'hub'>('all');
   const [mineOnly, setMineOnly] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  // A dated list by default (like the schedule in My Hub); the cards stay one tap away and the choice is remembered
+  // Phones: a dated list by default (like the schedule in My Hub). Wide screens: cards (2026-11-30: the list's rows
+  // were mostly empty space at desktop width). The choice is remembered either way
   const [viewMode, setViewMode] = useState<'list' | 'cards'>('list');
   useEffect(() => {
     try {
-      if (localStorage.getItem('cch_challenges_view') === 'cards') setViewMode('cards');
+      const saved = localStorage.getItem('cch_challenges_view');
+      if (saved === 'cards' || (saved !== 'list' && window.matchMedia('(min-width: 768px)').matches)) setViewMode('cards');
     } catch {}
   }, []);
   // The top bar box (computers) and the box on the page (phones) both search challenges here
@@ -142,6 +144,8 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
     if (quest && ((quest.startsInDays ?? 0) > 0 || quest.status === 'ended' || quest.daysRemaining <= 0)) return false;
     return !myRewards.quests.some((progress) => progress.questId === id && progress.completed);
   }).length;
+  // Joined, running and not finished, for the card view's order
+  const doingIds = useMemo(() => new Set(storedQuestList.filter((quest) => joinedQuestIds.includes(quest.id) && whenOf(quest) === 'running' && !myRewards.quests.some((p) => p.questId === quest.id && p.completed)).map((quest) => quest.id)), [storedQuestList, joinedQuestIds, myRewards.quests]);
   // "ที่ฉันทำอยู่" only when the member joined something (or the filter is on), so it never leads to an empty list
   const hasMine = isLoggedIn && (joinedQuestIds.length > 0 || mineOnly);
   const toggleMine = () => {
@@ -205,6 +209,10 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
         return matchesQuery(questSearchText(quest), searchQuery);
       })
       .sort((a, b) => {
+        // What the member is doing now comes first, as the list view's "ที่คุณทำอยู่" (2026-11-30)
+        const da = Number(doingIds.has(a.id));
+        const db = Number(doingIds.has(b.id));
+        if (da !== db) return db - da;
         const wa = WHEN_ORDER[whenOf(a)];
         const wb = WHEN_ORDER[whenOf(b)];
         if (wa !== wb) return wa - wb;
@@ -212,7 +220,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
         if (wa === 1) return (a.startsInDays ?? 0) - (b.startsInDays ?? 0);
         return 0;
       });
-  }, [relevantQuests, selectedCategory, searchQuery]);
+  }, [relevantQuests, selectedCategory, searchQuery, doingIds]);
   const clearFilters = () => {
     setWhenFilter('open');
     setByFilter('all');
@@ -388,6 +396,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
                     // A new choice starts again from the first rows
                     key={`${whenFilter}|${byFilter}|${rewardFilter}|${mineOnly}|${selectedCategory}|${searchQuery}`}
                     pageSize={10}
+                    mineFirst
                     quests={filteredQuests}
                     joinedIds={joinedQuestIds}
                     progress={myRewards.quests}

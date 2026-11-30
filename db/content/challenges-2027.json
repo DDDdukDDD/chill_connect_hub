@@ -46,9 +46,6 @@
     { "cover": "bkk-3-districts", "slug": "bkk-3-districts", "title": "เช็กอิน 3 ย่านฮิต กทม.", "category": "travel_outdoor", "xp": 250, "start": "2026-11-24", "end": "2027-12-31",
       "image": "https://images.unsplash.com/photo-1508009603885-50cf7c579365?auto=format&fit=crop&w=1200&q=80",
       "objective": "เดินเล่น 3 ย่าน เช่น อารีย์ เจริญกรุง บรรทัดทอง หรือเยาวราช แล้วโพสต์จากหน้าชาเลนจ์นี้ทีละย่าน", "rule": { "targetTypes": [], "count": 3, "posts": { "withPlace": true, "tagged": true } } },
-    { "cover": "morning-run-coffee", "slug": "morning-run-coffee", "title": "Morning Run & Coffee: วิ่งเสร็จแวะคาเฟ่ 2 ครั้ง", "category": "running_fitness", "xp": 180, "start": "2026-11-24", "end": "2027-12-31",
-      "image": "https://images.unsplash.com/photo-1476480862126-209bfaa8edc8?auto=format&fit=crop&w=1200&q=80",
-      "objective": "วิ่งตอนเช้าแล้วแวะคาเฟ่ โพสต์จากหน้าชาเลนจ์นี้ 2 ครั้ง", "rule": { "targetTypes": [], "count": 2, "posts": { "withPlace": true, "tagged": true } } },
     { "cover": "hyrox-training", "match": "4", "title": "HYROX & Hybrid Training: ซ้อมฟิต 3 ครั้ง", "category": "sports_club", "xp": 250, "start": "2026-11-24", "end": "2027-12-31",
       "objective": "ซ้อม HYROX หรือฟิตเนสแบบผสม 3 ครั้ง ที่ยิมหรือที่ไหนก็ได้ โพสต์จากหน้าชาเลนจ์นี้ทุกครั้ง", "rule": { "targetTypes": [], "count": 3, "posts": { "withPlace": true, "tagged": true } } },
     { "cover": "board-game-night", "match": "comm-quest-7", "title": "Board Game Night: ปาร์ตี้บอร์ดเกม 2 ครั้ง", "category": "boardgames_party", "xp": 200, "start": "2026-11-24", "end": "2027-12-31",
@@ -85,5 +82,5 @@
     { "cover": "newyear-2027-friends", "match": "quest-1792000872542", "title": "เพื่อนใหม่ต้นปี 2027: ออกไปร่วมตี้ 2 ครั้ง", "category": "cafe_social", "xp": 250, "start": "2027-01-01", "end": "2027-02-28",
       "objective": "ไปตี้ 2 ครั้งช่วงต้นปี แล้วให้โฮสต์เช็กอิน", "rule": { "targetTypes": ["community"], "count": 2, "minEvidence": "checkin" } }
   ],
-  "end": ["quest-1793764007519", "comm-quest-5", "quest-off-4", "weekend-passport-nov", "theme-year-end-tee", "1"]
+  "end": ["quest-1793764007519", "comm-quest-5", "quest-off-4", "weekend-passport-nov", "theme-year-end-tee", "1", "morning-run-coffee"]
 }

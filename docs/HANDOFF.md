@@ -20,6 +20,40 @@ Item template:
 
 ---
 
+### BE-509 · ชาเลนจ์ walk fixes: no false XP promise, "ที่คุณทำอยู่" first, cards on desktop, one duplicate closed (owner 2026-11-30)
+- **What changed:**
+  - List rows (`components/ChallengeList.tsx`): a "บันทึกเอง" challenge no longer says "สะสม XP แลกของรางวัลที่ชอบ" (it gives no XP); that generic line is gone from every row, only a real prize shows (`questPrizeLabel`).
+  - `questPrizeLabel()` (lib/questDisplay.ts): a `shortTitle` that only repeats the XP ("+400 XP") gives way to the title (the medal), on the list and the tiles.
+  - `ChallengeList` `mineFirst` (on for /challenges only, My Hub unchanged): the member's running, unfinished challenges are the first group "ที่คุณทำอยู่"; the card view sorts them first too.
+  - /challenges opens as cards on wide screens (≥768 px) unless the member chose a view; phones keep the list.
+  - `questDateRange()`: "16 พ.ย. – 31 ธ.ค. 69" (the space before the second date was missing).
+  - Challenge page: the reward box says XP once ("+N XP เข้าบัญชีทันที นำไปแลกของรางวัลได้ตลอดเวลา", link to /rewards) and shows its note only for a partner or a challenge's own terms (`GENERIC_HUB_TERMS`); while "ขั้นตอนการเข้าร่วม" shows, the rules leave out what a step says (plan, proof, the generic eligibility); the empty "ใครทำอยู่บ้าง" box no longer leaves a gap.
+  - Duplicate closed: `morning-run-coffee` (+180) ended on dev and moved to `end` in `db/content/challenges-2027.json`; the +200 one with the Run & Chill medal stays. The two เช็กอินย่านฮิต challenges (3 and 4 ย่าน) both stay (owner).
+- **What to do about it:** live: end `morning-run-coffee` in the admin (LAUNCH_CHECKLIST 5.3). Do not re-run `db/apply-challenges.mjs` for this: its dry run on dev wants to rewrite many other challenges.
+
+---
+
+### BE-508 · Home: memory cards like the other rows, buttons on memory posts, always opens on สำหรับคุณ (owner 2026-11-30)
+- **What changed:**
+  - "ความทรงจำจากเพื่อนๆ" row (`TripsShelf`): its own 200 px card with a 4:3 photo and the text under it, the size of the ที่เที่ยว and อีเวนต์ rows (the tall story card was small and its title covered the photo). Profiles keep `TripCard`.
+  - Memory cards show where it went on the photo, not "ความทรงจำ n วัน" (shelf and the feed's memory post, as `TripFeedCard`); the line under the title gives the dates and days.
+  - Friends' memory posts (`FriendMemoryPosts`) have a heart, comments (opens `/trips/:id#comments`) and share under the photo, as a moment. No save: memories have no saved list. `GET /api/trips?friends=1` adds `likeCount`, `liked`, `commentCount` (`tripSocialCounts()` in `lib/trips/service.ts`, docs/API.md).
+  - Home always opens on สำหรับคุณ at the top: the mode remembered per device (owner 2026-11-26) is gone, with `HOME_MODE_KEY` in `lib/homeAgain.ts`. Back from a clip still restores the mode and place.
+  - Follow-up to BE-507: `posterCopy.ts` no longer opens a connection with `rejectUnauthorized: false` (CodeQL); it adds Let's Encrypt's published intermediates, each checked up to a trusted root.
+
+---
+
+### BE-507 · กิจกรรม tabs walk fixes, TAT place photos onto R2, Gemini's ตี้ covers merged (owner 2026-11-30)
+- **What changed:**
+  - Place photos: `lib/media/placePhotoBackfill.ts` also copies `files.thailandtourismdirectory.go.th` (full size + `.s.webp`). That server leaves out its intermediate certificate; `download()` in `lib/media/posterCopy.ts` now fetches the missing ones from each certificate's CA Issuers link, the way browsers do, and uses them only if each is signed by the next up to a root Node already trusts. /spots page 1 on dev: 24 photos 12.8 MB → 1.6 MB. Dev: 211 of 1,945 TAT covers copied, the GitHub job does the rest.
+  - /this-week: the day buttons say "N อย่าง" and empty days "ยังไม่มีตี้หรืออีเวนต์" (กิจกรรม is the tab's name and the กิจกรรมสนุกๆ row's).
+  - Phones: `VenueCircles` (/events) and `DestinationCircles` (/spots) are hidden unless one is picked; desktop unchanged. The first card moved from 545 px to 430 px on /events at 500 px wide.
+  - /community with no ตี้ open at all: filters, saved, card/list switch and the category bar are hidden (`nothingOpen`). `DiscoverCategoryTabs` renders nothing when only "ทั้งหมด" is left (every page using it).
+  - Merged `origin/tester` 93a7c4e (Gemini, at the owner's request): 20 local 1000×1000 WebP ตี้ covers in `public/images/community/`, `COMMUNITY_CATEGORY_COVERS` / `communityCategoryCover()` in the shared `lib/eventImageResolver.ts`, used by the create form (the cover follows the picked category while it is still a default) and `defaultEventImage()`. The sample-event galleries now use these covers instead of Unsplash; real events still show only their own photos. Reviewed: no problems found.
+- **What to do about it:** on live the photo copy runs only after the GitHub secrets in LAUNCH_CHECKLIST (BE-467). Android URL bar on every launch: the site side checked fine (assetlinks correct, 0.17 s, Google's lookup finds the app); next step is phone logs over USB.
+
+---
+
 ### BE-506 · กิจกรรมสนุกๆ say กิจกรรม everywhere, not only on their page (owner 2026-11-29)
 - **What changed:** the rest of BE-505, so a กิจกรรมสนุกๆ is never called ชาเลนจ์. Helpers `questWord` / `groupWord` in `lib/questDisplay.ts`.
   - Circles: the Circle's quest carries `fun` (`CircleQuest`, `circleQuest()` in `lib/social/circles.ts`; `CircleDetail.quest.fun` in `circleActions.ts`). Every line in `Circles.tsx`, `ChallengeCircleView.tsx` and `CircleViewer.tsx` uses the item's word (ทำกิจกรรม…, กิจกรรมนี้จบแล้ว, ดูกิจกรรม…). "ที่คุณทำอยู่" uses one word when all items agree, none when they mix.

@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { MomentComposer } from '@/components/moments/MomentComposer';
 import { Toast } from '@/components/Toast';
-import { HOME_MODE_KEY, announcePosted } from '@/lib/homeAgain';
+import { announcePosted } from '@/lib/homeAgain';
 
 /**
  * The bottom bar's ＋ on any page but Home (owner 2026-11-26, option C, like IG): the posting form opens over the page
@@ -29,14 +29,8 @@ export default function QuickCompose() {
         <MomentComposer
           onClose={() => setIsOpen(false)}
           onToast={showToast}
-          onSubmitted={() => {
-            try {
-              localStorage.setItem(HOME_MODE_KEY, 'foryou');
-            } catch {
-              // storage blocked: Home opens on its default, สำหรับคุณ, anyway
-            }
-            router.push('/');
-          }}
+          // Home always opens on สำหรับคุณ, where the new post shows
+          onSubmitted={() => router.push('/')}
           // Runs when the upload is done, by then on Home: the feed adds the post and shows the challenge notice
           onPosted={(moment, counted) => announcePosted({ moment, counted })}
         />
