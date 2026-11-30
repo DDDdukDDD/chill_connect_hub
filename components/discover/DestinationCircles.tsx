@@ -13,7 +13,9 @@ const shortName = (nameTh: string, provinceKey: string) => (nameTh.includes('•
  */
 export function DestinationCircles({ selected, onSelect }: { selected: string; onSelect: (province: string | null) => void }) {
   return (
-    <div role="group" aria-label="ที่เที่ยวยอดนิยม" className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-1">
+    // Not on phones unless one is picked (2026-11-30): with the filters and the category row it put three rows of
+    // controls above the first place; the province is in the search box there
+    <div role="group" aria-label="ที่เที่ยวยอดนิยม" className={`${TOP_DESTINATIONS.some((dest) => dest.provinceKey === selected) ? '' : 'max-sm:hidden'} flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-1`}>
       {TOP_DESTINATIONS.map((dest) => {
         const isPicked = selected === dest.provinceKey;
         const name = shortName(dest.nameTh, dest.provinceKey);

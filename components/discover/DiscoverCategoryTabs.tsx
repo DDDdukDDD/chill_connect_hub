@@ -75,6 +75,9 @@ export function DiscoverCategoryTabs({ kind, categories, counts, selectedId, onS
       .map((cat) => ({ id: cat.id, name: cat.name, Icon: drawn(cat.id) ?? cat.icon, iconColor: cat.colorScheme.iconColor, count: counts[cat.id] ?? 0, isDrawn: Boolean(drawn(cat.id)) })),
   ];
 
+  // "ทั้งหมด" alone is nothing to choose from (an empty list): no row at all (2026-11-30)
+  if (tabs.length === 1) return null;
+
   const arrow = 'hidden sm:flex absolute top-1/2 -translate-y-1/2 z-10 w-9 h-9 items-center justify-center rounded-full bg-white border border-slate-200 shadow-sm text-slate-700 hover:bg-slate-50 cursor-pointer';
 
   return (

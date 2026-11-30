@@ -10,7 +10,9 @@ import { optimizedImage } from '@/lib/optimizedImage';
  */
 export function VenueCircles({ selected, onSelect }: { selected: string; onSelect: (venue: string | null) => void }) {
   return (
-    <div role="group" aria-label="ศูนย์การประชุมและแลนด์มาร์กยอดนิยม" className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-1">
+    // Not on phones unless one is picked, so it can be cleared (2026-11-30): with the filters and the category row it
+    // put three rows of controls above the first อีเวนต์
+    <div role="group" aria-label="ศูนย์การประชุมและแลนด์มาร์กยอดนิยม" className={`${TOP_VENUES.some((venue) => venue.venueKey === selected) ? '' : 'max-sm:hidden'} flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-1`}>
       {TOP_VENUES.map((venue) => {
         const isPicked = selected === venue.venueKey;
         return (
