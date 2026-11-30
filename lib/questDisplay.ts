@@ -32,7 +32,8 @@ export function questDateRange(quest: Pick<ChallengeQuest, 'startDate' | 'endDat
   if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) {
     return a.getDate() === b.getDate() ? `${dayMonth(b)} ${shortYear(b)}` : `${a.getDate()}–${dayMonth(b)} ${shortYear(b)}`;
   }
-  return a.getFullYear() === b.getFullYear() ? `${dayMonth(a)} –${dayMonth(b)} ${shortYear(b)}` : `${dayMonth(a)} ${shortYear(a)} – ${dayMonth(b)} ${shortYear(b)}`;
+  // A dash between two dates with spaces in them gets a space on both sides ("16 พ.ย. – 31 ธ.ค. 69"), as across years
+  return a.getFullYear() === b.getFullYear() ? `${dayMonth(a)} – ${dayMonth(b)} ${shortYear(b)}` : `${dayMonth(a)} ${shortYear(a)} – ${dayMonth(b)} ${shortYear(b)}`;
 }
 
 /** One challenge date as "28 ก.พ. 70", whichever way it was stored; the stored text when it cannot be read */
@@ -76,9 +77,14 @@ export function prizeLabelLength(text: string): number {
 export function questPrizeLabel(quest: Pick<ChallengeQuest, 'brandReward'>): string {
   const reward = quest.brandReward;
   if (!reward) return '';
-  const label = reward.shortTitle?.trim() || reward.title.replace(/\s*\(มูลค่า[^)]*\)/g, '').replace(/\s*\+\s*[\d,]+\s*XP\s*$/i, '').trim();
+  // A short label that only repeats the XP ("+400 XP", which the XP sticker says) gives way to the title
+  const short = reward.shortTitle?.trim();
+  const label = (short && !/^\+?\s*[\d,]+\s*XP$/i.test(short) ? short : '') || reward.title.replace(/\s*\(มูลค่า[^)]*\)/g, '').replace(/\s*\+\s*[\d,]+\s*XP\s*$/i, '').trim();
   return label.startsWith('สะสม XP') ? '' : label;
 }
+
+/** The terms of a challenge that names no reward; the challenge page leaves this note out (it says the same) */
+export const GENERIC_HUB_TERMS = 'นำ XP ไปเลือกของรางวัลที่ต้องการได้ตลอดเวลา';
 
 export function getQuestBrandReward(quest: Pick<ChallengeQuest, 'brandReward'> | null | undefined): QuestRewardProfile {
   if (quest?.brandReward) return quest.brandReward as QuestRewardProfile;
@@ -89,7 +95,7 @@ export function getQuestBrandReward(quest: Pick<ChallengeQuest, 'brandReward'> |
     title: 'สะสม XP แลกของรางวัลที่ชอบ',
     partnerName: 'Chillwaa',
     hubRewardNote: 'ชาเลนจ์กิจกรรมกลางของระบบ รับแต้มสะสมอิสระเพื่อนำไปเลือกแลกของรางวัลในหน้า /rewards',
-    terms: 'นำ XP ไปเลือกของรางวัลที่ต้องการได้ตลอดเวลา',
+    terms: GENERIC_HUB_TERMS,
   };
 }
 
