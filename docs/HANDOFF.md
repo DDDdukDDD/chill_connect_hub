@@ -20,6 +20,19 @@ Item template:
 
 ---
 
+### BE-509 · ชาเลนจ์ walk fixes: no false XP promise, "ที่คุณทำอยู่" first, cards on desktop, one duplicate closed (owner 2026-11-30)
+- **What changed:**
+  - List rows (`components/ChallengeList.tsx`): a "บันทึกเอง" challenge no longer says "สะสม XP แลกของรางวัลที่ชอบ" (it gives no XP); that generic line is gone from every row, only a real prize shows (`questPrizeLabel`).
+  - `questPrizeLabel()` (lib/questDisplay.ts): a `shortTitle` that only repeats the XP ("+400 XP") gives way to the title (the medal), on the list and the tiles.
+  - `ChallengeList` `mineFirst` (on for /challenges only, My Hub unchanged): the member's running, unfinished challenges are the first group "ที่คุณทำอยู่"; the card view sorts them first too.
+  - /challenges opens as cards on wide screens (≥768 px) unless the member chose a view; phones keep the list.
+  - `questDateRange()`: "16 พ.ย. – 31 ธ.ค. 69" (the space before the second date was missing).
+  - Challenge page: the reward box says XP once ("+N XP เข้าบัญชีทันที นำไปแลกของรางวัลได้ตลอดเวลา", link to /rewards) and shows its note only for a partner or a challenge's own terms (`GENERIC_HUB_TERMS`); while "ขั้นตอนการเข้าร่วม" shows, the rules leave out what a step says (plan, proof, the generic eligibility); the empty "ใครทำอยู่บ้าง" box no longer leaves a gap.
+  - Duplicate closed: `morning-run-coffee` (+180) ended on dev and moved to `end` in `db/content/challenges-2027.json`; the +200 one with the Run & Chill medal stays. The two เช็กอินย่านฮิต challenges (3 and 4 ย่าน) both stay (owner).
+- **What to do about it:** live: end `morning-run-coffee` in the admin (LAUNCH_CHECKLIST 5.3). Do not re-run `db/apply-challenges.mjs` for this: its dry run on dev wants to rewrite many other challenges.
+
+---
+
 ### BE-508 · Home: memory cards like the other rows, buttons on memory posts, always opens on สำหรับคุณ (owner 2026-11-30)
 - **What changed:**
   - "ความทรงจำจากเพื่อนๆ" row (`TripsShelf`): its own 200 px card with a 4:3 photo and the text under it, the size of the ที่เที่ยว and อีเวนต์ rows (the tall story card was small and its title covered the photo). Profiles keep `TripCard`.
