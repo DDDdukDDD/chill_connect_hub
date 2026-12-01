@@ -256,12 +256,12 @@ export async function sendInvites(member: Member, input: { type?: unknown; id?: 
     const event = await db.findEventById(target.targetId!);
     const inTee = await teePeople(target.targetId!, (event as { createdByMemberId?: string } | null)?.createdByMemberId);
     const open = friends.filter((f) => !inTee.has(f.id));
-    const asked = await askedToTee(member, target.targetId!, open.map((f) => f.id));
-    const chosen = open.filter((f) => !asked.has(f.id)).slice(0, PLAN_MAX_GUESTS);
+    const alreadyAsked = await askedToTee(member, target.targetId!, open.map((f) => f.id));
+    const chosen = open.filter((f) => !alreadyAsked.has(f.id)).slice(0, PLAN_MAX_GUESTS);
     await Promise.all(chosen.map((f) => notifyInvite(f.id, member, { place: target.title, path: link, refs: target.refs })));
     // One friend asked: the ตี้ goes into their two-person chat as a card, so they can talk it over (owner 2026-12-01)
     let teeRoom: string | undefined;
-    if (chosen.length === 1 && asked.size === 1) {
+    if (friends.length === 1 && chosen.length === 1) {
       teeRoom = pairRoomId(member.id, chosen[0].id);
       const sent = await sendChatMessage(member, teeRoom, `ชวนไปตี้ ${target.title}`, { card: { type: 'community', id: target.targetId! } }).catch(() => null);
       if (!sent) teeRoom = undefined;
@@ -402,7 +402,8 @@ export async function answerInvite(member: Member, answer: { token?: unknown; pl
     if (!member.followingIds?.includes(asker.id)) await setFollowing(member, asker.id, true).catch(() => null);
     if (!asker.followingIds?.includes(member.id)) await setFollowing(asker, member.id, true).catch(() => null);
   }
-  await noteRoomMove(member, roomBefore, (await friendPlanStore.byId(plan.id)) ?? plan);
+  // Written by the host: the old two-person room is theirs, and someone joining through a link cannot write in it
+  await noteRoomMove(host, roomBefore, (await friendPlanStore.byId(plan.id)) ?? plan);
   if (plan.momentId) await setSaved(member, plan.momentId, true).catch(() => null);
   // Credited to whoever asked (docs/TRACEABILITY.md), on the plan's place or challenge so a later visit keeps the credit
   const traced = plan.targetId && plan.targetType !== 'general' ? { type: plan.targetType === 'quest' ? ('challenge' as const) : plan.targetType, ref: plan.targetId } : { type: 'plan' as const, ref: plan.id };

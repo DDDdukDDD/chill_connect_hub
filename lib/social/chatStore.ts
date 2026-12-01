@@ -32,13 +32,15 @@ interface RoomQuery {
 
 interface ChatStore {
   listRoom(roomId: string, query: RoomQuery): Promise<ChatMessage[]>;
-  /** Adds the message and keeps only the newest `keep` in its room */
-  append(message: ChatMessage, keep: number): Promise<void>;
+  /** Adds the message and keeps only the newest `keep` in its room; answers the photos of the messages dropped */
+  append(message: ChatMessage, keep: number): Promise<string[]>;
   find(messageId: string): Promise<ChatMessage | null>;
   remove(messageId: string): Promise<boolean>;
   removeByAuthor(authorId: string): Promise<void>;
   /** Every photo the member sent in any chat, for deleting the files with the account */
   imagesByAuthor(authorId: string): Promise<string[]>;
+  /** Which of these photos a message already shows: each chat file belongs to one message, so deleting it is safe */
+  imagesInUse(urls: string[]): Promise<string[]>;
   /** The member has read the room up to this time (never moves back) */
   markRead(roomId: string, memberId: string, at: string): Promise<void>;
   /** How far the others have read: one time per member */
@@ -81,13 +83,17 @@ const jsonChatStore: ChatStore = {
     return jsonStore.read().filter((m) => m.roomId === roomId && !withoutAuthors.includes(m.authorId) && (!after || m.createdAt > after)).slice(-limit);
   },
   async append(message, keep) {
+    let dropped: string[] = [];
     await jsonStore.update((items) => {
       const next = [...items, message];
       const inRoom = next.filter((m) => m.roomId === message.roomId);
       if (inRoom.length <= keep) return next;
-      const drop = new Set(inRoom.slice(0, inRoom.length - keep).map((m) => m.id));
+      const old = inRoom.slice(0, inRoom.length - keep);
+      dropped = old.flatMap((m) => m.images ?? []);
+      const drop = new Set(old.map((m) => m.id));
       return next.filter((m) => !drop.has(m.id));
     });
+    return dropped;
   },
   async find(messageId) {
     return jsonStore.read().find((m) => m.id === messageId) ?? null;
@@ -102,6 +108,10 @@ const jsonChatStore: ChatStore = {
   },
   async imagesByAuthor(authorId) {
     return jsonStore.read().filter((m) => m.authorId === authorId).flatMap((m) => m.images ?? []);
+  },
+  async imagesInUse(urls) {
+    const used = new Set(jsonStore.read().flatMap((m) => m.images ?? []));
+    return urls.filter((url) => used.has(url));
   },
   async markRead(roomId, memberId, at) {
     const had = jsonReads.read().find((r) => r.roomId === roomId && r.memberId === memberId);
@@ -180,7 +190,7 @@ const pgChatStore: ChatStore = {
     return rows.map(rowToMessage).reverse();
   },
   async append(message, keep) {
-    await sql().begin(async (tx) => {
+    return sql().begin(async (tx) => {
       const createdAt = toDate(message.createdAt) as Date;
       // A 'ไปกัน' plan room (plan~) is tied to no event or fair group, like a pair room
       const kind = message.roomId.startsWith('pair~') || message.roomId.startsWith('plan~') ? 'direct' : message.roomId.startsWith('grp_') ? 'fair_group' : 'event';
@@ -193,9 +203,11 @@ const pgChatStore: ChatStore = {
       await tx`
         insert into app.chat_messages (id, room_id, author_id, body, created_at, kind, card, reply_to, images)
         values (${message.id}, ${room.id}, (select id from app.members where legacy_id = ${message.authorId}), ${message.text}, ${createdAt}, ${message.kind ?? 'text'}, ${message.card ? tx.json(message.card) : null}, ${message.replyTo && UUID.test(message.replyTo) ? message.replyTo : null}, ${message.images?.length ? message.images : null})`;
-      await tx`
+      const dropped = await tx`
         delete from app.chat_messages where room_id = ${room.id}
-          and id < (select id from app.chat_messages where room_id = ${room.id} order by id desc offset ${keep - 1} limit 1)`;
+          and id < (select id from app.chat_messages where room_id = ${room.id} order by id desc offset ${keep - 1} limit 1)
+        returning images`;
+      return dropped.flatMap((r) => (r.images as string[] | null) ?? []);
     });
   },
   async find(messageId) {
@@ -217,6 +229,12 @@ const pgChatStore: ChatStore = {
   },
   async imagesByAuthor(authorId) {
     const rows = await sql()`select unnest(m.images) as url from app.chat_messages m join app.members a on a.id = m.author_id where a.legacy_id = ${authorId} and m.images is not null`;
+    return rows.map((r) => r.url as string);
+  },
+  async imagesInUse(urls) {
+    if (!urls.length) return [];
+    const db = sql();
+    const rows = await db`select distinct u.url from app.chat_messages m, unnest(m.images) as u(url) where m.images && ${db.array(urls)}::text[] and u.url = any(${db.array(urls)}::text[])`;
     return rows.map((r) => r.url as string);
   },
   // chat_room_members.last_read_at (0008); a room exists once it has its first message

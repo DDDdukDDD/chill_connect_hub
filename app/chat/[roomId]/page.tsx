@@ -12,5 +12,12 @@ export default async function ChatRoomPage({ params, searchParams }: Props) {
   // ?text= : words typed in the box, waiting for the member to send (a plan's "เราสะดวก …" from My Hub)
   const { text } = await searchParams;
   const draft = typeof text === 'string' ? text.slice(0, 500) : undefined;
-  return <ChatScreen roomId={decodeURIComponent(roomId)} draft={draft} />;
+  // A broken link (a lone "%") opens the room's own "cannot open" state instead of an error page
+  let room = roomId;
+  try {
+    room = decodeURIComponent(roomId);
+  } catch {
+    // keep it as it came
+  }
+  return <ChatScreen roomId={room} draft={draft} />;
 }

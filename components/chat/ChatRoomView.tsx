@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Bell, BellOff, CalendarDays, ChevronLeft, ChevronRight, Copy, Flag, ImagePlus, Loader2, Minus, Plus, Reply, Send, Undo2, X } from 'lucide-react';
-import { DialogShell } from '@/components/auth/DialogShell';
+import { DialogShell, useDialogBehavior } from '@/components/auth/DialogShell';
 import { ReportSafetyModal } from '@/components/ReportSafetyModal';
 import { nameInitial } from '@/lib/displayName';
 import { avatarImage, optimizedImage } from '@/lib/optimizedImage';
@@ -336,6 +336,9 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
   const [toast, setToast] = useState('');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [viewer, setViewer] = useState<{ urls: string[]; index: number; message: ChatMessage } | null>(null);
+  // The photo viewer is a dialog of its own on top: Esc closes the photo, not the chat window behind it
+  const viewerRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(viewerRef, () => setViewer(null), { active: Boolean(viewer), focusField: false });
   const fileRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -398,7 +401,8 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
         quietPolls.current = 0;
         markInboxRoomRead(roomId);
         lastSeen.current = fresh[fresh.length - 1].createdAt;
-        setMessages((prev) => [...prev, ...fresh.filter((m) => !prev.some((p) => p.id === m.id))]);
+        // In time order: a friend's message written while one's own was sending arrives after it but sits before it
+        setMessages((prev) => [...prev, ...fresh.filter((m) => !prev.some((p) => p.id === m.id))].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)));
       } else {
         quietPolls.current += 1;
       }
@@ -515,7 +519,7 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
       ...(images.length ? { images } : {}),
       ...(answering ? { replyTo: { id: answering.id, authorName: answering.isMine ? 'คุณ' : answering.authorName, text: answering.text.slice(0, 120) || 'รูป' } } : {}),
     };
-    lastSeen.current = mine.createdAt;
+    // lastSeen stays where the last poll left it, so a message someone wrote while this one was sending is still fetched
     setMessages((prev) => [...prev, mine]);
     wake.current();
   };
@@ -835,7 +839,7 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
 
       {/* A photo full size; the message's own actions are here, since a photo has no bubble to tap */}
       {viewer && createPortal(
-        <div role="dialog" aria-modal="true" aria-label="รูปในแชต" className="fixed inset-0 z-[100005] bg-black/90 flex flex-col" onKeyDown={(e) => e.key === 'Escape' && setViewer(null)}>
+        <div ref={viewerRef} data-dialog-shell tabIndex={-1} role="dialog" aria-modal="true" aria-label="รูปในแชต" className="fixed inset-0 z-[100005] bg-black/90 flex flex-col focus:outline-hidden">
           <div className="shrink-0 flex items-center justify-between px-3 h-14 text-white">
             <span className="text-sm font-semibold">{viewer.message.isMine ? 'คุณ' : viewer.message.authorName} · {viewer.index + 1}/{viewer.urls.length}</span>
             <button type="button" onClick={() => setViewer(null)} aria-label="ปิดรูป" autoFocus className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer">

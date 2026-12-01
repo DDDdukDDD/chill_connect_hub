@@ -20,6 +20,14 @@ Item template:
 
 ---
 
+### BE-517 · Chat review fixes (2026-12-02)
+- **What changed** (a review of BE-513..516, each checked on dev where it could be):
+  - **Chat photos:** a photo some message already shows cannot be attached again (400 "รูปนี้ส่งไปแล้ว…", `chatStore.imagesInUse`). File names do not say who uploaded them, so before this anyone could re-send a friend's photo URL and then delete the friend's file by unsending. Messages trimmed past the room limit now delete their photos too (`append` answers the dropped images).
+  - **ตี้ card into a pair chat:** inviting one friend to a ตี้ never sent the card (an inner `asked` set shadowed the picked friends); now it does when exactly one friend is picked and still to ask.
+  - **Room move note:** when someone joins a two-person plan through a link, the "talk moved to the plan room" note is written by the host (the joiner cannot write in the old pair room, so it silently failed).
+  - **Room view:** a message a friend sends while one's own is sending is no longer skipped (poll keeps its place, messages sorted by time); Esc on a full-size photo closes only the photo; a broken `/chat/%` link shows the room's own error state, not a 500; InviteSheet says "ส่งคำชวนเข้าแชต…" only when someone was newly asked.
+- **Left for the owner:** joining a plan through a forwarded link makes the joiner and the one who sent the link follow each other both ways (BE-513, owner 2026-12-01), so a stranger who got a reposted link can then message the host one to one. Keep, or make it one way? Known gap kept: photos uploaded for a message that then fails to send stay in storage (as with moments).
+
 ### BE-516 · My Hub plans: talk moves to แชต; chat screens clear the phone's status bar (owner 2026-12-02)
 - **What changed:**
   - **Plans in My Hub** (`components/myhub/FriendPlans.tsx`): the plan sheet keeps who is going, the day, ชวนเพิ่ม, leave or call off, LINE and โพสต์โมเมนต์; the chat window inside My Hub (`GroupChatModal` with the plan card pinned above) is gone. "คุยในแชต" (was "คุยในแชตกลุ่ม") opens `/chat/{plan.roomId}`, and back returns to the open plan. Saving free days opens the room with "เราสะดวก …" waiting in the box via the new `?text=` on `/chat/[roomId]` (max 500 chars, never sent by itself). Answering yes to an invite reloads the plans first, since joining can move the room from a pair chat to the plan's own. Older links `/myhub?plan=<id>&chat=1` (notices, `planChatPath`, InviteBanner, InviteSheet) are replaced by the room.
