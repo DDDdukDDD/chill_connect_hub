@@ -482,7 +482,7 @@ function MyHubContent() {
           date: questRangeDate,
           time: 'ตลอดวัน (ชาเลนจ์ต่อเนื่อง)',
           location: q.targetGoal || 'เช็คอินตามพิกัดเป้าหมาย',
-          image: q.badgeCoverImg || 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
+          image: q.badgeCoverImg || q.image || 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
           price: `+${q.rewardPoints} XP`,
           description: q.objective || q.targetGoal || 'รายละเอียดชาเลนจ์ประจำเดือน',
           hostName: 'ระบบชาเลนจ์ทางการ',
