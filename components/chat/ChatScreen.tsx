@@ -218,6 +218,13 @@ export function ChatScreen({ roomId, draft }: { roomId?: string; draft?: string 
   const { member } = useMemberSession();
   const inbox = useChatInbox(member?.id, true);
   const [newChat, setNewChat] = useState(false);
+  // ?text= fills the box once: off the address at once, so a reload or coming back does not type it again
+  useEffect(() => {
+    if (!draft) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('text');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [draft]);
   // One layout at a time: CSS-hidden copies would each open the room and poll it twice
   const [wide, setWide] = useState<boolean | null>(null);
   useEffect(() => {
