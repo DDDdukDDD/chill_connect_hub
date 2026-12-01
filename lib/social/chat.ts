@@ -2,7 +2,6 @@ import { db } from '../db';
 import { isEventEnded } from '../dateUtils';
 import { deleteMemberUploads } from '../media/cleanup';
 import { ownUploadFolder } from '../media/ownMedia';
-import { NEW_ACCOUNT_DAYS, trustLevel } from '../members/trust';
 import { uuidV7 } from '../db/postgres/rows.mjs';
 import { tidyDisplayName } from '../displayName';
 import { memberRepository } from '../members';
@@ -229,13 +228,13 @@ export async function chatInbox(member: Member) {
  */
 export async function sendChatMessage(member: Member, roomId: string, input: unknown, options: { quiet?: boolean; card?: ChatCard; replyTo?: unknown; images?: unknown } = {}) {
   await roomOf(member, roomId);
-  // Photos (0075): only files uploaded to the chat folder, at most four, and not from an account in its first week
-  // (owner 2026-12-01; the same week in which links and phone numbers are held back)
+  // Photos (0075): only files uploaded to the chat folder, at most four. Any account that may write may send them
+  // (owner 2026-12-01: the first-week hold on photos was dropped; a new account still writes nowhere before it is
+  // confirmed, guardMemberText below)
   const images = Array.isArray(options.images) ? [...new Set(options.images.filter((x): x is string => typeof x === 'string'))] : [];
   if (images.length) {
     if (images.length > MAX_CHAT_IMAGES) throw new MemberAuthError(`ส่งรูปได้ครั้งละไม่เกิน ${MAX_CHAT_IMAGES} รูป`, 400);
     if (images.some((url) => ownUploadFolder(url) !== 'chat')) throw new MemberAuthError('รูปนี้ส่งในแชตไม่ได้ ลองเลือกรูปใหม่นะ', 400);
-    if (trustLevel(member) !== 'trusted') throw new MemberAuthError(`บัญชีใหม่ยังส่งรูปในแชตไม่ได้ในช่วง ${NEW_ACCOUNT_DAYS} วันแรก พิมพ์คุยกันไปก่อนนะ`, 403);
   }
   const typed = typeof input === 'string' ? input.replace(/[ \t]+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH) : '';
   const text = typed || (images.length ? PHOTO_LINE : '');

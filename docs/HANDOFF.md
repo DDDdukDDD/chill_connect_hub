@@ -20,6 +20,10 @@ Item template:
 
 ---
 
+### BE-515 · Photos in chat for every confirmed account; picked-photo preview only from blob: links (owner 2026-12-01)
+- **What changed:** the first-week hold on sending photos in chat (BE-514) is gone at the owner's request: any account that may write in the room may send them (`sendChatMessage`; unconfirmed accounts still write nothing, `guardMemberText`). The other photo rules stay (4 per message, chat folder only, 20 an hour, files deleted with the message or account). The preview strip only shows the browser's own `blob:` link for a picked file (`previewSrc` in `ChatRoomView`), answering the CodeQL "DOM text reinterpreted as HTML" alert on that `<img src>`.
+- **What to do about it:** if CodeQL still flags the line after this push, it can be dismissed as a false positive (an object URL made by the browser, set as an attribute by React, never parsed as HTML).
+
 ### BE-514 · Chat round 2: swipe the home feed for chats, photos in chat; sticker spec for the tester (owner 2026-12-01)
 - **What changed:**
   - **Swipe:** `components/chat/SwipeToChat.tsx` (mounted in `MemberLiveHome`, phones only): swipe the feed left and the chat list slides in over home (the feed keeps its place), a room opens inside the panel, the phone's back steps out. Ignored when the swipe starts on anything that scrolls sideways (Circles, card rows, photo rows; `data-no-swipe` also opts out), at the left edge, or while a dialog is open.

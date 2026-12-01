@@ -57,6 +57,16 @@ interface PickedPhoto {
 }
 
 const MAX_PHOTOS = 4;
+
+/** A picked photo's preview: the object URL the browser made for it (blob:same-origin), never anything else */
+function previewSrc(url: string): string | undefined {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'blob:' && parsed.href.startsWith(`blob:${window.location.origin}/`) ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 
 /** LINE's photo grid: one photo on its own, two side by side, three or four in a square */
@@ -734,7 +744,8 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
         <div className="shrink-0 flex items-center gap-2 px-3 pt-2 bg-white border-t border-slate-200 overflow-x-auto no-scrollbar" aria-label="รูปที่จะส่ง">
           {photos.map((p) => (
             <span key={p.key} className="relative shrink-0">
-              <img src={p.preview} alt="" className="w-16 h-16 rounded-xl object-cover bg-slate-100" />
+              {/* Only the browser's own blob: link of the picked file is ever shown (code scanning: no other URL reaches src) */}
+              {previewSrc(p.preview) && <img src={previewSrc(p.preview)} alt="" className="w-16 h-16 rounded-xl object-cover bg-slate-100" />}
               <button type="button" onClick={() => dropPhoto(p.key)} aria-label="เอารูปนี้ออก" className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center cursor-pointer">
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -754,11 +765,7 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple onChange={pickPhotos} className="sr-only" tabIndex={-1} aria-hidden="true" />
           <button
             type="button"
-            onClick={() =>
-              // An account in its first week cannot send photos (the server says so too): told before picking, so
-              // nothing is uploaded only to be refused
-              member?.trust.level === 'trusted' ? fileRef.current?.click() : setNotice('บัญชีใหม่ยังส่งรูปในแชตไม่ได้ในช่วง 7 วันแรก พิมพ์คุยกันไปก่อนนะ')
-            }
+            onClick={() => fileRef.current?.click()}
             disabled={photos.length >= MAX_PHOTOS || isSending}
             aria-label="ส่งรูป" title="ส่งรูป" className="w-10 h-10 shrink-0 rounded-full hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
             <ImagePlus className="w-5 h-5" aria-hidden="true" />
