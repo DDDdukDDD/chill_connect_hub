@@ -26,6 +26,7 @@ Item template:
   - **ตี้ card into a pair chat:** inviting one friend to a ตี้ never sent the card (an inner `asked` set shadowed the picked friends); now it does when exactly one friend is picked and still to ask.
   - **Room move note:** when someone joins a two-person plan through a link, the "talk moved to the plan room" note is written by the host (the joiner cannot write in the old pair room, so it silently failed).
   - **Room view:** a message a friend sends while one's own is sending is no longer skipped (poll keeps its place, messages sorted by time); Esc on a full-size photo closes only the photo; a broken `/chat/%` link shows the room's own error state, not a 500; InviteSheet says "ส่งคำชวนเข้าแชต…" only when someone was newly asked.
+  - **My Hub:** a challenge in the schedule shows its own picture (`badgeCoverImg || image`), not the beach fallback.
 - **Left for the owner:** joining a plan through a forwarded link makes the joiner and the one who sent the link follow each other both ways (BE-513, owner 2026-12-01), so a stranger who got a reposted link can then message the host one to one. Keep, or make it one way? Known gap kept: photos uploaded for a message that then fails to send stay in storage (as with moments).
 
 ### BE-516 · My Hub plans: talk moves to แชต; chat screens clear the phone's status bar (owner 2026-12-02)
