@@ -212,7 +212,7 @@ export function ChatList({ rooms, activeId, loaded, onOpen, onNew }: { rooms: In
  * Every chat in one place (friend chat, owner 2026-12-01): /chat is the list, /chat/[roomId] a room. On a phone the room
  * fills the screen and "back" returns to the list; on a wide screen the list stays on the left beside the room.
  */
-export function ChatScreen({ roomId }: { roomId?: string }) {
+export function ChatScreen({ roomId, draft }: { roomId?: string; draft?: string }) {
   const router = useRouter();
   const { isLoggedIn, isAuthReady } = useAuth();
   const { member } = useMemberSession();
@@ -258,11 +258,11 @@ export function ChatScreen({ roomId }: { roomId?: string }) {
       {!wide ? (
         // Phone: the list, or the room full screen
         roomId ? (
-          <div className="fixed inset-0 z-40 bg-white">
-            <ChatRoomView key={roomId} roomId={roomId} variant="page" title={known?.title} onBack={() => (window.history.length > 1 ? router.back() : router.push('/chat'))} backLabel="กลับรายการแชต" />
+          <div className="fixed inset-0 z-40 bg-white pt-[env(safe-area-inset-top)]">
+            <ChatRoomView key={roomId} roomId={roomId} variant="page" title={known?.title} draft={draft} onBack={() => (window.history.length > 1 ? router.back() : router.push('/chat'))} backLabel="กลับรายการแชต" />
           </div>
         ) : (
-          <div className="flex flex-col h-dvh pb-[calc(4rem+env(safe-area-inset-bottom))]">
+          <div className="flex flex-col h-dvh pt-[env(safe-area-inset-top)] pb-[calc(4rem+env(safe-area-inset-bottom))]">
             {listHeader}
             <div className="flex-1 min-h-0">{list}</div>
             <MobileNav activeTab="" setActiveTab={() => undefined} />
@@ -280,7 +280,7 @@ export function ChatScreen({ roomId }: { roomId?: string }) {
             </aside>
             <section className="min-h-0" aria-label="ห้องแชต">
               {roomId ? (
-                <ChatRoomView key={roomId} roomId={roomId} variant="page" title={known?.title} />
+                <ChatRoomView key={roomId} roomId={roomId} variant="page" title={known?.title} draft={draft} />
               ) : (
                 <div className="h-full flex flex-col items-center justify-center bg-[#EEF2F6] text-center px-10">
                   <MessageCircle className="w-10 h-10 text-slate-400" aria-hidden="true" />
