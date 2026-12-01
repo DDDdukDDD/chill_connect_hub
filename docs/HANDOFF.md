@@ -20,6 +20,16 @@ Item template:
 
 ---
 
+### BE-510 · ไอเดียตี้: 21 ideas with full detail, a "ดูตัวอย่าง" preview, own covers, online ideas (owner 2026-12-01)
+- **What changed:**
+  - `data/teeIdeas.ts`: 21 ideas, one per meetup category (three for running and fitness, incl. bouldering). Each is written to the standard of a good ตี้: the description in the form's four-part template (`overview`, `goodFor`, `takeaway`, `knowBefore`, joined by `teeIdeaDescription()`), a plan, cost (`priceText`), cancellation, suits-tags. `examplePlace` / `exampleMeetingPoint` are for the preview only and never go into the form. Language and tech ideas are `online` (Google Meet, Discord).
+  - "ใช้ไอเดียนี้" now fills the create form with all of it: description, plan, price, cancellation, introvert/pet chips, online mode and platform, and the idea's cover. Day, place and meeting point stay for the member.
+  - `TeeIdeaRail`: cards show the cover photo with a "ไอเดีย" tag and two actions; new `TeeIdeaPreview` dialog shows the ตี้ page the member would get ("ตัวอย่างตี้", host "คุณ", no made-up people or join counts, place marked "เช่น").
+  - `teeIdeaCover()` picks per idea from the category's two covers (`cover: 2`), so the card, preview and the made ตี้ use the same photo.
+  - `/community`: a province (or ออนไลน์) with no ตี้ and no other filter shows the ideas with "ยังไม่มีตี้ใน<จังหวัด>ตอนนี้ …" instead of the "ยังไม่พบกิจกรรม" box (`emptyTitle` on `TeeIdeaRail`).
+  - Merged `origin/tester` 52b25ea (second cover per category, `communityCategoryCovers()` in `lib/eventImageResolver.ts`); reviewed, no changes needed.
+- **What to do about it:** still wanted from the tester: a race-start photo for "ไปวิ่งงานวิ่งด้วยกัน" (both running ideas share one cover), a bike photo, a cinema photo. Open question for the owner: ideas as a grid when no ตี้ is open, or keep the sliding row.
+
 ### BE-509 · ชาเลนจ์ walk fixes: no false XP promise, "ที่คุณทำอยู่" first, cards on desktop, one duplicate closed (owner 2026-11-30)
 - **What changed:**
   - List rows (`components/ChallengeList.tsx`): a "บันทึกเอง" challenge no longer says "สะสม XP แลกของรางวัลที่ชอบ" (it gives no XP); that generic line is gone from every row, only a real prize shows (`questPrizeLabel`).

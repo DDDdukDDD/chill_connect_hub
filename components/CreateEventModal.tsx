@@ -7,7 +7,13 @@ import { DayOfWeek, EventItem } from '@/data/mockData';
 // From masterHub, not spotsData: importing spotsData ships its ~400 KB of sample places to the browser
 import { MASTER_77_PROVINCES as ALL_THAI_PROVINCES } from '@/data/masterHub';
 import { formatThaiDateBE, isValidTimeRange } from '@/lib/dateUtils';
-import { COMMUNITY_CATEGORY_COVERS, DEFAULT_COMMUNITY_COVER, communityCategoryCover } from '@/lib/eventImageResolver';
+import {
+  ALL_COMMUNITY_COVER_URLS,
+  COMMUNITY_CATEGORY_COVERS,
+  DEFAULT_COMMUNITY_COVERS,
+  communityCategoryCover,
+  communityCategoryCovers,
+} from '@/lib/eventImageResolver';
 import { compressImage } from '@/lib/media/compressor';
 import { photoUploadForm } from '@/lib/media/uploadPhoto';
 import { SPOT_CATEGORY_OPTIONS } from '@/lib/spotCategories';
@@ -22,7 +28,7 @@ import { LocationPinPicker, Pin } from './LocationPinPicker';
 import { SUBMISSION_SENT_EVENT } from './MySubmissions';
 import { CreateStepGuide } from './CreateStepGuide';
 import { CoverPreview } from './CoverPreview';
-import type { TeeIdea } from '@/data/teeIdeas';
+import { teeIdeaCover, teeIdeaDescription, type TeeIdea } from '@/data/teeIdeas';
 import { CHALLENGE_IDEAS, type ChallengeIdea } from '@/data/challengeIdeas';
 import { CategoryIconComponent, fairCategoryIcon, meetupCategoryIcon, placeTypeIcon } from './icons/CategoryIcons';
 import { RichTextEditor, renderDescriptionContent, stripHtmlToPlainText } from './RichTextEditor';
@@ -69,7 +75,7 @@ const CANCEL_OPTIONS = [
 ] as const;
 
 const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=800&q=80`;
-const COMMUNITY_PRESET_URL_SET = new Set<string>([DEFAULT_COMMUNITY_COVER, ...Object.values(COMMUNITY_CATEGORY_COVERS)]);
+const COMMUNITY_PRESET_URL_SET = new Set<string>(ALL_COMMUNITY_COVER_URLS);
 const PRESET_IMAGES: Record<CreationEntityType, Array<{ label: string; url: string }>> = {
   community: [
     { label: 'คาเฟ่', url: COMMUNITY_CATEGORY_COVERS.cafe_social },
@@ -77,6 +83,7 @@ const PRESET_IMAGES: Record<CreationEntityType, Array<{ label: string; url: stri
     { label: 'วิ่ง', url: COMMUNITY_CATEGORY_COVERS.running_fitness },
     { label: 'ท่องเที่ยว', url: COMMUNITY_CATEGORY_COVERS.travel_outdoor },
     { label: 'เวิร์กช็อป', url: COMMUNITY_CATEGORY_COVERS.arts_crafts },
+    { label: 'ปิกนิกในสวน', url: DEFAULT_COMMUNITY_COVERS[1] },
   ],
   fair: [
     { label: 'งานเอ็กซ์โป', url: photo('1540575467063-178a50c2df87') }, { label: 'งานศิลปะ', url: photo('1531058020387-3be344556be6') },
@@ -124,15 +131,15 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   image:
     seed.image ||
     (type === 'community'
-      ? communityCategoryCover(seed.idea?.category, seed.category ?? seed.idea?.mood)
+      ? seed.idea ? teeIdeaCover(seed.idea) : communityCategoryCover(undefined, seed.category)
       : PRESET_IMAGES[type][0].url),
-  description: seed.idea?.description ?? '',
+  description: seed.idea ? teeIdeaDescription(seed.idea) : '',
   province: seed.place?.province && ALL_THAI_PROVINCES.includes(seed.place.province) ? seed.place.province : seed.province && ALL_THAI_PROVINCES.includes(seed.province) ? seed.province : 'กรุงเทพฯ',
   district: seed.place?.district ?? '',
   locationName: seed.location ?? seed.place?.name ?? '',
-  priceMode: 'free' as 'free' | 'paid',
-  priceText: '',
-  itinerary: seed.itinerary ?? ([] as Array<{ time: string; title: string }>),
+  priceMode: (seed.idea?.priceText ? 'paid' : 'free') as 'free' | 'paid',
+  priceText: seed.idea?.priceText ?? '',
+  itinerary: seed.itinerary ?? seed.idea?.itinerary.map((row) => ({ ...row })) ?? ([] as Array<{ time: string; title: string }>),
   // community
   scheduleType: 'single' as 'single' | 'recurring',
   // A day picked on สัปดาห์นี้ ("ตั้งตี้วันนั้น", BE-450), as YYYY-MM-DD
@@ -142,11 +149,11 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   frequency: 'weekly' as 'weekly' | 'biweekly' | 'monthly',
   days: [] as DayOfWeek[],
   repeatUntil: '',
-  locationType: 'physical' as 'physical' | 'online',
+  locationType: (seed.idea?.online ? 'online' : 'physical') as 'physical' | 'online',
   meetingPoint: '',
   // A place picked from the suggestions (our catalog); typing the name again unlinks it
   placeId: seed.place?.placeId ?? '',
-  onlinePlatform: 'zoom',
+  onlinePlatform: (seed.idea?.online ?? 'zoom') as string,
   onlineJoinUrl: '',
   maxParticipants: seed.idea?.maxParticipants ?? 8,
   targetGender: 'all' as 'all' | 'female_only' | 'male_only',
@@ -155,12 +162,12 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   transportation: '',
   isSoloFriendly: true,
   isBeginnerFriendly: seed.idea?.beginnerFriendly ?? true,
-  isPetFriendly: false,
-  isIntrovertFriendly: false,
+  isPetFriendly: seed.idea?.petFriendly ?? false,
+  isIntrovertFriendly: seed.idea?.introvertFriendly ?? false,
   canBringFriend: false,
   isEnglishFriendly: false,
   isKidFriendly: false,
-  cancellationPolicy: 'free_24h' as (typeof CANCEL_OPTIONS)[number]['id'],
+  cancellationPolicy: (seed.idea?.cancellationPolicy ?? 'free_24h') as (typeof CANCEL_OPTIONS)[number]['id'],
   // fair
   organizer: '',
   // The group on the ค้นพบ tabs: a meetup category (its mood follows) or a fair group
@@ -967,10 +974,11 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
     if (!type) return [];
     const base = PRESET_IMAGES[type];
     if (type !== 'community' || !form.lifestyleCategory) return base;
-    const catUrl = COMMUNITY_CATEGORY_COVERS[form.lifestyleCategory];
-    if (!catUrl || base.some((p) => p.url === catUrl)) return base;
+    const catUrls = communityCategoryCovers(form.lifestyleCategory);
     const catName = questCategories.find((item) => item.id === form.lifestyleCategory)?.name ?? 'ประจำหมวด';
-    return [{ label: catName, url: catUrl }, ...base.slice(0, 4)];
+    const catItems = catUrls.map((url, idx) => ({ label: idx === 0 ? catName : `${catName} (แบบที่ 2)`, url }));
+    const extras = base.filter((p) => !catUrls.includes(p.url));
+    return [...catItems, ...extras].slice(0, 6);
   })();
 
   const imageField = type && (
