@@ -14,6 +14,8 @@ export interface ChatMessage {
   card?: ChatCard;
   /** The earlier message in the same room this one answers (0074) */
   replyTo?: string;
+  /** Up to four photos from the chat folder (0075); a message of photos only has the text "ส่งรูป" */
+  images?: string[];
 }
 
 /** What a card points at; its title and picture are read fresh when the room is read (lib/social/chat.ts) */
@@ -35,6 +37,8 @@ interface ChatStore {
   find(messageId: string): Promise<ChatMessage | null>;
   remove(messageId: string): Promise<boolean>;
   removeByAuthor(authorId: string): Promise<void>;
+  /** Every photo the member sent in any chat, for deleting the files with the account */
+  imagesByAuthor(authorId: string): Promise<string[]>;
   /** The member has read the room up to this time (never moves back) */
   markRead(roomId: string, memberId: string, at: string): Promise<void>;
   /** How far the others have read: one time per member */
@@ -96,6 +100,9 @@ const jsonChatStore: ChatStore = {
   async removeByAuthor(authorId) {
     await jsonStore.update((items) => items.filter((m) => m.authorId !== authorId));
   },
+  async imagesByAuthor(authorId) {
+    return jsonStore.read().filter((m) => m.authorId === authorId).flatMap((m) => m.images ?? []);
+  },
   async markRead(roomId, memberId, at) {
     const had = jsonReads.read().find((r) => r.roomId === roomId && r.memberId === memberId);
     if (had && had.at >= at) return;
@@ -153,6 +160,7 @@ const rowToMessage = (r: Record<string, unknown>): ChatMessage => ({
   ...(r.kind === 'event' ? { kind: 'event' as const } : {}),
   ...(r.card ? { card: r.card as ChatCard } : {}),
   ...(r.reply_to ? { replyTo: r.reply_to as string } : {}),
+  ...(Array.isArray(r.images) && r.images.length ? { images: r.images as string[] } : {}),
 });
 
 /** Rooms and messages in Postgres (docs/DATABASE_DESIGN.md §4.9). Rooms are found by today's room id (legacy_id) and made on the first message. */
@@ -161,7 +169,7 @@ const pgChatStore: ChatStore = {
     const db = sql();
     const since = toDate(after);
     const rows = await db`
-      select m.id, m.body, m.created_at, m.kind, m.card, m.reply_to, r.legacy_id as room_legacy, a.legacy_id as author_legacy
+      select m.id, m.body, m.created_at, m.kind, m.card, m.reply_to, m.images, r.legacy_id as room_legacy, a.legacy_id as author_legacy
       from app.chat_messages m
       join app.chat_rooms r on r.id = m.room_id
       left join app.members a on a.id = m.author_id
@@ -183,8 +191,8 @@ const pgChatStore: ChatStore = {
         on conflict (legacy_id) do update set last_message_at = excluded.last_message_at
         returning id`;
       await tx`
-        insert into app.chat_messages (id, room_id, author_id, body, created_at, kind, card, reply_to)
-        values (${message.id}, ${room.id}, (select id from app.members where legacy_id = ${message.authorId}), ${message.text}, ${createdAt}, ${message.kind ?? 'text'}, ${message.card ? tx.json(message.card) : null}, ${message.replyTo && UUID.test(message.replyTo) ? message.replyTo : null})`;
+        insert into app.chat_messages (id, room_id, author_id, body, created_at, kind, card, reply_to, images)
+        values (${message.id}, ${room.id}, (select id from app.members where legacy_id = ${message.authorId}), ${message.text}, ${createdAt}, ${message.kind ?? 'text'}, ${message.card ? tx.json(message.card) : null}, ${message.replyTo && UUID.test(message.replyTo) ? message.replyTo : null}, ${message.images?.length ? message.images : null})`;
       await tx`
         delete from app.chat_messages where room_id = ${room.id}
           and id < (select id from app.chat_messages where room_id = ${room.id} order by id desc offset ${keep - 1} limit 1)`;
@@ -193,7 +201,7 @@ const pgChatStore: ChatStore = {
   async find(messageId) {
     if (!UUID.test(messageId)) return null;
     const [row] = await sql()`
-      select m.id, m.body, m.created_at, m.kind, m.card, m.reply_to, r.legacy_id as room_legacy, a.legacy_id as author_legacy
+      select m.id, m.body, m.created_at, m.kind, m.card, m.reply_to, m.images, r.legacy_id as room_legacy, a.legacy_id as author_legacy
       from app.chat_messages m
       join app.chat_rooms r on r.id = m.room_id
       left join app.members a on a.id = m.author_id
@@ -206,6 +214,10 @@ const pgChatStore: ChatStore = {
   },
   async removeByAuthor(authorId) {
     await sql()`delete from app.chat_messages m using app.members a where a.id = m.author_id and a.legacy_id = ${authorId}`;
+  },
+  async imagesByAuthor(authorId) {
+    const rows = await sql()`select unnest(m.images) as url from app.chat_messages m join app.members a on a.id = m.author_id where a.legacy_id = ${authorId} and m.images is not null`;
+    return rows.map((r) => r.url as string);
   },
   // chat_room_members.last_read_at (0008); a room exists once it has its first message
   async markRead(roomId, memberId, at) {

@@ -1,5 +1,8 @@
 import { db } from '../db';
 import { isEventEnded } from '../dateUtils';
+import { deleteMemberUploads } from '../media/cleanup';
+import { ownUploadFolder } from '../media/ownMedia';
+import { NEW_ACCOUNT_DAYS, trustLevel } from '../members/trust';
 import { uuidV7 } from '../db/postgres/rows.mjs';
 import { tidyDisplayName } from '../displayName';
 import { memberRepository } from '../members';
@@ -21,6 +24,9 @@ import { planChatTitle, planTitleNamesPeople } from './socialRules';
  * host, or the pair can read or write. Two people always share one room, however their talk started.
  */
 export const MAX_CHAT_LENGTH = 500;
+/** Photos one message may carry, and the line a message of photos only keeps for the chat list and notices (0075) */
+export const MAX_CHAT_IMAGES = 4;
+export const PHOTO_LINE = 'ส่งรูป';
 const KEEP_PER_ROOM = 500;
 const PAGE = 100;
 
@@ -154,6 +160,8 @@ export async function chatMessages(member: Member, roomId: string, after?: strin
       isMine: m.authorId === member.id,
       ...(m.kind === 'event' ? { kind: 'event' as const } : {}),
       ...(m.card ? { card: m.card } : {}),
+      // Photos only: no words under them ("ส่งรูป" is for the chat list and notices)
+      ...(m.images?.length ? { images: m.images, ...(m.text === PHOTO_LINE ? { text: '' } : {}) } : {}),
       // The answered line, cut short; gone (deleted) or from someone the reader blocked: only that it was an answer
       ...(m.replyTo
         ? { replyTo: quoted && !blockedAuthors.has(quoted.authorId) ? { id: quoted.id, authorName: quoted.authorId === member.id ? 'คุณ' : nameOf(quoted.authorId), text: quoted.text.slice(0, 120) } : { id: m.replyTo, authorName: '', text: 'ข้อความนี้ถูกลบไปแล้ว' } }
@@ -219,9 +227,18 @@ export async function chatInbox(member: Member) {
  * `card`: a ชวนไป plan or a shared ตี้/อีเวนต์/place, written by the site with its one-line summary as the text.
  * `replyTo`: an earlier message in the same room this one answers.
  */
-export async function sendChatMessage(member: Member, roomId: string, input: unknown, options: { quiet?: boolean; card?: ChatCard; replyTo?: unknown } = {}) {
+export async function sendChatMessage(member: Member, roomId: string, input: unknown, options: { quiet?: boolean; card?: ChatCard; replyTo?: unknown; images?: unknown } = {}) {
   await roomOf(member, roomId);
-  const text = typeof input === 'string' ? input.replace(/[ \t]+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH) : '';
+  // Photos (0075): only files uploaded to the chat folder, at most four, and not from an account in its first week
+  // (owner 2026-12-01; the same week in which links and phone numbers are held back)
+  const images = Array.isArray(options.images) ? [...new Set(options.images.filter((x): x is string => typeof x === 'string'))] : [];
+  if (images.length) {
+    if (images.length > MAX_CHAT_IMAGES) throw new MemberAuthError(`ส่งรูปได้ครั้งละไม่เกิน ${MAX_CHAT_IMAGES} รูป`, 400);
+    if (images.some((url) => ownUploadFolder(url) !== 'chat')) throw new MemberAuthError('รูปนี้ส่งในแชตไม่ได้ ลองเลือกรูปใหม่นะ', 400);
+    if (trustLevel(member) !== 'trusted') throw new MemberAuthError(`บัญชีใหม่ยังส่งรูปในแชตไม่ได้ในช่วง ${NEW_ACCOUNT_DAYS} วันแรก พิมพ์คุยกันไปก่อนนะ`, 403);
+  }
+  const typed = typeof input === 'string' ? input.replace(/[ \t]+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH) : '';
+  const text = typed || (images.length ? PHOTO_LINE : '');
   if (!text) throw new MemberAuthError('พิมพ์ข้อความก่อนนะ');
   // A card's words are the site's, but the same account rules apply (a new account writes nowhere yet)
   await guardMemberText(member, text, 'แชต');
@@ -242,6 +259,7 @@ export async function sendChatMessage(member: Member, roomId: string, input: unk
     ...(options.quiet ? { kind: 'event' as const } : {}),
     ...(options.card ? { card: options.card } : {}),
     ...(replyTo ? { replyTo } : {}),
+    ...(images.length ? { images } : {}),
   };
   await chatStore.append(message, KEEP_PER_ROOM);
   // The sender has read everything up to their own message
@@ -306,6 +324,7 @@ export async function deleteChatMessage(member: Member, messageId: string): Prom
   const reads = await chatStore.readTimes(found.roomId, member.id);
   if (reads.some((r) => r.at >= found.createdAt)) throw new MemberAuthError('เพื่อนอ่านข้อความนี้แล้ว ลบไม่ได้', 409);
   await chatStore.remove(messageId);
+  if (found.images?.length) await deleteMemberUploads(found.images, []).catch(() => 0);
 }
 
 /** A message someone in the same room reports; only people who can read the room can report from it */
@@ -330,14 +349,21 @@ export async function chatRoomForStaff(roomId: string) {
     const author = authors.get(id);
     names.set(id, author ? tidyDisplayName(author.displayName).trim() || author.displayName : 'บัญชีที่ลบแล้ว');
   }
-  return all.map((m) => ({ id: m.id, authorId: m.authorId, authorName: names.get(m.authorId) ?? '', text: m.text, createdAt: m.createdAt }));
+  return all.map((m) => ({ id: m.id, authorId: m.authorId, authorName: names.get(m.authorId) ?? '', text: m.text, createdAt: m.createdAt, ...(m.images?.length ? { images: m.images } : {}) }));
 }
 
 /** Staff take a message down after a report; returns false when it is already gone */
 export async function removeChatMessageAsStaff(messageId: string): Promise<boolean> {
-  return chatStore.remove(messageId);
+  const found = await chatStore.find(messageId);
+  const removed = await chatStore.remove(messageId);
+  // A photo taken down goes from storage too, not only from the room
+  if (removed && found?.images?.length) await deleteMemberUploads(found.images, []).catch(() => 0);
+  return removed;
 }
 
+/** Account deletion: the member's messages, and the photos they sent (owner 2026-12-01) */
 export async function removeChatMessagesBy(memberId: string): Promise<void> {
+  const photos = await chatStore.imagesByAuthor(memberId).catch(() => [] as string[]);
   await chatStore.removeByAuthor(memberId);
+  if (photos.length) await deleteMemberUploads(photos, []).catch(() => 0);
 }

@@ -3,7 +3,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Bell, BellOff, CalendarDays, Copy, Flag, Loader2, Minus, Plus, Reply, Send, Undo2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, Bell, BellOff, CalendarDays, ChevronLeft, ChevronRight, Copy, Flag, ImagePlus, Loader2, Minus, Plus, Reply, Send, Undo2, X } from 'lucide-react';
 import { DialogShell } from '@/components/auth/DialogShell';
 import { ReportSafetyModal } from '@/components/ReportSafetyModal';
 import { nameInitial } from '@/lib/displayName';
@@ -44,6 +45,32 @@ interface ChatMessage {
   kind?: 'event';
   card?: ChatCardView;
   replyTo?: { id: string; authorName: string; text: string };
+  /** Up to four photos (0075); `text` is '' for photos only */
+  images?: string[];
+}
+
+/** Photos picked and not sent yet, with a local preview */
+interface PickedPhoto {
+  key: string;
+  file: File;
+  preview: string;
+}
+
+const MAX_PHOTOS = 4;
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+
+/** LINE's photo grid: one photo on its own, two side by side, three or four in a square */
+function PhotoGrid({ urls, onOpen }: { urls: string[]; onOpen: (index: number) => void }) {
+  const one = urls.length === 1;
+  return (
+    <div className={`grid gap-1 overflow-hidden rounded-2xl ${one ? 'w-56' : 'w-60 grid-cols-2'}`}>
+      {urls.map((url, i) => (
+        <button key={url} type="button" onClick={() => onOpen(i)} aria-label={`ดูรูปที่ ${i + 1} จาก ${urls.length}`} className={`block bg-slate-200 cursor-zoom-in ${urls.length === 3 && i === 0 ? 'col-span-2' : ''}`}>
+          <img src={optimizedImage(url, one ? 480 : 320)} alt="" className={`w-full object-cover ${one ? 'max-h-72' : urls.length === 3 && i === 0 ? 'aspect-[2/1]' : 'aspect-square'}`} />
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export interface RoomInfo {
@@ -297,6 +324,9 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
   const [inviting, setInviting] = useState(false);
   const [accepting, setAccepting] = useState('');
   const [toast, setToast] = useState('');
+  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [viewer, setViewer] = useState<{ urls: string[]; index: number; message: ChatMessage } | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const lastSeen = useRef('');
@@ -406,18 +436,64 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
     return { ok: Boolean(res?.ok && json?.success), message: (json?.message as string) || 'ทำรายการไม่สำเร็จ ลองอีกครั้งนะ', json };
   };
 
+  // Previews are local links; they are let go when a photo leaves the strip, is sent, or the room closes
+  const photosRef = useRef<PickedPhoto[]>([]);
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+  useEffect(() => () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.preview)), []);
+  const dropPhoto = (key: string) =>
+    setPhotos((prev) => {
+      prev.filter((p) => p.key === key).forEach((p) => URL.revokeObjectURL(p.preview));
+      return prev.filter((p) => p.key !== key);
+    });
+
+  const pickPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = '';
+    setNotice('');
+    const usable = files.filter((f) => PHOTO_TYPES.includes(f.type) && f.size <= 15 * 1024 * 1024);
+    if (usable.length < files.length) setNotice('บางรูปส่งไม่ได้ ใช้ได้เฉพาะ .jpg .png .webp .avif ไม่เกิน 15MB');
+    setPhotos((prev) => {
+      const room = MAX_PHOTOS - prev.length;
+      if (usable.length > room) setNotice(`ส่งรูปได้ครั้งละไม่เกิน ${MAX_PHOTOS} รูป`);
+      return [...prev, ...usable.slice(0, Math.max(0, room)).map((file) => ({ key: `${file.name}-${file.size}-${Math.random()}`, file, preview: URL.createObjectURL(file) }))];
+    });
+  };
+
+  /** Each photo is made smaller on the phone first (as for moments), then stored in the chat folder */
+  const uploadPhotos = async (picked: PickedPhoto[]): Promise<string[] | null> => {
+    const [{ compressImage }, { photoUploadForm }] = await Promise.all([import('@/lib/media/compressor'), import('@/lib/media/uploadPhoto')]);
+    const urls: string[] = [];
+    for (const photo of picked) {
+      const compressed = await compressImage(photo.file, { maxWidth: 1600, maxHeight: 1600, quality: 0.82 }).catch(() => photo.file);
+      const res = await fetch('/api/upload', { method: 'POST', body: await photoUploadForm(compressed, 'chat') }).catch(() => null);
+      const json = await res?.json().catch(() => null);
+      if (!res?.ok || !json?.url) {
+        setNotice(json?.message || 'อัปโหลดรูปไม่สำเร็จ ลองอีกครั้งนะ');
+        return null;
+      }
+      urls.push(json.url);
+    }
+    return urls;
+  };
+
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     const value = text.trim();
-    if (!value || isSending) return;
+    if ((!value && photos.length === 0) || isSending) return;
     setIsSending(true);
     setNotice('');
     const answering = replyTo;
-    const result = await post({ text: value, ...(answering ? { replyTo: answering.id } : {}) });
+    const images = photos.length ? await uploadPhotos(photos) : [];
+    if (images === null) return setIsSending(false);
+    const result = await post({ text: value, ...(answering ? { replyTo: answering.id } : {}), ...(images.length ? { images } : {}) });
     setIsSending(false);
     if (!result.ok) return setNotice(result.message);
     setText('');
     setReplyTo(null);
+    photos.forEach((p) => URL.revokeObjectURL(p.preview));
+    setPhotos([]);
     const mine: ChatMessage = {
       id: result.json.message.id,
       authorId: memberId ?? 'me',
@@ -426,7 +502,8 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
       text: value,
       createdAt: result.json.message.createdAt,
       isMine: true,
-      ...(answering ? { replyTo: { id: answering.id, authorName: answering.isMine ? 'คุณ' : answering.authorName, text: answering.text.slice(0, 120) } } : {}),
+      ...(images.length ? { images } : {}),
+      ...(answering ? { replyTo: { id: answering.id, authorName: answering.isMine ? 'คุณ' : answering.authorName, text: answering.text.slice(0, 120) || 'รูป' } } : {}),
     };
     lastSeen.current = mine.createdAt;
     setMessages((prev) => [...prev, mine]);
@@ -573,7 +650,8 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
               <span>{clock(m.createdAt)}</span>
             </span>
           );
-          const bubble = !m.card && (
+          const pics = m.images?.length ? <PhotoGrid urls={m.images} onOpen={(index) => setViewer({ urls: m.images!, index, message: m })} /> : null;
+          const bubble = !m.card && Boolean(m.text) && (
             <button
               type="button"
               onClick={() => setMenuFor(m)}
@@ -594,7 +672,11 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
               {m.isMine ? (
                 <div className={`flex justify-end items-end gap-1.5 ${firstOfRun ? 'mt-2.5' : 'mt-1'}`}>
                   {meta}
-                  <div className="max-w-[78%] flex flex-col items-end">{card || bubble}</div>
+                  <div className="max-w-[78%] flex flex-col items-end gap-1">
+                    {card}
+                    {pics}
+                    {bubble}
+                  </div>
                 </div>
               ) : (
                 <div className={`flex items-start gap-2 ${firstOfRun ? 'mt-2.5' : 'mt-1'}`}>
@@ -611,7 +693,11 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
                   <div className="min-w-0 max-w-[78%] flex flex-col items-start">
                     {firstOfRun && !isPair && <span className="ml-1 mb-0.5 text-[11px] font-semibold text-slate-600">{m.authorName}</span>}
                     <div className="flex items-end gap-1.5">
-                      {card || bubble}
+                      <div className="flex flex-col items-start gap-1">
+                        {card}
+                        {pics}
+                        {bubble}
+                      </div>
                       {meta}
                     </div>
                   </div>
@@ -644,13 +730,39 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
         </div>
       )}
 
+      {photos.length > 0 && !cannotWrite && (
+        <div className="shrink-0 flex items-center gap-2 px-3 pt-2 bg-white border-t border-slate-200 overflow-x-auto no-scrollbar" aria-label="รูปที่จะส่ง">
+          {photos.map((p) => (
+            <span key={p.key} className="relative shrink-0">
+              <img src={p.preview} alt="" className="w-16 h-16 rounded-xl object-cover bg-slate-100" />
+              <button type="button" onClick={() => dropPhoto(p.key)} aria-label="เอารูปนี้ออก" className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center cursor-pointer">
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+          <span className="shrink-0 text-xs text-slate-500">{photos.length}/{MAX_PHOTOS} รูป</span>
+        </div>
+      )}
+
       {state !== 'denied' && !cannotWrite && (
-        <form onSubmit={send} className={`shrink-0 flex items-center gap-1.5 px-2 py-2 bg-white border-t border-slate-200 ${variant === 'dock' ? '' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))]'}`}>
+        <form onSubmit={send} className={`shrink-0 flex items-center gap-1.5 px-2 py-2 bg-white ${photos.length ? '' : 'border-t border-slate-200'} ${variant === 'dock' ? '' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))]'}`}>
           {isPair && info?.otherId && (
             <button type="button" onClick={() => setInviting(true)} aria-label={`ชวน${title}ไปเที่ยว`} title="ชวนไป" className="w-10 h-10 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer">
               <Plus className="w-5 h-5" aria-hidden="true" />
             </button>
           )}
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple onChange={pickPhotos} className="sr-only" tabIndex={-1} aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() =>
+              // An account in its first week cannot send photos (the server says so too): told before picking, so
+              // nothing is uploaded only to be refused
+              member?.trust.level === 'trusted' ? fileRef.current?.click() : setNotice('บัญชีใหม่ยังส่งรูปในแชตไม่ได้ในช่วง 7 วันแรก พิมพ์คุยกันไปก่อนนะ')
+            }
+            disabled={photos.length >= MAX_PHOTOS || isSending}
+            aria-label="ส่งรูป" title="ส่งรูป" className="w-10 h-10 shrink-0 rounded-full hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+            <ImagePlus className="w-5 h-5" aria-hidden="true" />
+          </button>
           <label htmlFor={`chat-input-${roomId}`} className="sr-only">ข้อความ</label>
           <input
             id={`chat-input-${roomId}`}
@@ -663,7 +775,7 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
             placeholder="พิมพ์ข้อความ"
             className="flex-1 min-w-0 h-10 rounded-full bg-slate-100 px-4 text-base sm:text-[15px] text-slate-900 placeholder:text-slate-500 outline-hidden focus:ring-2 focus:ring-[#2563EB]/30"
           />
-          <button type="submit" disabled={!text.trim() || isSending} aria-label="ส่งข้อความ" className="w-10 h-10 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed">
+          <button type="submit" disabled={(!text.trim() && photos.length === 0) || isSending} aria-label={isSending && photos.length ? 'กำลังส่งรูป' : 'ส่งข้อความ'} className="w-10 h-10 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed">
             {isSending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Send className="w-[18px] h-[18px]" aria-hidden="true" />}
           </button>
         </form>
@@ -712,6 +824,49 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
             )}
           </ul>
         </DialogShell>
+      )}
+
+      {/* A photo full size; the message's own actions are here, since a photo has no bubble to tap */}
+      {viewer && createPortal(
+        <div role="dialog" aria-modal="true" aria-label="รูปในแชต" className="fixed inset-0 z-[100005] bg-black/90 flex flex-col" onKeyDown={(e) => e.key === 'Escape' && setViewer(null)}>
+          <div className="shrink-0 flex items-center justify-between px-3 h-14 text-white">
+            <span className="text-sm font-semibold">{viewer.message.isMine ? 'คุณ' : viewer.message.authorName} · {viewer.index + 1}/{viewer.urls.length}</span>
+            <button type="button" onClick={() => setViewer(null)} aria-label="ปิดรูป" autoFocus className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer">
+              <X className="w-6 h-6" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="relative flex-1 min-h-0 flex items-center justify-center px-2">
+            <img src={viewer.urls[viewer.index]} alt="" className="max-w-full max-h-full object-contain" />
+            {viewer.urls.length > 1 && (
+              <>
+                <button type="button" onClick={() => setViewer({ ...viewer, index: (viewer.index - 1 + viewer.urls.length) % viewer.urls.length })} aria-label="รูปก่อนหน้า" className="absolute left-2 w-11 h-11 rounded-full bg-black/50 text-white flex items-center justify-center cursor-pointer">
+                  <ChevronLeft className="w-6 h-6" aria-hidden="true" />
+                </button>
+                <button type="button" onClick={() => setViewer({ ...viewer, index: (viewer.index + 1) % viewer.urls.length })} aria-label="รูปถัดไป" className="absolute right-2 w-11 h-11 rounded-full bg-black/50 text-white flex items-center justify-center cursor-pointer">
+                  <ChevronRight className="w-6 h-6" aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+          <div className="shrink-0 flex justify-center gap-3 px-3 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {!cannotWrite && (
+              <button type="button" onClick={() => { setReplyTo({ ...viewer.message, text: viewer.message.text || 'รูป' }); setViewer(null); }} className="h-10 px-4 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                <Reply className="w-4 h-4" aria-hidden="true" /> ตอบกลับ
+              </button>
+            )}
+            {viewer.message.isMine && readCount(viewer.message) === 0 && (
+              <button type="button" onClick={() => { const m = viewer.message; setViewer(null); void unsend(m); }} className="h-10 px-4 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                <Undo2 className="w-4 h-4" aria-hidden="true" /> ยกเลิกข้อความ
+              </button>
+            )}
+            {!viewer.message.isMine && (
+              <button type="button" onClick={() => { setReporting({ ...viewer.message, text: viewer.message.text || 'รูปในแชต' }); setViewer(null); }} className="h-10 px-4 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                <Flag className="w-4 h-4" aria-hidden="true" /> รายงานรูปนี้
+              </button>
+            )}
+          </div>
+        </div>,
+        document.body,
       )}
 
       {inviting && info?.otherId && (
