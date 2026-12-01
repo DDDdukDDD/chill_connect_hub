@@ -266,8 +266,15 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
   );
   // No ตี้ open at all (a quiet week, or before the first member hosts): the ideas take the list's place instead of a
   // "nothing matches your filters" box with a reset button that resets nothing
-  // (a province with none still says so: other provinces may have some)
-  const nothingOpen = !filtersOn && selectedProvince === 'all' && filteredEvents.length === 0;
+  // A province (or ออนไลน์) with none counts too (owner 2026-12-01): the ideas' heading names the place, and the
+  // province picker in the title is still there to look elsewhere
+  const nothingOpen = !filtersOn && filteredEvents.length === 0;
+  const nothingOpenTitle =
+    selectedProvince === 'all'
+      ? undefined
+      : selectedProvince === ONLINE
+        ? 'ยังไม่มีตี้ออนไลน์ตอนนี้ เริ่มตี้แรกจากไอเดียนี้ได้เลย'
+        : `ยังไม่มีตี้ใน${selectedProvince}ตอนนี้ เริ่มตี้แรกจากไอเดียนี้ได้เลย`;
 
   const handleResetAll = () => {
     setSearchQuery('');
@@ -423,6 +430,7 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
           <div className={nothingOpen ? '' : 'pt-4'}>
             <TeeIdeaRail
               inSection={nothingOpen}
+              emptyTitle={nothingOpenTitle}
               onPick={(idea) => {
                 setPickedIdea(idea);
                 openCreate();
