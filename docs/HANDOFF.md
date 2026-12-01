@@ -20,6 +20,46 @@ Item template:
 
 ---
 
+### BE-515 · Photos in chat for every confirmed account; picked-photo preview only from blob: links (owner 2026-12-01)
+- **What changed:** the first-week hold on sending photos in chat (BE-514) is gone at the owner's request: any account that may write in the room may send them (`sendChatMessage`; unconfirmed accounts still write nothing, `guardMemberText`). The other photo rules stay (4 per message, chat folder only, 20 an hour, files deleted with the message or account). The preview strip only shows the browser's own `blob:` link for a picked file (`previewSrc` in `ChatRoomView`), answering the CodeQL "DOM text reinterpreted as HTML" alert on that `<img src>`.
+- **What to do about it:** if CodeQL still flags the line after this push, it can be dismissed as a false positive (an object URL made by the browser, set as an attribute by React, never parsed as HTML).
+
+### BE-514 · Chat round 2: swipe the home feed for chats, photos in chat; sticker spec for the tester (owner 2026-12-01)
+- **What changed:**
+  - **Swipe:** `components/chat/SwipeToChat.tsx` (mounted in `MemberLiveHome`, phones only): swipe the feed left and the chat list slides in over home (the feed keeps its place), a room opens inside the panel, the phone's back steps out. Ignored when the swipe starts on anything that scrolls sideways (Circles, card rows, photo rows; `data-no-swipe` also opts out), at the left edge, or while a dialog is open.
+  - **Photos:** migration **0075** (`chat_messages.images text[]`, 1–4). `sendChatMessage` takes `images` (only the `chat` upload folder; `trusted` accounts only, 403 otherwise; 20 photo messages an hour). The room has a photo button, a preview strip (x of 4), LINE-style grids, and a full-size viewer with ตอบกลับ / ยกเลิกข้อความ / รายงานรูปนี้. Photos-only messages keep "ส่งรูป" as their text for the list and pushes. Files are deleted on withdraw, staff removal and account deletion; staff see photos in reported rooms (`ReportsManagerView`).
+  - Sticker spec for the tester in [FRIEND_CHAT_PLAN.md](FRIEND_CHAT_PLAN.md) (`public/stickers/chillwaa-1/NN-slug.webp`, 512×512 WebP, 16 listed); the picker comes once the images arrive.
+  - `docs/API.md` (Photos in chat), `/admin` วิธีคิดของระบบ (แชตกับเพื่อน), LAUNCH_CHECKLIST 5.4 now names 0074 **and 0075**.
+  - Checked: 7 photo checks pass on dev (upload, send 2, friend sees them without "ส่งรูป", outside link 400, new account 403, more than 4 400), screenshots of the photo room and of the swipe opening the list; a swipe on a sideways-scrolling row leaves it alone.
+- **What to do about it:** run migrations **0074 and 0075** on live before or with the merge. Known gap: a photo uploaded but never sent (the member closes the room) stays in storage, as with moments.
+
+### BE-513 · Friend chat: every chat in one place, LINE-style rooms, ชวนไป into chat, ranked friends (owner 2026-12-01)
+- **What changed:** steps 1–4 of [FRIEND_CHAT_PLAN.md](FRIEND_CHAT_PLAN.md), built the same day the owner approved it (feature-freeze exception).
+  - **Who may talk:** `canTalk()` in `lib/social/chat.ts`: a pair room `pair~a~b` opens for people who follow each other **or** picked each other with "อยากเจออีก" (was: อยากเจออีก only), no block either way. `GET /api/chat/with/{memberId}` → `{ roomId }` or 403. Friend profiles show "ส่งข้อความ" beside ติดตาม only when allowed.
+  - **One place:** new pages `/chat` and `/chat/[roomId]` (`components/chat/ChatScreen.tsx`): phone = list, room full screen; desktop = list left, room right. The top-bar chat icon now always shows for members and links to `/chat` (`components/ChatInbox.tsx`, old `?chat=` links redirect). `chatHref` (pushes, notices) → `/chat/{roomId}`. Wide home (xl) right column: `HomeChatBox` with the 4 latest rooms and one docked window.
+  - **LINE-style room:** `components/chat/ChatRoomView.tsx` is the one room used by the pages, the dock and `GroupChatModal` (now a thin window around it): day labels, face once per run, time and อ่านแล้ว beside the bubble, tap a message for ตอบกลับ / คัดลอก / ยกเลิก (until read, as before) / รายงาน, cards outside bubbles, adaptive polling 4 s → 10 s → 30 s when quiet, paused in a hidden tab.
+  - **Migration 0074** (`chat_messages.card` jsonb, `reply_to`): replies and cards. Cards are read fresh per reader (`lib/social/chatCards.ts`), so "ไปด้วย" turns into "ไปด้วยแล้ว".
+  - **ชวนไป into chat:** asking one friend posts a plan card into their pair room (`sendInvites`); "ไปด้วย" on the card = `POST /api/invites/answer`. `planChatRoom()`: a plan of exactly two who may talk lives in their pair room; a third person moves it to `plan~` and the pair room says so. `PlanView.roomId` follows it. A ตี้ asked to one friend sends a ตี้ card. The "+" in a pair room invites to saved places/events and joined ตี้.
+  - **Link answers follow both ways** (`answerInvite`), so the newcomer and the one who asked can chat.
+  - **Ranked friends:** `GET /api/members/friends?rank=1` (`lib/social/friendRank.ts`): up to 5 suggested with why (คุยกันล่าสุด, เคยไปตี้ด้วยกัน N ครั้ง, บันทึกที่นี่ไว้), then ก–ฮ. Used by `InviteSheet` (picked friends as chips; the pick mark is blue now, not black) and "แชตใหม่".
+  - `docs/API.md` (Friend chat), `/admin` วิธีคิดของระบบ (new topic แชตกับเพื่อน, ชวนไป updated), LAUNCH_CHECKLIST 5.4 and the privacy questions.
+  - Checked: API walk with 5 throwaway members (21 checks pass: rules, 403s, reply, unsend after read refused, card states, move to plan room, two-way follow), screenshots of /chat list and room (500 and 1440), friend profile, home dock and the ชวนไป sheet. Test members deleted afterwards.
+- **What to do about it:** **run migration 0074 on live before or with the merge** (LAUNCH_CHECKLIST 5.4): without it every chat room fails to open. Tester: the scenarios at the end of FRIEND_CHAT_PLAN.md. Dev trap: a page compiled for the first time while a browser is open can reload in a loop under `next dev`; restart the dev server once.
+
+### BE-512 · "ไป" + a Latin name gets a space (owner 2026-12-01)
+- **What changed:** new `goTo(title)` in `lib/social/socialRules.ts`: "ไป The Exhibition …" (was "ไปThe Exhibition …"), Thai names unchanged. Used by the My Hub plan rows (`FriendPlans`), plan chat titles (`planChatTitle`), the `/i/<code>` card, `InviteBanner` and the ชวนไป sheet question.
+- Walked My Hub with invites (two friends, a place plan with a day and an อีเวนต์ plan): the asked member sees "แผนไปกันกับเพื่อน" at the top with "ตอบคำชวน", the host sees "ดูแผน" / "นัดวันกัน"; after answering, the row shows both faces and the day.
+- **What to do about it:** open for the owner: a member with a plan on a set day still gets the full "เริ่มที่ไหนดี" cards and no "ถัดไปของคุณ" (plans are not in the schedule).
+
+### BE-511 · My Hub walk fixes + tester covers merged (owner 2026-12-01)
+- **What changed:**
+  - My Hub walk (new member and active member, 500 and 1440): phone 8/8, desktop 8/7 before these fixes.
+  - Words: a กิจกรรมสนุกๆ in the schedule now says กิจกรรม everywhere. The purple chip reads the word the items share ("ชาเลนจ์ · กิจกรรม" when mixed, `groupWord()`), and the row line says "วันเริ่มกิจกรรม · นับตั้งแต่วันนี้" (was "วันเริ่มชาเลนจ์ · ไปตั้งแต่วันนี้ถึงจะนับ"). `funActivity` uses `questWord()`, so a Circle's `fun` quest counts too.
+  - "ความทรงจำของฉัน" (`MyTrips`) moved to the left column on a wide screen (it was nearly empty for an active member). On a phone it sits near the top once the member has a trip, and under the schedule while it is only the example (it pushed "กำลังทำอยู่" / "เริ่มที่ไหนดี" down). `MyTrips` takes `onCount`.
+  - "เดือนนี้ของฉัน" no longer shows its empty "หาตี้" line while "เริ่มที่ไหนดี" shows (an empty schedule already offers the ตี้).
+  - Merged `origin/tester` c731f40 (run-start, cycling, cinema and park-yoga ตี้ covers; 20 challenge covers in `public/images/challenge-presets/` used by the create form). Review fixes: `teeIdeaCover()` reads `TEE_IDEA_COVERS` first, so the idea card, preview and form show the same photo; `run_event_start` is appended to the running set instead of taking index 1, so covers picked by position (`idea.cover`, `EVENT_CATEGORY_GALLERIES`) did not change; merge conflict with BE-510 resolved keeping `teeIdeaCover()` / `teeIdeaDescription()`.
+- **What to do about it:** not walked yet: the host side (งานที่จัด), month view, ที่บันทึก and ที่ผ่านมา tabs (dev has no open ตี้ to join). Small item left: a medium-length name is cut with "…" in the left column on desktop.
+
 ### BE-510 · ไอเดียตี้: 21 ideas with full detail, a "ดูตัวอย่าง" preview, own covers, online ideas (owner 2026-12-01)
 - **What changed:**
   - `data/teeIdeas.ts`: 21 ideas, one per meetup category (three for running and fitness, incl. bouldering). Each is written to the standard of a good ตี้: the description in the form's four-part template (`overview`, `goodFor`, `takeaway`, `knowBefore`, joined by `teeIdeaDescription()`), a plan, cost (`priceText`), cancellation, suits-tags. `examplePlace` / `exampleMeetingPoint` are for the preview only and never go into the form. Language and tech ideas are `online` (Google Meet, Discord).

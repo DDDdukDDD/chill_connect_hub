@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { InviteFriendsCard } from '@/components/InviteFriendsCard';
 import {
   AlertCircle, BadgeCheck, Ban, CalendarPlus, Check, CircleCheck, Clock, Flag, HandHeart, KeyRound, Loader2, LogOut, MailCheck, MapPin, Pencil, ShieldCheck, UserRound,
-  Award, Briefcase, Building2, Camera, ChevronRight, Eye, GraduationCap, Heart, Home, Ticket, Users, Phone, ArrowLeftRight, type LucideIcon
+  Award, Briefcase, Building2, Camera, ChevronRight, Eye, GraduationCap, Heart, Home, MessageCircle, Ticket, Users, Phone, ArrowLeftRight, type LucideIcon
 } from 'lucide-react';
 import { AccountSwitcherDialog } from '@/components/auth/AccountSwitcherDialog';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
@@ -714,6 +714,24 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     return hostedRank(a) === 2 ? -when : when;
   });
 
+  // "ส่งข้อความ" (friend chat, owner 2026-12-01): only for friends the viewer may talk with (follow each other, or
+  // "อยากเจออีก" both ways); the server answers 403 for anyone else, and then there is no button
+  const [chatRoom, setChatRoom] = useState<string | null>(null);
+  const shownId = profile?.id;
+  const canAsk = Boolean(profile && !profile.isMe && !profile.isSample && isLoggedIn && !profile.viewer?.hasBlocked);
+  const followingNow = Boolean(profile?.viewer?.isFollowing);
+  useEffect(() => {
+    if (!canAsk || !shownId) return setChatRoom(null);
+    let live = true;
+    fetch(`/api/chat/with/${encodeURIComponent(shownId)}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => live && setChatRoom(typeof json?.roomId === 'string' ? json.roomId : null))
+      .catch(() => live && setChatRoom(null));
+    return () => {
+      live = false;
+    };
+  }, [canAsk, shownId, followingNow]);
+
   const closeFollowList = (changed: boolean) => {
     setFollowList(null);
     if (changed) refresh();
@@ -1001,14 +1019,22 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
                     </button>
                   )}
                   {!profile.isMe && !profile.isSample && isLoggedIn && !profile.viewer?.hasBlocked && (
-                    <button
-                      type="button"
-                      onClick={toggleFollow}
-                      aria-pressed={Boolean(profile.viewer?.isFollowing)}
-                      className={`mt-6 w-full inline-flex items-center justify-center min-h-11 rounded-full text-sm font-bold cursor-pointer ${profile.viewer?.isFollowing ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-sm'}`}
-                    >
-                      {profile.viewer?.isFollowing ? 'กำลังติดตาม' : 'ติดตาม'}
-                    </button>
+                    <div className={`mt-6 grid gap-2 ${chatRoom ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      <button
+                        type="button"
+                        onClick={toggleFollow}
+                        aria-pressed={Boolean(profile.viewer?.isFollowing)}
+                        className={`w-full inline-flex items-center justify-center min-h-11 rounded-full text-sm font-bold cursor-pointer whitespace-nowrap ${profile.viewer?.isFollowing ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-sm'}`}
+                      >
+                        {profile.viewer?.isFollowing ? 'กำลังติดตาม' : 'ติดตาม'}
+                      </button>
+                      {chatRoom && (
+                        <Link href={`/chat/${encodeURIComponent(chatRoom)}`} className="w-full inline-flex items-center justify-center gap-1.5 min-h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold whitespace-nowrap">
+                          <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                          ส่งข้อความ
+                        </Link>
+                      )}
+                    </div>
                   )}
                 </section>
 

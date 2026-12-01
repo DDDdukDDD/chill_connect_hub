@@ -7,7 +7,8 @@ import type { Member } from '../members/types';
 import { tidyDisplayName } from '../displayName';
 import type { Moment } from '../moments/types';
 import { recordInvite, setSaved, taggableFriends, visibleMoment } from '../moments/service';
-import { sendChatMessage } from './chat';
+import { canTalk, sendChatMessage } from './chat';
+import { pairRoomId } from './meetAgain';
 import { friendPlanStore, type FriendPlan, type PlanTargetType } from './friendPlanStore';
 import { planToken, readInviteToken, teeToken } from './inviteLinks';
 import { inviteLinkStore } from './inviteLinkStore';
@@ -16,7 +17,7 @@ import { notifyInvite, notifyInviteNo, notifyInviteYes, notifyPlan } from './not
 import { notificationStore } from './notificationStore';
 import { joinQuest } from './questJoins';
 import { bangkokDay } from './questPlan';
-import { INVITE_MAX_FRIENDS, PLAN_LEAVE_REASONS, PLAN_TOGETHER_POINTS, POST_PLACE_FALLBACK } from './socialRules';
+import { INVITE_MAX_FRIENDS, PLAN_LEAVE_REASONS, PLAN_TOGETHER_POINTS, POST_PLACE_FALLBACK, goTo } from './socialRules';
 import { shortLabelOf } from './recurring';
 import type { Visit } from './visits';
 import { traceAction } from './actionLog';
@@ -58,6 +59,31 @@ export const planPath = (plan: Pick<FriendPlan, 'id'>) => `/myhub?plan=${encodeU
 export const planChatPath = (plan: Pick<FriendPlan, 'id'>) => `${planPath(plan)}&chat=1`;
 export const planRoomId = (planId: string) => `plan~${planId}`;
 export const planIdOfRoom = (roomId: string) => (roomId.startsWith('plan~') ? roomId.slice(5) : null);
+
+/**
+ * Where a plan's talk happens (friend chat, owner 2026-12-01): a plan of two friends (the host and one person, asked or
+ * going) lives in their own two-person room, so they talk there before and after "ไปด้วย" and never get a second room.
+ * Once a third person is in it, the plan's group room (plan~) takes over.
+ */
+export async function planChatRoom(plan: Pick<FriendPlan, 'id' | 'members'>): Promise<string> {
+  if (plan.members.length === 2) {
+    const [a, b] = plan.members.map((m) => m.memberId);
+    const both = await memberRepository.findByIds([a, b]);
+    const [first, second] = [both.get(a), both.get(b)];
+    if (first && second && (await canTalk(first, second))) return pairRoomId(a, b);
+  }
+  return planRoomId(plan.id);
+}
+
+/** A plan that just outgrew its two-person room says so there, with where the talk goes on */
+async function noteRoomMove(member: Member, before: string, plan: FriendPlan): Promise<void> {
+  if (!before.startsWith('pair~') || (await planChatRoom(plan)) === before) return;
+  await sendChatMessage(member, before, `ชวนเพื่อนเพิ่มแล้ว คุยเรื่อง${goTo(placeWord(plan.title) || 'แผนนี้')}ต่อในห้องแผนนะ`, { quiet: true }).catch(() => null);
+}
+
+/** The one-line summary of a ชวนไป card in a chat (its words also show in the chat list and phone notices) */
+const inviteLine = (plan: Pick<FriendPlan, 'targetType' | 'title'>) =>
+  plan.targetType === 'quest' ? `ชวนทำชาเลนจ์ ${plan.title}` : placeWord(plan.title) ? `ชวน${goTo(plan.title)}` : 'ชวนไปด้วยกัน';
 const nameOf = (member: Member) => tidyDisplayName(member.displayName).trim() || member.displayName;
 const going = (plan: FriendPlan) => plan.members.filter((m) => m.state === 'going');
 const memberOf = (plan: FriendPlan, memberId: string) => plan.members.find((m) => m.memberId === memberId);
@@ -65,7 +91,7 @@ const memberOf = (plan: FriendPlan, memberId: string) => plan.members.find((m) =
 const placeWord = (title: string) => (title === POST_PLACE_FALLBACK ? '' : title);
 
 /** The page of what the plan is for, or the post when it has no page */
-function targetHref(plan: Pick<FriendPlan, 'targetType' | 'targetId' | 'momentId'>): string | undefined {
+export function targetHref(plan: Pick<FriendPlan, 'targetType' | 'targetId' | 'momentId'>): string | undefined {
   if (plan.targetType !== 'general' && plan.targetId) return `${TARGET_PATHS[plan.targetType]}/${encodeURIComponent(plan.targetId)}`;
   return plan.momentId ? `/moments/${encodeURIComponent(plan.momentId)}` : undefined;
 }
@@ -215,7 +241,7 @@ async function routeLine(target: InviteTarget, route: unknown): Promise<string |
  * Sends "ชวนไป": friends picked in the app get a notice, and the link is returned for LINE. Both open the same page
  * with the same signed invitation. Returns how many were newly asked; `share` is the short link for LINE.
  */
-export async function sendInvites(member: Member, input: { type?: unknown; id?: unknown; to?: unknown; day?: unknown; time?: unknown; route?: unknown }):Promise<{ invited: number; link: string; share: string; planId?: string; dateLabel?: string; momentInvites?: number }> {
+export async function sendInvites(member: Member, input: { type?: unknown; id?: unknown; to?: unknown; day?: unknown; time?: unknown; route?: unknown }):Promise<{ invited: number; link: string; share: string; planId?: string; roomId?: string; dateLabel?: string; momentInvites?: number }> {
   const target = await targetOf(input.type, input.id);
   const sharesOff = (target as InviteTarget & { sharesOff?: string }).sharesOff;
   if (sharesOff && sharesOff !== member.id) throw new MemberAuthError('เจ้าของโพสต์ปิดการแชร์ไว้', 403);
@@ -233,7 +259,14 @@ export async function sendInvites(member: Member, input: { type?: unknown; id?: 
     const asked = await askedToTee(member, target.targetId!, open.map((f) => f.id));
     const chosen = open.filter((f) => !asked.has(f.id)).slice(0, PLAN_MAX_GUESTS);
     await Promise.all(chosen.map((f) => notifyInvite(f.id, member, { place: target.title, path: link, refs: target.refs })));
-    return { invited: chosen.length, link, share: await shareLink(member, target.path, token) };
+    // One friend asked: the ตี้ goes into their two-person chat as a card, so they can talk it over (owner 2026-12-01)
+    let teeRoom: string | undefined;
+    if (chosen.length === 1 && asked.size === 1) {
+      teeRoom = pairRoomId(member.id, chosen[0].id);
+      const sent = await sendChatMessage(member, teeRoom, `ชวนไปตี้ ${target.title}`, { card: { type: 'community', id: target.targetId! } }).catch(() => null);
+      if (!sent) teeRoom = undefined;
+    }
+    return { invited: chosen.length, link, share: await shareLink(member, target.path, token), ...(teeRoom ? { roomId: teeRoom } : {}) };
   }
 
   // Sent from a post: the post's ชวนไป count goes up, once per member (BE-384); a failed count never stops the invitation
@@ -260,12 +293,19 @@ export async function sendInvites(member: Member, input: { type?: unknown; id?: 
   const room = PLAN_MAX_GUESTS - (plan.members.length - 1);
   const fresh = friends.filter((f) => !inPlan.has(f.id));
   if (asked.size && fresh.length > room) throw new MemberAuthError(room > 0 ? `แผนนี้ชวนเพิ่มได้อีก ${room} คน` : `แผนนี้มีเพื่อนครบ ${PLAN_MAX_GUESTS} คนแล้ว`, 409);
+  const roomBefore = await planChatRoom(plan);
   await friendPlanStore.setMembers(plan.id, fresh.map((f) => f.id), 'invited');
+  if (fresh.length) plan = (await friendPlanStore.byId(plan.id)) ?? plan;
   // Someone going on another person's plan asks in their own name: the link says so, and the answer is told to them too
   const token = planToken(plan.id, plan.hostId === member.id ? undefined : member.id);
   const link = withToken(target.path, token);
   await Promise.all(fresh.map((f) => notifyInvite(f.id, member, { place: placeWord(target.title), path: link, refs: target.refs })));
-  return { invited: fresh.length, link, share: await shareLink(member, target.path, token), planId: plan.id, ...(plan.date ? { dateLabel: planDayLabel(plan.date, plan.time) } : {}), ...(momentInvites !== undefined ? { momentInvites } : {}) };
+  // Friend chat (owner 2026-12-01): a plan of two goes into their two-person room as a card, to talk over before
+  // "ไปด้วย"; a plan that just grew past two says in the old room where the talk moved
+  const chatRoom = await planChatRoom(plan);
+  if (fresh.length === 1 && chatRoom.startsWith('pair~')) await sendChatMessage(member, chatRoom, inviteLine(plan), { card: { type: 'plan', planId: plan.id } }).catch(() => null);
+  else await noteRoomMove(member, roomBefore, plan);
+  return { invited: fresh.length, link, share: await shareLink(member, target.path, token), planId: plan.id, roomId: chatRoom, ...(plan.date ? { dateLabel: planDayLabel(plan.date, plan.time) } : {}), ...(momentInvites !== undefined ? { momentInvites } : {}) };
 }
 
 export interface InviteInfo {
@@ -331,7 +371,7 @@ export async function inviteInfo(reader: Member | null, token: unknown): Promise
  * A line in the plan's chat, so everyone sees what changed; the plan is saved even when the chat refuses. Unread for
  * the others but no phone buzz: the change has its own notice where it matters (invite_yes, plan_soon).
  */
-const tellChat = (member: Member, plan: FriendPlan, text: string) => sendChatMessage(member, planRoomId(plan.id), text, { quiet: true }).catch(() => null);
+const tellChat = async (member: Member, plan: FriendPlan, text: string) => sendChatMessage(member, await planChatRoom(plan), text, { quiet: true }).catch(() => null);
 
 /**
  * "ไปกัน" on an invitation: the member joins the plan (a challenge is joined too, a post is saved). Someone who came
@@ -354,9 +394,15 @@ export async function answerInvite(member: Member, answer: { token?: unknown; pl
   const linkSender = read?.kind === 'plan' && read.inviterId && memberOf(plan, read.inviterId)?.state === 'going' ? await activeHost(read.inviterId, member) : null;
   const asker = linkSender ?? (read ? undefined : await askerOf(member, plan)) ?? host;
   if (plan.targetType === 'quest' && plan.targetId) await joinQuest(member.id, plan.targetId);
+  const roomBefore = await planChatRoom(plan);
   await friendPlanStore.setMembers(plan.id, [member.id], 'going');
-  // Came through a link without being asked in the app: follows the friend who sent it, so their posts are in the feed
-  if (!held && !member.followingIds?.includes(asker.id)) await setFollowing(member, asker.id, true).catch(() => null);
+  // Came through a link without being asked in the app: the two follow each other (owner 2026-12-01), so each sees the
+  // other's posts and they can talk one to one; the person asked chose to send them the link
+  if (!held) {
+    if (!member.followingIds?.includes(asker.id)) await setFollowing(member, asker.id, true).catch(() => null);
+    if (!asker.followingIds?.includes(member.id)) await setFollowing(asker, member.id, true).catch(() => null);
+  }
+  await noteRoomMove(member, roomBefore, (await friendPlanStore.byId(plan.id)) ?? plan);
   if (plan.momentId) await setSaved(member, plan.momentId, true).catch(() => null);
   // Credited to whoever asked (docs/TRACEABILITY.md), on the plan's place or challenge so a later visit keeps the credit
   const traced = plan.targetId && plan.targetType !== 'general' ? { type: plan.targetType === 'quest' ? ('challenge' as const) : plan.targetType, ref: plan.targetId } : { type: 'plan' as const, ref: plan.id };
@@ -487,7 +533,7 @@ async function viewsOf(member: Member, plans: FriendPlan[]): Promise<PlanView[]>
       people: shown,
       invitedCount: plan.members.filter((m) => m.state === 'invited').length,
       isInvited: mine?.state === 'invited',
-      roomId: planRoomId(plan.id),
+      roomId: await planChatRoom(plan),
       wentByMe: Boolean(mine?.wentAt),
       postHref: postHref(plan, friend),
       invite: plan.targetType === 'general' || !plan.targetId ? { type: 'moment', id: plan.momentId ?? '' } : { type: plan.targetType, id: plan.targetId },

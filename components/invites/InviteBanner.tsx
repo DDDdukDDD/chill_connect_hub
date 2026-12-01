@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Loader2, MessageCircle } from 'lucide-react';
 import { MomentAvatar } from '@/components/moments/CommentThread';
 import type { InviteInfo } from '@/lib/social/friendPlans';
-import { POST_PLACE_FALLBACK } from '@/lib/social/socialRules';
+import { POST_PLACE_FALLBACK, goTo } from '@/lib/social/socialRules';
 import { offerInstall } from '@/lib/installOffer';
 
 // Only a guest who taps "ไปกัน" needs it (it brings the sign-up buttons)
@@ -155,7 +155,7 @@ export function InviteBanner({
   // Warmer, not louder (owner 2026-11-12): the friend's face leads, the day sits in the first line, and whoever already
   // said yes shows as faces under it. No new colour: rose reads as "no" and is the Moments pillar's.
   const isChallenge = info.kind === 'plan' && onChallenge(info);
-  const where = onPost ? `ไป${info.title}` : 'ไปด้วยกัน';
+  const where = onPost ? goTo(info.title) : 'ไปด้วยกัน';
   const title = info.isIn
     ? isChallenge
       ? `คุณทำชาเลนจ์นี้กับ ${info.host.name} แล้ว`

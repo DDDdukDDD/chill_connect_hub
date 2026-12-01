@@ -53,7 +53,7 @@ export interface TeeIdea {
   cover?: 2;
 }
 
-import { communityCategoryCovers } from '@/lib/eventImageResolver';
+import { TEE_IDEA_COVERS, communityCategoryCovers } from '@/lib/eventImageResolver';
 
 export const TEE_IDEAS: TeeIdea[] = [
   {
@@ -646,6 +646,7 @@ export const TEE_IDEAS: TeeIdea[] = [
 
 /** The idea's cover: on its card, in its preview and on the ตี้ made from it */
 export const teeIdeaCover = (idea: TeeIdea): string => {
+  if (TEE_IDEA_COVERS[idea.id]) return TEE_IDEA_COVERS[idea.id];
   const covers = communityCategoryCovers(idea.category);
   return covers[(idea.cover ?? 1) - 1] ?? covers[0];
 };

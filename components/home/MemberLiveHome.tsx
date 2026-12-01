@@ -4,6 +4,8 @@ import { isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { TripsShelf } from '@/components/trips/TripsShelf';
 import { FriendMemoryPosts } from '@/components/trips/FriendMemoryPosts';
 import { SuggestedTripCard } from '@/components/trips/SuggestedTripCard';
+import { HomeChatBox } from '@/components/chat/HomeChatBox';
+import { SwipeToChat } from '@/components/chat/SwipeToChat';
 import { SHARE_ASK_DAYS } from '@/lib/social/socialRules';
 import React, { useEffect, useState } from 'react';
 import { CampaignShelf, type CampaignMemberState } from '@/components/CampaignStrip';
@@ -102,6 +104,8 @@ export function MemberLiveHome(props: MemberLiveHomeProps) {
 
   return (
     <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7">
+      {/* Phones: swipe the feed left for the chats, which slide in over home (friend chat 2026-12-01) */}
+      <SwipeToChat />
       {/* Two columns on laptops (owner 2026-10-29): "ของฉัน" pinned on the left under the logo as in My Hub (owner 2026-10-31), the feed centred in the rest. Where to go next (ตี้,
           ชาเลนจ์, อีเวนต์, ที่เที่ยว) comes as cards between the posts on every screen, as on phones, instead of a third column */}
       {/* No right column (owner 2026-11-14): it only showed on wide screens, and the feed's cards and the circles above it
@@ -153,8 +157,10 @@ export function MemberLiveHome(props: MemberLiveHomeProps) {
           )}
         </aside>
 
-        {/* Wide screens: people to follow and the site links in the third track (owner 2026-11-14) */}
+        {/* Wide screens: the latest chats (friend chat 2026-12-01; only once there is one), then people to follow and the
+            site links in the third track (owner 2026-11-14) */}
         <aside className={`hidden ${gridMode ? '' : 'xl:block'} sticky top-24 self-start max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain no-scrollbar pb-4`}>
+          <HomeChatBox />
           <PeopleRail />
         </aside>
       </div>
