@@ -13,19 +13,19 @@ export const DEFAULT_COMMUNITY_COVERS = [
   '/images/community/default_general_2.webp',
 ] as const;
 
-export const COMMUNITY_CATEGORY_COVER_SETS: Record<string, [string, string]> = {
+export const COMMUNITY_CATEGORY_COVER_SETS: Record<string, string[]> = {
   cafe_social: ['/images/community/cafe_social.webp', '/images/community/cafe_social_2.webp'],
   food_hunt: ['/images/community/food_hunt.webp', '/images/community/food_hunt_2.webp'],
-  movies_music: ['/images/community/movies_music.webp', '/images/community/movies_music_2.webp'],
-  running_fitness: ['/images/community/running_fitness.webp', '/images/community/running_fitness_2.webp'],
+  movies_music: ['/images/community/movies_music.webp', '/images/community/movies_music_2.webp', '/images/community/cinema_night.webp'],
+  running_fitness: ['/images/community/running_fitness.webp', '/images/community/run_event_start.webp', '/images/community/running_fitness_2.webp'],
   bars_nightlife: ['/images/community/bars_nightlife.webp', '/images/community/bars_nightlife_2.webp'],
   boardgames_party: ['/images/community/boardgames_party.webp', '/images/community/boardgames_party_2.webp'],
-  travel_outdoor: ['/images/community/travel_outdoor.webp', '/images/community/travel_outdoor_2.webp'],
+  travel_outdoor: ['/images/community/travel_outdoor.webp', '/images/community/travel_outdoor_2.webp', '/images/community/cycling_morning.webp'],
   sports_club: ['/images/community/sports_club.webp', '/images/community/sports_club_2.webp'],
   photo_content: ['/images/community/photo_content.webp', '/images/community/photo_content_2.webp'],
   gaming_anime: ['/images/community/gaming_anime.webp', '/images/community/gaming_anime_2.webp'],
   arts_crafts: ['/images/community/arts_crafts.webp', '/images/community/arts_crafts_2.webp'],
-  wellness_mind: ['/images/community/wellness_mind.webp', '/images/community/wellness_mind_2.webp'],
+  wellness_mind: ['/images/community/wellness_mind.webp', '/images/community/wellness_mind_2.webp', '/images/community/park_yoga_morning.webp'],
   dance_move: ['/images/community/dance_move.webp', '/images/community/dance_move_2.webp'],
   cooking_baking: ['/images/community/cooking_baking.webp', '/images/community/cooking_baking_2.webp'],
   pets_family: ['/images/community/pets_family.webp', '/images/community/pets_family_2.webp'],
@@ -35,14 +35,66 @@ export const COMMUNITY_CATEGORY_COVER_SETS: Record<string, [string, string]> = {
   volunteer: ['/images/community/volunteer.webp', '/images/community/volunteer_2.webp'],
 };
 
+/** Exact cover overrides for specific ไอเดียตี้ (`data/teeIdeas.ts`) */
+export const TEE_IDEA_COVERS: Record<string, string> = {
+  'run-event-together': '/images/community/run_event_start.webp',
+  'bike-morning': '/images/community/cycling_morning.webp',
+  'movie-night': '/images/community/cinema_night.webp',
+  'park-yoga': '/images/community/park_yoga_morning.webp',
+};
+
 export const COMMUNITY_CATEGORY_COVERS: Record<string, string> = Object.fromEntries(
   Object.entries(COMMUNITY_CATEGORY_COVER_SETS).map(([id, [first]]) => [id, first])
 );
 
 export const ALL_COMMUNITY_COVER_URLS: string[] = [
-  ...DEFAULT_COMMUNITY_COVERS,
-  ...Object.values(COMMUNITY_CATEGORY_COVER_SETS).flat(),
+  ...new Set([
+    ...DEFAULT_COMMUNITY_COVERS,
+    ...Object.values(COMMUNITY_CATEGORY_COVER_SETS).flat(),
+    ...Object.values(TEE_IDEA_COVERS),
+  ]),
 ];
+
+/**
+ * Local square (1000x1000 WebP) inspiring default covers for creating a challenge, keyed by the same 19 categories.
+ * Stored in `public/images/challenge-presets/<id>.webp` (separate from official curated quest covers in `public/images/challenges/`).
+ */
+export const DEFAULT_CHALLENGE_COVER = '/images/challenge-presets/default_general.webp';
+
+export const CHALLENGE_CATEGORY_COVERS: Record<string, string> = {
+  cafe_social: '/images/challenge-presets/cafe_social.webp',
+  food_hunt: '/images/challenge-presets/food_hunt.webp',
+  movies_music: '/images/challenge-presets/movies_music.webp',
+  running_fitness: '/images/challenge-presets/running_fitness.webp',
+  bars_nightlife: '/images/challenge-presets/bars_nightlife.webp',
+  boardgames_party: '/images/challenge-presets/boardgames_party.webp',
+  travel_outdoor: '/images/challenge-presets/travel_outdoor.webp',
+  sports_club: '/images/challenge-presets/sports_club.webp',
+  photo_content: '/images/challenge-presets/photo_content.webp',
+  gaming_anime: '/images/challenge-presets/gaming_anime.webp',
+  arts_crafts: '/images/challenge-presets/arts_crafts.webp',
+  wellness_mind: '/images/challenge-presets/wellness_mind.webp',
+  dance_move: '/images/challenge-presets/dance_move.webp',
+  cooking_baking: '/images/challenge-presets/cooking_baking.webp',
+  pets_family: '/images/challenge-presets/pets_family.webp',
+  beauty_selfcare: '/images/challenge-presets/beauty_selfcare.webp',
+  books_language: '/images/challenge-presets/books_language.webp',
+  tech_skills: '/images/challenge-presets/tech_skills.webp',
+  volunteer: '/images/challenge-presets/volunteer.webp',
+};
+
+export const ALL_CHALLENGE_COVER_URLS: string[] = [
+  DEFAULT_CHALLENGE_COVER,
+  ...Object.values(CHALLENGE_CATEGORY_COVERS),
+];
+
+/** Best inspiring local cover for a challenge category, falling back to the general adventure road cover */
+export function challengeCategoryCover(category?: string): string {
+  if (category && CHALLENGE_CATEGORY_COVERS[category]) {
+    return CHALLENGE_CATEGORY_COVERS[category];
+  }
+  return DEFAULT_CHALLENGE_COVER;
+}
 
 /** Both local default covers for a community meetup category, if known */
 export function communityCategoryCovers(lifestyleCategory?: string): string[] {

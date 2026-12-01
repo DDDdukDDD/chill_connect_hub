@@ -8,9 +8,14 @@ import { DayOfWeek, EventItem } from '@/data/mockData';
 import { MASTER_77_PROVINCES as ALL_THAI_PROVINCES } from '@/data/masterHub';
 import { formatThaiDateBE, isValidTimeRange } from '@/lib/dateUtils';
 import {
+  ALL_CHALLENGE_COVER_URLS,
   ALL_COMMUNITY_COVER_URLS,
+  CHALLENGE_CATEGORY_COVERS,
   COMMUNITY_CATEGORY_COVERS,
+  DEFAULT_CHALLENGE_COVER,
   DEFAULT_COMMUNITY_COVERS,
+  TEE_IDEA_COVERS,
+  challengeCategoryCover,
   communityCategoryCover,
   communityCategoryCovers,
 } from '@/lib/eventImageResolver';
@@ -76,6 +81,7 @@ const CANCEL_OPTIONS = [
 
 const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=800&q=80`;
 const COMMUNITY_PRESET_URL_SET = new Set<string>(ALL_COMMUNITY_COVER_URLS);
+const CHALLENGE_PRESET_URL_SET = new Set<string>(ALL_CHALLENGE_COVER_URLS);
 const PRESET_IMAGES: Record<CreationEntityType, Array<{ label: string; url: string }>> = {
   community: [
     { label: 'คาเฟ่', url: COMMUNITY_CATEGORY_COVERS.cafe_social },
@@ -94,8 +100,12 @@ const PRESET_IMAGES: Record<CreationEntityType, Array<{ label: string; url: stri
     { label: 'ศิลปะ', url: photo('1499856871958-5b9627545d1a') }, { label: 'ริมน้ำ', url: photo('1507525428034-b723cf961d3e') },
   ],
   challenge: [
-    { label: 'สำรวจเมือง', url: photo('1476480862126-209bfaa8edc8') }, { label: 'ธรรมชาติ', url: photo('1464822759023-fed622ff2c3b') },
-    { label: 'คาเฟ่', url: photo('1554118811-1e0d58224f24') }, { label: 'ออกกำลังกาย', url: photo('1517838277536-f5f99be501cd') },
+    { label: 'ออกไปใช้ชีวิต', url: DEFAULT_CHALLENGE_COVER },
+    { label: 'ชวนวิ่ง', url: CHALLENGE_CATEGORY_COVERS.running_fitness },
+    { label: 'ท่องเที่ยว', url: CHALLENGE_CATEGORY_COVERS.travel_outdoor },
+    { label: 'คาเฟ่', url: CHALLENGE_CATEGORY_COVERS.cafe_social },
+    { label: 'ฮีลใจ', url: CHALLENGE_CATEGORY_COVERS.wellness_mind },
+    { label: 'งานคราฟต์', url: CHALLENGE_CATEGORY_COVERS.arts_crafts },
   ],
 };
 
@@ -131,8 +141,11 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   image:
     seed.image ||
     (type === 'community'
-      ? communityCategoryCover(seed.idea?.category, seed.category ?? seed.idea?.mood)
-      : PRESET_IMAGES[type][0].url),
+      ? (seed.idea?.id && TEE_IDEA_COVERS[seed.idea.id]) ||
+        communityCategoryCover(seed.idea?.category, seed.category ?? seed.idea?.mood)
+      : type === 'challenge'
+        ? challengeCategoryCover(seed.category)
+        : PRESET_IMAGES[type][0].url),
   description: seed.idea?.description ?? '',
   province: seed.place?.province && ALL_THAI_PROVINCES.includes(seed.place.province) ? seed.place.province : seed.province && ALL_THAI_PROVINCES.includes(seed.province) ? seed.province : 'กรุงเทพฯ',
   district: seed.place?.district ?? '',
@@ -941,7 +954,12 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
 
   const questCategoryField = (
     <Field label="หมวด">
-      {categoryTiles(questCategories, form.category as string, meetupCategoryIcon, (item) => set('category', item.id as Category))}
+      {categoryTiles(questCategories, form.category as string, meetupCategoryIcon, (item) => {
+        set('category', item.id as Category);
+        if (CHALLENGE_PRESET_URL_SET.has(form.image)) {
+          set('image', challengeCategoryCover(item.id));
+        }
+      })}
     </Field>
   );
   const spotCategoryField = (
@@ -973,10 +991,18 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
   const visiblePresets = (() => {
     if (!type) return [];
     const base = PRESET_IMAGES[type];
+    if (type === 'challenge') {
+      const catId = form.category as string;
+      const catUrl = CHALLENGE_CATEGORY_COVERS[catId];
+      if (!catUrl) return base;
+      const catName = questCategories.find((item) => item.id === catId)?.name ?? 'ประจำหมวด';
+      const extras = base.filter((p) => p.url !== catUrl);
+      return [{ label: catName, url: catUrl }, ...extras].slice(0, 6);
+    }
     if (type !== 'community' || !form.lifestyleCategory) return base;
     const catUrls = communityCategoryCovers(form.lifestyleCategory);
     const catName = questCategories.find((item) => item.id === form.lifestyleCategory)?.name ?? 'ประจำหมวด';
-    const catItems = catUrls.map((url, idx) => ({ label: idx === 0 ? catName : `${catName} (แบบที่ 2)`, url }));
+    const catItems = catUrls.map((url, idx) => ({ label: idx === 0 ? catName : `${catName} (แบบที่ ${idx + 1})`, url }));
     const extras = base.filter((p) => !catUrls.includes(p.url));
     return [...catItems, ...extras].slice(0, 6);
   })();
@@ -1102,6 +1128,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
       ...prev,
       title: idea.title,
       category: idea.category as Category,
+      image: CHALLENGE_PRESET_URL_SET.has(prev.image) ? challengeCategoryCover(idea.category) : prev.image,
       objective: idea.objective,
       steps: [...idea.steps],
       total: idea.total,
