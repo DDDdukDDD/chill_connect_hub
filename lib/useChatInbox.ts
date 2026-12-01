@@ -12,14 +12,22 @@ export interface InboxRoom {
   muted: boolean;
   lastText: string;
   lastAt: string;
+  /** A two-person room: the friend, for their face in the list */
+  otherId?: string;
+  avatar?: string;
+  /** A group room's picture (the ตี้, อีเวนต์ or plan) */
+  image?: string;
+  members?: number;
 }
 
 export interface ChatInbox {
   unread: number;
   rooms: InboxRoom[];
+  /** The first answer has arrived (an empty list then means no chats, not "still loading") */
+  loaded: boolean;
 }
 
-const EMPTY: ChatInbox = { unread: 0, rooms: [] };
+const EMPTY: ChatInbox = { unread: 0, rooms: [], loaded: false };
 const REFRESH_MS = 60_000;
 
 /**
@@ -40,7 +48,7 @@ export function refreshChatInbox(memberId: string | undefined, force = false): P
     .then((res) => (res.ok ? res.json() : null))
     .then((json) => {
       if (json?.success) {
-        state = { memberId, at: Date.now(), data: { unread: Number(json.unread) || 0, rooms: Array.isArray(json.rooms) ? json.rooms : [] } };
+        state = { memberId, at: Date.now(), data: { unread: Number(json.unread) || 0, rooms: Array.isArray(json.rooms) ? json.rooms : [], loaded: true } };
         emit();
       }
     })
@@ -55,7 +63,7 @@ export function refreshChatInbox(memberId: string | undefined, force = false): P
 export function markInboxRoomRead(roomId: string): void {
   if (!state) return;
   const rooms = state.data.rooms.map((r) => (r.roomId === roomId ? { ...r, unread: 0 } : r));
-  state = { ...state, data: { rooms, unread: rooms.reduce((sum, r) => sum + (r.muted ? 0 : r.unread), 0) } };
+  state = { ...state, data: { rooms, unread: rooms.reduce((sum, r) => sum + (r.muted ? 0 : r.unread), 0), loaded: true } };
   emit();
 }
 

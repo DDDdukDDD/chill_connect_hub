@@ -4,6 +4,7 @@ import { isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { TripsShelf } from '@/components/trips/TripsShelf';
 import { FriendMemoryPosts } from '@/components/trips/FriendMemoryPosts';
 import { SuggestedTripCard } from '@/components/trips/SuggestedTripCard';
+import { HomeChatBox } from '@/components/chat/HomeChatBox';
 import { SHARE_ASK_DAYS } from '@/lib/social/socialRules';
 import React, { useEffect, useState } from 'react';
 import { CampaignShelf, type CampaignMemberState } from '@/components/CampaignStrip';
@@ -153,8 +154,10 @@ export function MemberLiveHome(props: MemberLiveHomeProps) {
           )}
         </aside>
 
-        {/* Wide screens: people to follow and the site links in the third track (owner 2026-11-14) */}
+        {/* Wide screens: the latest chats (friend chat 2026-12-01; only once there is one), then people to follow and the
+            site links in the third track (owner 2026-11-14) */}
         <aside className={`hidden ${gridMode ? '' : 'xl:block'} sticky top-24 self-start max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain no-scrollbar pb-4`}>
+          <HomeChatBox />
           <PeopleRail />
         </aside>
       </div>
