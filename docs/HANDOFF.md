@@ -20,6 +20,15 @@ Item template:
 
 ---
 
+### BE-514 · Chat round 2: swipe the home feed for chats, photos in chat; sticker spec for the tester (owner 2026-12-01)
+- **What changed:**
+  - **Swipe:** `components/chat/SwipeToChat.tsx` (mounted in `MemberLiveHome`, phones only): swipe the feed left and the chat list slides in over home (the feed keeps its place), a room opens inside the panel, the phone's back steps out. Ignored when the swipe starts on anything that scrolls sideways (Circles, card rows, photo rows; `data-no-swipe` also opts out), at the left edge, or while a dialog is open.
+  - **Photos:** migration **0075** (`chat_messages.images text[]`, 1–4). `sendChatMessage` takes `images` (only the `chat` upload folder; `trusted` accounts only, 403 otherwise; 20 photo messages an hour). The room has a photo button, a preview strip (x of 4), LINE-style grids, and a full-size viewer with ตอบกลับ / ยกเลิกข้อความ / รายงานรูปนี้. Photos-only messages keep "ส่งรูป" as their text for the list and pushes. Files are deleted on withdraw, staff removal and account deletion; staff see photos in reported rooms (`ReportsManagerView`).
+  - Sticker spec for the tester in [FRIEND_CHAT_PLAN.md](FRIEND_CHAT_PLAN.md) (`public/stickers/chillwaa-1/NN-slug.webp`, 512×512 WebP, 16 listed); the picker comes once the images arrive.
+  - `docs/API.md` (Photos in chat), `/admin` วิธีคิดของระบบ (แชตกับเพื่อน), LAUNCH_CHECKLIST 5.4 now names 0074 **and 0075**.
+  - Checked: 7 photo checks pass on dev (upload, send 2, friend sees them without "ส่งรูป", outside link 400, new account 403, more than 4 400), screenshots of the photo room and of the swipe opening the list; a swipe on a sideways-scrolling row leaves it alone.
+- **What to do about it:** run migrations **0074 and 0075** on live before or with the merge. Known gap: a photo uploaded but never sent (the member closes the room) stays in storage, as with moments.
+
 ### BE-513 · Friend chat: every chat in one place, LINE-style rooms, ชวนไป into chat, ranked friends (owner 2026-12-01)
 - **What changed:** steps 1–4 of [FRIEND_CHAT_PLAN.md](FRIEND_CHAT_PLAN.md), built the same day the owner approved it (feature-freeze exception).
   - **Who may talk:** `canTalk()` in `lib/social/chat.ts`: a pair room `pair~a~b` opens for people who follow each other **or** picked each other with "อยากเจออีก" (was: อยากเจออีก only), no block either way. `GET /api/chat/with/{memberId}` → `{ roomId }` or 403. Friend profiles show "ส่งข้อความ" beside ติดตาม only when allowed.
