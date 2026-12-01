@@ -2,9 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { CalendarDays, Camera, Check, ChevronRight, Loader2, MapPin, MessageCircle, MoreHorizontal, UserPlus } from 'lucide-react';
-import { GroupChatModal } from '@/components/GroupChatModal';
 import { DialogShell } from '@/components/auth/DialogShell';
 import { MomentAvatar } from '@/components/moments/CommentThread';
 import { openLineShare } from '@/components/moments/lineInvite';
@@ -14,14 +13,14 @@ import { defaultEventImage } from '@/lib/eventImageResolver';
 import { optimizedImage } from '@/lib/optimizedImage';
 import type { PlanView } from '@/lib/social/friendPlans';
 import { unreadLabel, useChatInbox } from '@/lib/useChatInbox';
-import { PLAN_LEAVE_REASONS, POST_PLACE_FALLBACK, goTo, planChatTitle } from '@/lib/social/socialRules';
+import { PLAN_LEAVE_REASONS, POST_PLACE_FALLBACK, goTo } from '@/lib/social/socialRules';
 import { useMemberSession } from '@/lib/useMemberSession';
 
 /**
  * "ไปกัน" group plans in My Hub (owner 2026-11-10; groups 2026-11-11): every plan the member hosts, joined, or was
- * asked to. Tapping one opens the plan: who is going, talk it over in the group chat (or send it to LINE), set the
- * day, ask more friends. /myhub?plan=<id> (from the notices) opens the plan straight away, and &chat=1 its chat: the
- * open chat stays in the address, so coming back from "ดูรายละเอียด" opens it again (owner 2026-11-12).
+ * asked to. Tapping one opens the plan: who is going, set the day, ask more friends, leave or call it off. Talking
+ * happens in แชต (owner 2026-12-02): "คุยในแชต" opens the plan's room at /chat/<roomId>, and back comes to the plan.
+ * /myhub?plan=<id> (from the notices) opens the plan straight away; &chat=1 (older notice links) goes to its room.
  * Nothing shows while the member has no plan.
  */
 
@@ -340,10 +339,8 @@ function PlanMenu({ plan, onLeave }: { plan: PlanView; onLeave: () => void }) {
  * The plan sheet reads top to bottom (owner 2026-11-12): who is going (with "ชวนเพิ่ม" at the end of the people),
  * when (free days, or the day with "เปลี่ยนวัน"), then the one blue button, the group chat, and LINE as the second
  * choice. While a day is being picked, the chat steps aside so saving is the one blue button.
- * Pinned above the chat's messages (no `onOpenChat`) it is the plan alone: the name and the day, and changing it.
  */
-function PlanCard({ plan, onChanged, onGone, onOpenChat, onInvite, unread = 0, onDraft }: { plan: PlanView; onChanged: (plan: PlanView) => void; onGone: () => void; onOpenChat?: () => void; onInvite?: () => void; unread?: number; onDraft?: (draft: string) => void }) {
-  const inSheet = Boolean(onOpenChat);
+function PlanCard({ plan, onChanged, onGone, onOpenChat, onInvite, unread = 0, onDraft }: { plan: PlanView; onChanged: (plan: PlanView) => void; onGone: () => void; onOpenChat: () => void; onInvite?: () => void; unread?: number; onDraft?: (draft: string) => void }) {
   const [isPicking, setIsPicking] = useState(false);
   const [isMarking, setIsMarking] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -370,43 +367,6 @@ function PlanCard({ plan, onChanged, onGone, onOpenChat, onInvite, unread = 0, o
   };
 
   const errorLine = error && <p role="alert" className="text-[13px] font-medium text-rose-600">{error}</p>;
-
-  // Above the chat: the day and changing it, and the place's page. The chat's own title already names the plan, so
-  // the day leads here. Nothing that ends the plan (owner 2026-11-12)
-  if (!inSheet) {
-    return (
-      <div className="shrink-0 border-b border-slate-100 px-4 sm:px-5 py-2.5 space-y-3">
-        <div className="flex items-center gap-3">
-          {plan.placeHref ? (
-            <Link href={plan.placeHref} className={`shrink-0 rounded-xl ${FOCUS}`} aria-label={`${verb(plan)} ดูรายละเอียด`}>
-              {plan.image ? (
-                <FallbackImg src={optimizedImage(plan.image, 96)} fallback={planFallback(plan)} className="w-10 h-10 rounded-xl object-cover bg-slate-100" />
-              ) : (
-                <span className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500"><MapPin className="w-5 h-5" aria-hidden="true" /></span>
-              )}
-            </Link>
-          ) : null}
-          <div className="min-w-0 flex-1">
-            <p className={`text-sm truncate ${plan.date ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>{plan.dateLabel ? `นัดกัน ${plan.dateLabel}` : 'ยังไม่ได้นัดวัน'}</p>
-            {plan.placeHref && (
-              <Link href={plan.placeHref} className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-500 hover:text-slate-900 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
-                ดูรายละเอียดสถานที่
-                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </Link>
-            )}
-          </div>
-          {!isPicking && (
-            <button type="button" onClick={() => setIsPicking(true)} className={`${CHIP} shrink-0 bg-slate-100 hover:bg-slate-200`}>
-              <CalendarDays className="w-4 h-4" aria-hidden="true" />
-              {plan.date ? 'เปลี่ยนวัน' : 'เลือกวัน'}
-            </button>
-          )}
-        </div>
-        {isPicking && <DayPicker key={`${plan.date ?? ''}${plan.time ?? ''}`} plan={plan} isBusy={isBusy} strong={false} onSave={(d, t) => void save(d, t)} onCancel={() => setIsPicking(false)} />}
-        {errorLine}
-      </div>
-    );
-  }
 
   const isEditing = isPicking || isMarking;
   const canTellWent = (plan.isPast || plan.isToday) && !plan.wentByMe && plan.kind !== 'quest';
@@ -505,7 +465,7 @@ function PlanCard({ plan, onChanged, onGone, onOpenChat, onInvite, unread = 0, o
             )}
             <button type="button" onClick={onOpenChat} className={canTellWent ? `${BUTTON} h-12 bg-slate-100 hover:bg-slate-200 text-sm font-semibold text-slate-800` : `${PRIMARY} h-12 text-sm`}>
               <MessageCircle className="w-4 h-4" aria-hidden="true" />
-              คุยในแชตกลุ่ม
+              คุยในแชต
               {unread > 0 && (
                 <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-white text-[#1D4ED8] text-[11px] font-bold flex items-center justify-center">
                   <span className="sr-only">ข้อความใหม่ </span>
@@ -571,11 +531,14 @@ function InvitedCard({ plan, onAnswered, onGone }: { plan: PlanView; onAnswered:
   );
 }
 
+/** The plan's room in แชต; words for its box ("เราสะดวก …" after marking free days) wait there, sent only if the member does */
+const chatHref = (plan: PlanView, draft = '') => `/chat/${encodeURIComponent(plan.roomId)}${draft ? `?text=${encodeURIComponent(draft)}` : ''}`;
+
 export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [plans, setPlans] = useState<PlanView[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [chatId, setChatId] = useState<string | null>(null);
   const [inviteId, setInviteId] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -590,6 +553,7 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
     const list: PlanView[] = Array.isArray(json?.plans) ? json.plans : [];
     setPlans(list);
     countRef.current?.(list.length);
+    return list;
   }, []);
   useEffect(() => {
     void load();
@@ -599,12 +563,10 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
   const inbox = useChatInbox(member?.id);
   const unreadOf = (plan: PlanView) => inbox.rooms.find((r) => r.roomId === plan.roomId)?.unread ?? 0;
 
-  // A notice links to /myhub?plan=<id> (and &chat=1 for its chat): open that plan once the plans are in
+  // A notice links to /myhub?plan=<id>: open that plan once the plans are in. Older links add &chat=1 for its chat,
+  // which now lives in แชต: the link is replaced by the room, so back leads to where the member was
   const asked = searchParams.get('plan');
   const askedChat = searchParams.get('chat') === '1';
-  // A chat opened straight from a link (the แชต list, a phone notification) closes back to where the member was, not
-  // onto the plan sheet: the plan card above the chat already says what the plan is (owner 2026-11-12)
-  const chatOnlyRef = useRef(false);
   // The link opens its plan once. useSearchParams does not follow showInAddress (it keeps Next's own history state, so
   // Next takes it for its own call): without this, a plan called off reloaded the list and reopened the linked plan
   const openedAskRef = useRef('');
@@ -613,43 +575,24 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
     if (!plan || openedAskRef.current === `${asked}:${askedChat}`) return;
     openedAskRef.current = `${asked}:${askedChat}`;
     // Someone still asked (not answered) answers first; the chat is for people going
-    if (askedChat && !plan.isInvited) {
-      chatOnlyRef.current = true;
-      setChatId(plan.id);
-    } else setOpenId(plan.id);
-  }, [asked, askedChat, plans]);
+    if (askedChat && !plan.isInvited) router.replace(chatHref(plan));
+    else setOpenId(plan.id);
+  }, [asked, askedChat, plans, router]);
 
-  // What is open stays in the address, so "back" from a page opened inside the plan or its chat comes back to it
-  const showInAddress = (planId: string | null, withChat = false) => {
+  // What is open stays in the address, so "back" from a page opened inside the plan (its place, its chat) comes back to it
+  const showInAddress = (planId: string | null) => {
     const url = new URL(window.location.href);
     url.searchParams.delete('plan');
     url.searchParams.delete('chat');
     if (planId) url.searchParams.set('plan', planId);
-    if (planId && withChat) url.searchParams.set('chat', '1');
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   };
-  // Words typed in the chat's box when it opens ("เราสะดวก …" after marking free days), sent only if the member does
-  const [chatDraft, setChatDraft] = useState('');
-  const openChat = (planId: string, draft = '') => {
-    chatOnlyRef.current = false;
-    setChatDraft(draft);
-    setOpenId(planId);
-    setChatId(planId);
-    showInAddress(planId, true);
-  };
-  const closeChat = () => {
-    setChatId(null);
-    setChatDraft('');
-    if (chatOnlyRef.current) {
-      chatOnlyRef.current = false;
-      setOpenId(null);
-      return showInAddress(null);
-    }
-    showInAddress(openId);
+  const openChat = (plan: PlanView, draft = '') => {
+    showInAddress(plan.id);
+    router.push(chatHref(plan, draft));
   };
 
   const open = plans.find((p) => p.id === openId) ?? null;
-  const chat = plans.find((p) => p.id === chatId) ?? null;
   const inviting = plans.find((p) => p.id === inviteId) ?? null;
   const close = () => {
     setOpenId(null);
@@ -661,7 +604,6 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
     const left = plans.filter((p) => p.id !== id);
     setPlans(left);
     countRef.current?.(left.length);
-    setChatId(null);
     close();
   };
 
@@ -717,20 +659,22 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
           </li>
         ))}
       </ul>
-      {open && !chat && !inviting && (
+      {open && !inviting && (
         <DialogShell onClose={close} title={open.isInvited ? 'คำชวนไปกัน' : open.kind === 'quest' ? 'แผนทำด้วยกัน' : 'แผนไปกัน'} size="sm" focusField={false}>
           {open.isInvited ? (
             <InvitedCard
               plan={open}
-              onAnswered={() => {
-                void load();
-                openChat(open.id);
+              onAnswered={async () => {
+                // Joining can move the talk to a new room (two people in a pair chat, three in the plan's own), so the
+                // room comes from the plans read again
+                const fresh = (await load()).find((p) => p.id === open.id);
+                if (fresh) openChat(fresh);
               }}
               onGone={() => gone(open.id)}
             />
           ) : (
             <>
-              <PlanCard key={`sheet:${open.id}:${open.date ?? ''}`} plan={open} onChanged={changed} onGone={() => gone(open.id)} onOpenChat={() => openChat(open.id)} onInvite={() => setInviteId(open.id)} unread={unreadOf(open)} onDraft={(draft) => openChat(open.id, draft)} />
+              <PlanCard key={`sheet:${open.id}:${open.date ?? ''}`} plan={open} onChanged={changed} onGone={() => gone(open.id)} onOpenChat={() => openChat(open)} onInvite={() => setInviteId(open.id)} unread={unreadOf(open)} onDraft={(draft) => openChat(open, draft)} />
               {note && <p role="status" className="mt-3 text-[13px] font-medium text-emerald-700">{note}</p>}
             </>
           )}
@@ -747,19 +691,6 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
             setNote(message);
             void load();
           }}
-        />
-      )}
-      {chat && (
-        <GroupChatModal
-          isOpen
-          onClose={closeChat}
-          event={null}
-          roomId={chat.roomId}
-          roomTitle={planChatTitle({ isQuest: chat.kind === 'quest', title: chat.title, others: chat.people.filter((p) => p.id !== member?.id).map((p) => p.name) })}
-          subtitle={`ไปกัน ${chat.people.length} คน`}
-          emptyText="ยังไม่มีข้อความ ทักกันแล้วเลือกวันที่ไปกันได้เลย"
-          draft={chatDraft || undefined}
-          header={<PlanCard key={`chat:${chat.id}:${chat.date ?? ''}`} plan={chat} onChanged={changed} onGone={() => gone(chat.id)} />}
         />
       )}
     </section>
