@@ -59,7 +59,7 @@ interface Friend {
 }
 
 /** "แชตใหม่": friends who follow each other, suggested first with why, then ก–ฮ; a tap opens (or reopens) their room */
-function NewChatSheet({ onClose, onOpen }: { onClose: () => void; onOpen: (roomId: string) => void }) {
+export function NewChatSheet({ onClose, onOpen }: { onClose: () => void; onOpen: (roomId: string) => void }) {
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState('');
@@ -135,7 +135,7 @@ function NewChatSheet({ onClose, onOpen }: { onClose: () => void; onOpen: (roomI
 }
 
 /** LINE's chat list: friends and groups together, newest talk first, with a filter and a search */
-function ChatList({ rooms, activeId, loaded, onOpen, onNew }: { rooms: InboxRoom[]; activeId?: string; loaded: boolean; onOpen: (roomId: string) => void; onNew: () => void }) {
+export function ChatList({ rooms, activeId, loaded, onOpen, onNew }: { rooms: InboxRoom[]; activeId?: string; loaded: boolean; onOpen: (roomId: string) => void; onNew: () => void }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
