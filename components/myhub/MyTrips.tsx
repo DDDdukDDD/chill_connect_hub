@@ -26,9 +26,10 @@ function stateOf(trip: TripSummary, today: string): { rank: number; line: string
 
 /**
  * My Hub "ทริปของฉัน" (owner 2026-11-26: trips start here, the profile shows the told ones): the trip going on or
- * coming up first, then drafts, and the way to start a new one.
+ * coming up first, then drafts, and the way to start a new one. My Hub puts it in the left column on a wide screen,
+ * and on a phone under the schedule until the member has a trip (BE-511); onCount tells it which.
  */
-export function MyTrips() {
+export function MyTrips({ onCount }: { onCount?: (count: number) => void } = {}) {
   const [trips, setTrips] = useState<TripSummary[] | null>(null);
   const router = useRouter();
   useEffect(() => {
@@ -36,12 +37,19 @@ export function MyTrips() {
     fetch('/api/trips?mine=1', { cache: 'no-store' })
       .then((res) => res.json())
       .then((json: { trips?: TripSummary[] }) => {
-        if (live) setTrips(json.trips ?? []);
+        if (!live) return;
+        setTrips(json.trips ?? []);
+        onCount?.((json.trips ?? []).length);
       })
-      .catch(() => live && setTrips([]));
+      .catch(() => {
+        if (!live) return;
+        setTrips([]);
+        onCount?.(0);
+      });
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded once; onCount only reports
   }, []);
   if (trips === null) return null;
 
@@ -52,7 +60,7 @@ export function MyTrips() {
     .slice(0, SHOWN);
 
   return (
-    <section aria-label="ความทรงจำของฉัน" className="mt-5 border-t border-slate-200/70 pt-5">
+    <section aria-label="ความทรงจำของฉัน" className="border-t border-slate-200/70 pt-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-base font-bold text-slate-900">ความทรงจำของฉัน</h2>
         <Link href="/trips/new" className="-my-2 inline-flex items-center gap-1 whitespace-nowrap py-2 text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">

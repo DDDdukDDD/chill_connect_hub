@@ -20,6 +20,15 @@ Item template:
 
 ---
 
+### BE-511 · My Hub walk fixes + tester covers merged (owner 2026-12-01)
+- **What changed:**
+  - My Hub walk (new member and active member, 500 and 1440): phone 8/8, desktop 8/7 before these fixes.
+  - Words: a กิจกรรมสนุกๆ in the schedule now says กิจกรรม everywhere. The purple chip reads the word the items share ("ชาเลนจ์ · กิจกรรม" when mixed, `groupWord()`), and the row line says "วันเริ่มกิจกรรม · นับตั้งแต่วันนี้" (was "วันเริ่มชาเลนจ์ · ไปตั้งแต่วันนี้ถึงจะนับ"). `funActivity` uses `questWord()`, so a Circle's `fun` quest counts too.
+  - "ความทรงจำของฉัน" (`MyTrips`) moved to the left column on a wide screen (it was nearly empty for an active member). On a phone it sits near the top once the member has a trip, and under the schedule while it is only the example (it pushed "กำลังทำอยู่" / "เริ่มที่ไหนดี" down). `MyTrips` takes `onCount`.
+  - "เดือนนี้ของฉัน" no longer shows its empty "หาตี้" line while "เริ่มที่ไหนดี" shows (an empty schedule already offers the ตี้).
+  - Merged `origin/tester` c731f40 (run-start, cycling, cinema and park-yoga ตี้ covers; 20 challenge covers in `public/images/challenge-presets/` used by the create form). Review fixes: `teeIdeaCover()` reads `TEE_IDEA_COVERS` first, so the idea card, preview and form show the same photo; `run_event_start` is appended to the running set instead of taking index 1, so covers picked by position (`idea.cover`, `EVENT_CATEGORY_GALLERIES`) did not change; merge conflict with BE-510 resolved keeping `teeIdeaCover()` / `teeIdeaDescription()`.
+- **What to do about it:** not walked yet: the host side (งานที่จัด), month view, ที่บันทึก and ที่ผ่านมา tabs (dev has no open ตี้ to join). Small item left: a medium-length name is cut with "…" in the left column on desktop.
+
 ### BE-510 · ไอเดียตี้: 21 ideas with full detail, a "ดูตัวอย่าง" preview, own covers, online ideas (owner 2026-12-01)
 - **What changed:**
   - `data/teeIdeas.ts`: 21 ideas, one per meetup category (three for running and fitness, incl. bouldering). Each is written to the standard of a good ตี้: the description in the form's four-part template (`overview`, `goodFor`, `takeaway`, `knowBefore`, joined by `teeIdeaDescription()`), a plan, cost (`priceText`), cancellation, suits-tags. `examplePlace` / `exampleMeetingPoint` are for the preview only and never go into the form. Language and tech ideas are `online` (Google Meet, Discord).
