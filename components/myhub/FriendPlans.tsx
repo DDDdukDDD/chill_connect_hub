@@ -14,7 +14,7 @@ import { defaultEventImage } from '@/lib/eventImageResolver';
 import { optimizedImage } from '@/lib/optimizedImage';
 import type { PlanView } from '@/lib/social/friendPlans';
 import { unreadLabel, useChatInbox } from '@/lib/useChatInbox';
-import { PLAN_LEAVE_REASONS, POST_PLACE_FALLBACK, planChatTitle } from '@/lib/social/socialRules';
+import { PLAN_LEAVE_REASONS, POST_PLACE_FALLBACK, goTo, planChatTitle } from '@/lib/social/socialRules';
 import { useMemberSession } from '@/lib/useMemberSession';
 
 /**
@@ -176,7 +176,7 @@ function FreeDays({ plan, onChanged, onSetDay, onPickOwn, isBusy, onSaved, isMar
 }
 
 // A post with no place has no place to name: "ไปด้วยกัน", not "ไปที่ในโพสต์นี้" (2026-11-16)
-const verb = (plan: PlanView) => (plan.kind === 'quest' ? `ทำชาเลนจ์ ${plan.title}` : plan.title === POST_PLACE_FALLBACK ? 'ไปด้วยกัน' : `ไป${plan.title}`);
+const verb = (plan: PlanView) => (plan.kind === 'quest' ? `ทำชาเลนจ์ ${plan.title}` : plan.title === POST_PLACE_FALLBACK ? 'ไปด้วยกัน' : goTo(plan.title));
 /** A cover photo when the place's own picture does not load */
 const planFallback = (plan: PlanView) => optimizedImage(defaultEventImage(undefined, plan.kind === 'fair'), 96);
 /** Who asked: the host, or someone else going on the plan who sent the invitation */

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { goTo } from '@/lib/social/socialRules';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { inviteInfo } from '@/lib/social/friendPlans';
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const isQuest = info.target === 'quest';
   const going = [info.dateLabel, info.goingCount > 1 ? `${isQuest ? 'ทำด้วยกันแล้ว' : 'ไปกันแล้ว'} ${info.goingCount} คน` : ''].filter(Boolean).map((part) => `${part} · `).join('');
   // The same verb as the page (2026-11-16): ตี้, ชาเลนจ์, a place, or a post with no place to name
-  const what = info.kind === 'tee' ? `ไปตี้ ${info.title}` : isQuest ? `ทำชาเลนจ์ ${info.title} ด้วยกัน` : info.title ? `ไป${info.title}` : 'ไปด้วยกัน';
+  const what = info.kind === 'tee' ? `ไปตี้ ${info.title}` : isQuest ? `ทำชาเลนจ์ ${info.title} ด้วยกัน` : info.title ? goTo(info.title) : 'ไปด้วยกัน';
   return {
     ...pageMetadata({
       title: `${info.host.name} ชวนคุณ${what}`,

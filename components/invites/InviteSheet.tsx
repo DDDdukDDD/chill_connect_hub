@@ -8,7 +8,7 @@ import { MomentAvatar } from '@/components/moments/CommentThread';
 import type { TagFriend } from '@/components/moments/FriendTagPicker';
 import { openLineShare } from '@/components/moments/lineInvite';
 import { APPS_INVITE_HINT, appsInviteCopied, useAppsInvite } from './useAppsInvite';
-import { POST_PLACE_FALLBACK } from '@/lib/social/socialRules';
+import { POST_PLACE_FALLBACK, goTo } from '@/lib/social/socialRules';
 import { TeeStoryRow, type TeePoster } from '@/components/invites/TeeStoryRow';
 
 /** Friends one plan can hold besides the one who asks (lib/social/socialRules.ts INVITE_MAX_FRIENDS) */
@@ -66,7 +66,7 @@ export async function sendInvites(target: InviteTarget, to: string[] = [], day?:
 /** One verb per section, the same as the page and the notice (2026-11-16): ตี้ ลงทะเบียน, challenge ทำด้วยกัน, else ไปกัน */
 export function inviteWords(place: string, type: InviteTargetType, dateLabel?: string): string {
   const name = place === POST_PLACE_FALLBACK ? '' : place;
-  const ask = !name ? 'ไปด้วยกันไหม?' : type === 'community' ? `ไปตี้ "${name}" ด้วยกันไหม?` : type === 'quest' ? `ทำชาเลนจ์ "${name}" ด้วยกันไหม?` : `ไป${name}กันไหม?`;
+  const ask = !name ? 'ไปด้วยกันไหม?' : type === 'community' ? `ไปตี้ "${name}" ด้วยกันไหม?` : type === 'quest' ? `ทำชาเลนจ์ "${name}" ด้วยกันไหม?` : `${goTo(name)}${/[A-Za-z0-9]$/.test(name) ? ' ' : ''}กันไหม?`;
   return `${dateLabel ? `${dateLabel} ` : ''}${ask} กดดูแล้วตอบได้เลย`;
 }
 export const inviteLineText = (place: string, link: string, type: InviteTargetType, dateLabel?: string) => `${inviteWords(place, type, dateLabel)}

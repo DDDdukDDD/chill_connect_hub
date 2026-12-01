@@ -20,6 +20,11 @@ Item template:
 
 ---
 
+### BE-512 · "ไป" + a Latin name gets a space (owner 2026-12-01)
+- **What changed:** new `goTo(title)` in `lib/social/socialRules.ts`: "ไป The Exhibition …" (was "ไปThe Exhibition …"), Thai names unchanged. Used by the My Hub plan rows (`FriendPlans`), plan chat titles (`planChatTitle`), the `/i/<code>` card, `InviteBanner` and the ชวนไป sheet question.
+- Walked My Hub with invites (two friends, a place plan with a day and an อีเวนต์ plan): the asked member sees "แผนไปกันกับเพื่อน" at the top with "ตอบคำชวน", the host sees "ดูแผน" / "นัดวันกัน"; after answering, the row shows both faces and the day.
+- **What to do about it:** open for the owner: a member with a plan on a set day still gets the full "เริ่มที่ไหนดี" cards and no "ถัดไปของคุณ" (plans are not in the schedule).
+
 ### BE-511 · My Hub walk fixes + tester covers merged (owner 2026-12-01)
 - **What changed:**
   - My Hub walk (new member and active member, 500 and 1440): phone 8/8, desktop 8/7 before these fixes.
