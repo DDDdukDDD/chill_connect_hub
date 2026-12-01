@@ -20,6 +20,19 @@ Item template:
 
 ---
 
+### BE-513 · Friend chat: every chat in one place, LINE-style rooms, ชวนไป into chat, ranked friends (owner 2026-12-01)
+- **What changed:** steps 1–4 of [FRIEND_CHAT_PLAN.md](FRIEND_CHAT_PLAN.md), built the same day the owner approved it (feature-freeze exception).
+  - **Who may talk:** `canTalk()` in `lib/social/chat.ts`: a pair room `pair~a~b` opens for people who follow each other **or** picked each other with "อยากเจออีก" (was: อยากเจออีก only), no block either way. `GET /api/chat/with/{memberId}` → `{ roomId }` or 403. Friend profiles show "ส่งข้อความ" beside ติดตาม only when allowed.
+  - **One place:** new pages `/chat` and `/chat/[roomId]` (`components/chat/ChatScreen.tsx`): phone = list, room full screen; desktop = list left, room right. The top-bar chat icon now always shows for members and links to `/chat` (`components/ChatInbox.tsx`, old `?chat=` links redirect). `chatHref` (pushes, notices) → `/chat/{roomId}`. Wide home (xl) right column: `HomeChatBox` with the 4 latest rooms and one docked window.
+  - **LINE-style room:** `components/chat/ChatRoomView.tsx` is the one room used by the pages, the dock and `GroupChatModal` (now a thin window around it): day labels, face once per run, time and อ่านแล้ว beside the bubble, tap a message for ตอบกลับ / คัดลอก / ยกเลิก (until read, as before) / รายงาน, cards outside bubbles, adaptive polling 4 s → 10 s → 30 s when quiet, paused in a hidden tab.
+  - **Migration 0074** (`chat_messages.card` jsonb, `reply_to`): replies and cards. Cards are read fresh per reader (`lib/social/chatCards.ts`), so "ไปด้วย" turns into "ไปด้วยแล้ว".
+  - **ชวนไป into chat:** asking one friend posts a plan card into their pair room (`sendInvites`); "ไปด้วย" on the card = `POST /api/invites/answer`. `planChatRoom()`: a plan of exactly two who may talk lives in their pair room; a third person moves it to `plan~` and the pair room says so. `PlanView.roomId` follows it. A ตี้ asked to one friend sends a ตี้ card. The "+" in a pair room invites to saved places/events and joined ตี้.
+  - **Link answers follow both ways** (`answerInvite`), so the newcomer and the one who asked can chat.
+  - **Ranked friends:** `GET /api/members/friends?rank=1` (`lib/social/friendRank.ts`): up to 5 suggested with why (คุยกันล่าสุด, เคยไปตี้ด้วยกัน N ครั้ง, บันทึกที่นี่ไว้), then ก–ฮ. Used by `InviteSheet` (picked friends as chips; the pick mark is blue now, not black) and "แชตใหม่".
+  - `docs/API.md` (Friend chat), `/admin` วิธีคิดของระบบ (new topic แชตกับเพื่อน, ชวนไป updated), LAUNCH_CHECKLIST 5.4 and the privacy questions.
+  - Checked: API walk with 5 throwaway members (21 checks pass: rules, 403s, reply, unsend after read refused, card states, move to plan room, two-way follow), screenshots of /chat list and room (500 and 1440), friend profile, home dock and the ชวนไป sheet. Test members deleted afterwards.
+- **What to do about it:** **run migration 0074 on live before or with the merge** (LAUNCH_CHECKLIST 5.4): without it every chat room fails to open. Tester: the scenarios at the end of FRIEND_CHAT_PLAN.md. Dev trap: a page compiled for the first time while a browser is open can reload in a loop under `next dev`; restart the dev server once.
+
 ### BE-512 · "ไป" + a Latin name gets a space (owner 2026-12-01)
 - **What changed:** new `goTo(title)` in `lib/social/socialRules.ts`: "ไป The Exhibition …" (was "ไปThe Exhibition …"), Thai names unchanged. Used by the My Hub plan rows (`FriendPlans`), plan chat titles (`planChatTitle`), the `/i/<code>` card, `InviteBanner` and the ชวนไป sheet question.
 - Walked My Hub with invites (two friends, a place plan with a day and an อีเวนต์ plan): the asked member sees "แผนไปกันกับเพื่อน" at the top with "ตอบคำชวน", the host sees "ดูแผน" / "นัดวันกัน"; after answering, the row shows both faces and the day.
