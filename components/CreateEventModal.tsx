@@ -28,7 +28,7 @@ import { LocationPinPicker, Pin } from './LocationPinPicker';
 import { SUBMISSION_SENT_EVENT } from './MySubmissions';
 import { CreateStepGuide } from './CreateStepGuide';
 import { CoverPreview } from './CoverPreview';
-import type { TeeIdea } from '@/data/teeIdeas';
+import { teeIdeaCover, teeIdeaDescription, type TeeIdea } from '@/data/teeIdeas';
 import { CHALLENGE_IDEAS, type ChallengeIdea } from '@/data/challengeIdeas';
 import { CategoryIconComponent, fairCategoryIcon, meetupCategoryIcon, placeTypeIcon } from './icons/CategoryIcons';
 import { RichTextEditor, renderDescriptionContent, stripHtmlToPlainText } from './RichTextEditor';
@@ -131,15 +131,15 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   image:
     seed.image ||
     (type === 'community'
-      ? communityCategoryCover(seed.idea?.category, seed.category ?? seed.idea?.mood)
+      ? seed.idea ? teeIdeaCover(seed.idea) : communityCategoryCover(undefined, seed.category)
       : PRESET_IMAGES[type][0].url),
-  description: seed.idea?.description ?? '',
+  description: seed.idea ? teeIdeaDescription(seed.idea) : '',
   province: seed.place?.province && ALL_THAI_PROVINCES.includes(seed.place.province) ? seed.place.province : seed.province && ALL_THAI_PROVINCES.includes(seed.province) ? seed.province : 'กรุงเทพฯ',
   district: seed.place?.district ?? '',
   locationName: seed.location ?? seed.place?.name ?? '',
-  priceMode: 'free' as 'free' | 'paid',
-  priceText: '',
-  itinerary: seed.itinerary ?? ([] as Array<{ time: string; title: string }>),
+  priceMode: (seed.idea?.priceText ? 'paid' : 'free') as 'free' | 'paid',
+  priceText: seed.idea?.priceText ?? '',
+  itinerary: seed.itinerary ?? seed.idea?.itinerary.map((row) => ({ ...row })) ?? ([] as Array<{ time: string; title: string }>),
   // community
   scheduleType: 'single' as 'single' | 'recurring',
   // A day picked on สัปดาห์นี้ ("ตั้งตี้วันนั้น", BE-450), as YYYY-MM-DD
@@ -149,11 +149,11 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   frequency: 'weekly' as 'weekly' | 'biweekly' | 'monthly',
   days: [] as DayOfWeek[],
   repeatUntil: '',
-  locationType: 'physical' as 'physical' | 'online',
+  locationType: (seed.idea?.online ? 'online' : 'physical') as 'physical' | 'online',
   meetingPoint: '',
   // A place picked from the suggestions (our catalog); typing the name again unlinks it
   placeId: seed.place?.placeId ?? '',
-  onlinePlatform: 'zoom',
+  onlinePlatform: (seed.idea?.online ?? 'zoom') as string,
   onlineJoinUrl: '',
   maxParticipants: seed.idea?.maxParticipants ?? 8,
   targetGender: 'all' as 'all' | 'female_only' | 'male_only',
@@ -162,12 +162,12 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   transportation: '',
   isSoloFriendly: true,
   isBeginnerFriendly: seed.idea?.beginnerFriendly ?? true,
-  isPetFriendly: false,
-  isIntrovertFriendly: false,
+  isPetFriendly: seed.idea?.petFriendly ?? false,
+  isIntrovertFriendly: seed.idea?.introvertFriendly ?? false,
   canBringFriend: false,
   isEnglishFriendly: false,
   isKidFriendly: false,
-  cancellationPolicy: 'free_24h' as (typeof CANCEL_OPTIONS)[number]['id'],
+  cancellationPolicy: (seed.idea?.cancellationPolicy ?? 'free_24h') as (typeof CANCEL_OPTIONS)[number]['id'],
   // fair
   organizer: '',
   // The group on the ค้นพบ tabs: a meetup category (its mood follows) or a fair group
