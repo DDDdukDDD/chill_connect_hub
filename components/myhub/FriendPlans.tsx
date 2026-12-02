@@ -199,6 +199,8 @@ function People({ plan, max = 4 }: { plan: PlanView; max?: number }) {
 
 function statusLine(plan: PlanView): string {
   if (plan.isInvited) return `${askerName(plan)} ชวนคุณ · รอคุณตอบ`;
+  if (plan.isWaiting) return `ขอไปด้วยแล้ว · รอ ${plan.host.name} รับ`;
+  if (plan.waiting.length) return `${plan.waiting.length === 1 ? plan.waiting[0].name : `${plan.waiting.length} คน`} ขอไปด้วย · รอคุณรับ`;
   const count = `${plan.people.length} คน`;
   const when = plan.isPast ? (plan.wentByMe ? 'ไปมาแล้ว' : `นัดไว้ ${plan.dateLabel}`) : plan.dateLabel ?? 'ยังไม่ได้นัดวัน';
   return [count, when, plan.invitedCount ? `รอตอบ ${plan.invitedCount}` : ''].filter(Boolean).join(' · ');
@@ -368,6 +370,16 @@ function PlanCard({ plan, onChanged, onGone, onOpenChat, onInvite, unread = 0, o
 
   const errorLine = error && <p role="alert" className="text-[13px] font-medium text-rose-600">{error}</p>;
 
+  // "ขอไปด้วย" (owner 2026-12-02): the host lets someone from a forwarded link into the plan and its room, or not
+  const answerAsk = async (memberId: string, letIn: boolean) => {
+    setIsBusy(true);
+    setError('');
+    const result = await patchPlan(plan.id, { action: letIn ? 'let-in' : 'turn-away', memberId });
+    setIsBusy(false);
+    if (!result.ok || !result.plan) return setError(result.message || 'ทำรายการไม่สำเร็จ ลองอีกครั้งนะ');
+    onChanged(result.plan);
+  };
+
   const isEditing = isPicking || isMarking;
   const canTellWent = (plan.isPast || plan.isToday) && !plan.wentByMe && plan.kind !== 'quest';
   const canInvite = Boolean(onInvite) && plan.spotsLeft > 0 && !plan.isPast;
@@ -377,6 +389,23 @@ function PlanCard({ plan, onChanged, onGone, onOpenChat, onInvite, unread = 0, o
         <PlanTitle plan={plan} size="sheet" />
         <PlanMenu plan={plan} onLeave={() => setAskLeave(true)} />
       </div>
+
+      {plan.waiting.length > 0 && (
+        <section aria-labelledby={`plan-ask-${plan.id}`} className="space-y-2 rounded-2xl bg-blue-50 p-3">
+          <h3 id={`plan-ask-${plan.id}`} className="text-sm font-bold text-slate-900">ขอไปด้วย · {plan.waiting.length} คน</h3>
+          <p className="text-[13px] text-slate-600">มาจากลิงก์ที่ถูกส่งต่อ รับแล้วจะเห็นแผนและคุยในแชตของแผนได้</p>
+          <ul className="space-y-2">
+            {plan.waiting.map((p) => (
+              <li key={p.id} className="flex items-center gap-2">
+                <MomentAvatar name={p.name} src={p.avatar} className="w-8 h-8 text-xs" />
+                <Link href={`/profile?id=${encodeURIComponent(p.id)}`} className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-800 hover:underline">{p.name}</Link>
+                <button type="button" disabled={isBusy} onClick={() => void answerAsk(p.id, false)} className={`${BUTTON} h-9 px-3 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-700 disabled:opacity-60`}>ไม่รับ</button>
+                <button type="button" disabled={isBusy} onClick={() => void answerAsk(p.id, true)} className={`${BUTTON} h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-[13px] font-bold text-white disabled:opacity-60`}>รับ</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Who: the people, and asking more at the end of them, as adding to a group in LINE */}
       <section aria-labelledby={`plan-who-${plan.id}`} className="space-y-2">
@@ -531,6 +560,37 @@ function InvitedCard({ plan, onAnswered, onGone }: { plan: PlanView; onAnswered:
   );
 }
 
+/** Asked to come through a forwarded link: the host has not let them in yet; they can take the ask back */
+function WaitingCard({ plan, onGone }: { plan: PlanView; onGone: () => void }) {
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState('');
+  const takeBack = async () => {
+    setIsBusy(true);
+    const result = await patchPlan(plan.id, { action: 'leave' });
+    setIsBusy(false);
+    if (!result.ok) return setError(result.message || 'ทำรายการไม่สำเร็จ ลองอีกครั้งนะ');
+    onGone();
+  };
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <People plan={plan} />
+        <p className="min-w-0 flex-1 text-sm font-semibold text-slate-900">ขอ{verb(plan)}แล้ว รอ {plan.host.name} รับเข้าแผน</p>
+      </div>
+      <p className="text-[13px] text-slate-600">รับแล้วจะมีแจ้งเตือน แล้วคุยกับทุกคนในแชตของแผนได้เลย</p>
+      {plan.placeHref && (
+        <Link href={plan.placeHref} className="inline-flex text-[13px] font-semibold text-slate-700 underline underline-offset-4">
+          ดูรายละเอียด
+        </Link>
+      )}
+      <button type="button" onClick={takeBack} disabled={isBusy} className="w-full h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-sm font-semibold text-slate-700 cursor-pointer disabled:opacity-60">
+        ยกเลิกคำขอ
+      </button>
+      {error && <p role="alert" className="text-[13px] font-medium text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
 /** The plan's room in แชต; words for its box ("เราสะดวก …" after marking free days) wait there, sent only if the member does */
 const chatHref = (plan: PlanView, draft = '') => `/chat/${encodeURIComponent(plan.roomId)}${draft ? `?text=${encodeURIComponent(draft)}` : ''}`;
 
@@ -575,7 +635,7 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
     if (!plan || openedAskRef.current === `${asked}:${askedChat}`) return;
     openedAskRef.current = `${asked}:${askedChat}`;
     // Someone still asked (not answered) answers first; the chat is for people going
-    if (askedChat && !plan.isInvited) router.replace(chatHref(plan));
+    if (askedChat && !plan.isInvited && !plan.isWaiting) router.replace(chatHref(plan));
     else setOpenId(plan.id);
   }, [asked, askedChat, plans, router]);
 
@@ -609,7 +669,7 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
 
   if (plans.length === 0) return null;
   // Answers waiting first, then what is coming, then plans with no day, past ones last; a long list folds (owner 2026-11-26)
-  const rank = (p: PlanView) => (p.isInvited ? 0 : p.isPast ? 3 : p.date ? 1 : 2);
+  const rank = (p: PlanView) => (p.isInvited || p.waiting.length ? 0 : p.isWaiting ? 1 : p.isPast ? 4 : p.date ? 2 : 3);
   const ordered = [...plans].sort((a, b) => rank(a) - rank(b));
   const shown = showAll ? ordered : ordered.slice(0, PLANS_SHOWN);
   const openSheet = (id: string) => {
@@ -634,10 +694,10 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
               <People plan={plan} max={3} />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-slate-900 truncate">{verb(plan)}</span>
-                <span className={`block text-[13px] truncate ${plan.isInvited ? 'font-semibold text-[#2563EB]' : 'text-slate-600'}`}>{statusLine(plan)}</span>
+                <span className={`block text-[13px] truncate ${plan.isInvited || plan.waiting.length ? 'font-semibold text-[#2563EB]' : 'text-slate-600'}`}>{statusLine(plan)}</span>
               </span>
             </button>
-            {plan.isPast && !plan.wentByMe && plan.kind !== 'quest' && !plan.isInvited ? (
+            {plan.isPast && !plan.wentByMe && plan.kind !== 'quest' && !plan.isInvited && !plan.isWaiting ? (
               <Link href={plan.postHref} className="shrink-0 h-9 px-3.5 inline-flex items-center rounded-full bg-slate-900 hover:bg-slate-800 text-[13px] font-bold text-white">
                 โพสต์โมเมนต์
               </Link>
@@ -646,27 +706,23 @@ export function FriendPlans({ onCount }: { onCount?: (count: number) => void }) 
                 type="button"
                 onClick={() => openSheet(plan.id)}
                 className="shrink-0 h-9 px-3.5 inline-flex items-center gap-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[13px] font-semibold text-slate-800 cursor-pointer"
-                aria-label={unreadOf(plan) > 0 ? `${plan.isInvited ? 'ตอบคำชวน' : plan.date ? 'ดูแผน' : 'นัดวันกัน'} มีข้อความใหม่ ${unreadOf(plan)} ข้อความ` : undefined}
               >
-                {plan.isInvited ? 'ตอบคำชวน' : plan.date ? 'ดูแผน' : 'นัดวันกัน'}
-                {unreadOf(plan) > 0 && (
-                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center" aria-hidden="true">
-                    {unreadLabel(unreadOf(plan))}
-                  </span>
-                )}
+                {/* New messages show on the chat icon at the top, not here: this button is about the plan (UX walk 2026-12-02) */}
+                {plan.isInvited ? 'ตอบคำชวน' : plan.waiting.length ? 'ดูคำขอ' : plan.isWaiting ? 'รอรับ' : plan.date ? 'ดูแผน' : 'นัดวันกัน'}
               </button>
             )}
           </li>
         ))}
       </ul>
       {open && !inviting && (
-        <DialogShell onClose={close} title={open.isInvited ? 'คำชวนไปกัน' : open.kind === 'quest' ? 'แผนทำด้วยกัน' : 'แผนไปกัน'} size="sm" focusField={false}>
-          {open.isInvited ? (
+        <DialogShell onClose={close} title={open.isInvited ? 'คำชวนไปกัน' : open.isWaiting ? 'ขอไปด้วย' : open.kind === 'quest' ? 'แผนทำด้วยกัน' : 'แผนไปกัน'} size="sm" focusField={false}>
+          {open.isWaiting ? (
+            <WaitingCard plan={open} onGone={() => gone(open.id)} />
+          ) : open.isInvited ? (
             <InvitedCard
               plan={open}
               onAnswered={async () => {
-                // Joining can move the talk to a new room (two people in a pair chat, three in the plan's own), so the
-                // room comes from the plans read again
+                // Into the plan's own room (one room per plan, owner 2026-12-02), read again with the member going
                 const fresh = (await load()).find((p) => p.id === open.id);
                 if (fresh) openChat(fresh);
               }}

@@ -2,18 +2,17 @@ import { db } from '../db';
 import { parseEventDateToTimestamp, parseEventEndDateToTimestamp, isEventEnded } from '../dateUtils';
 import { memberRepository } from '../members';
 import { MemberAuthError } from '../members/accounts';
-import { setFollowing } from '../members/safety';
 import type { Member } from '../members/types';
 import { tidyDisplayName } from '../displayName';
 import type { Moment } from '../moments/types';
 import { recordInvite, setSaved, taggableFriends, visibleMoment } from '../moments/service';
-import { canTalk, sendChatMessage } from './chat';
+import { sendChatMessage } from './chat';
 import { pairRoomId } from './meetAgain';
 import { friendPlanStore, type FriendPlan, type PlanTargetType } from './friendPlanStore';
 import { planToken, readInviteToken, teeToken } from './inviteLinks';
 import { inviteLinkStore } from './inviteLinkStore';
 import { inviteCodeOf } from './friends';
-import { notifyInvite, notifyInviteNo, notifyInviteYes, notifyPlan } from './notifications';
+import { notifyInvite, notifyInviteNo, notifyInviteYes, notifyPlan, notifyPlanAsk, notifyPlanIn } from './notifications';
 import { notificationStore } from './notificationStore';
 import { joinQuest } from './questJoins';
 import { bangkokDay } from './questPlan';
@@ -61,25 +60,11 @@ export const planRoomId = (planId: string) => `plan~${planId}`;
 export const planIdOfRoom = (roomId: string) => (roomId.startsWith('plan~') ? roomId.slice(5) : null);
 
 /**
- * Where a plan's talk happens (friend chat, owner 2026-12-01): a plan of two friends (the host and one person, asked or
- * going) lives in their own two-person room, so they talk there before and after "ไปด้วย" and never get a second room.
- * Once a third person is in it, the plan's group room (plan~) takes over.
+ * Where a plan's talk happens (owner 2026-12-02): always the plan's own room (plan~<id>), from the host alone onwards,
+ * so it never moves when someone joins. Everyone going reads it, follow or not; following stays each person's own
+ * choice. A friend asked in the app talks it over first in their two-person chat, where the invitation is a card.
  */
-export async function planChatRoom(plan: Pick<FriendPlan, 'id' | 'members'>): Promise<string> {
-  if (plan.members.length === 2) {
-    const [a, b] = plan.members.map((m) => m.memberId);
-    const both = await memberRepository.findByIds([a, b]);
-    const [first, second] = [both.get(a), both.get(b)];
-    if (first && second && (await canTalk(first, second))) return pairRoomId(a, b);
-  }
-  return planRoomId(plan.id);
-}
-
-/** A plan that just outgrew its two-person room says so there, with where the talk goes on */
-async function noteRoomMove(member: Member, before: string, plan: FriendPlan): Promise<void> {
-  if (!before.startsWith('pair~') || (await planChatRoom(plan)) === before) return;
-  await sendChatMessage(member, before, `ชวนเพื่อนเพิ่มแล้ว คุยเรื่อง${goTo(placeWord(plan.title) || 'แผนนี้')}ต่อในห้องแผนนะ`, { quiet: true }).catch(() => null);
-}
+export const planChatRoom = (plan: Pick<FriendPlan, 'id'>): string => planRoomId(plan.id);
 
 /** The one-line summary of a ชวนไป card in a chat (its words also show in the chat list and phone notices) */
 const inviteLine = (plan: Pick<FriendPlan, 'targetType' | 'title'>) =>
@@ -293,19 +278,21 @@ export async function sendInvites(member: Member, input: { type?: unknown; id?: 
   const room = PLAN_MAX_GUESTS - (plan.members.length - 1);
   const fresh = friends.filter((f) => !inPlan.has(f.id));
   if (asked.size && fresh.length > room) throw new MemberAuthError(room > 0 ? `แผนนี้ชวนเพิ่มได้อีก ${room} คน` : `แผนนี้มีเพื่อนครบ ${PLAN_MAX_GUESTS} คนแล้ว`, 409);
-  const roomBefore = await planChatRoom(plan);
   await friendPlanStore.setMembers(plan.id, fresh.map((f) => f.id), 'invited');
   if (fresh.length) plan = (await friendPlanStore.byId(plan.id)) ?? plan;
   // Someone going on another person's plan asks in their own name: the link says so, and the answer is told to them too
   const token = planToken(plan.id, plan.hostId === member.id ? undefined : member.id);
   const link = withToken(target.path, token);
   await Promise.all(fresh.map((f) => notifyInvite(f.id, member, { place: placeWord(target.title), path: link, refs: target.refs })));
-  // Friend chat (owner 2026-12-01): a plan of two goes into their two-person room as a card, to talk over before
-  // "ไปด้วย"; a plan that just grew past two says in the old room where the talk moved
-  const chatRoom = await planChatRoom(plan);
-  if (fresh.length === 1 && chatRoom.startsWith('pair~')) await sendChatMessage(member, chatRoom, inviteLine(plan), { card: { type: 'plan', planId: plan.id } }).catch(() => null);
-  else await noteRoomMove(member, roomBefore, plan);
-  return { invited: fresh.length, link, share: await shareLink(member, target.path, token), planId: plan.id, roomId: chatRoom, ...(plan.date ? { dateLabel: planDayLabel(plan.date, plan.time) } : {}), ...(momentInvites !== undefined ? { momentInvites } : {}) };
+  // One friend asked (friend chat, owner 2026-12-01): the invitation goes into their two-person chat as a card, to
+  // talk over before "ไปด้วย"; the plan's own room opens to them once they say yes. The two-person chat needs a
+  // follow both ways, so for anyone else the card is simply not sent
+  let cardRoom: string | undefined;
+  if (fresh.length === 1) {
+    cardRoom = pairRoomId(member.id, fresh[0].id);
+    if (!(await sendChatMessage(member, cardRoom, inviteLine(plan), { card: { type: 'plan', planId: plan.id } }).catch(() => null))) cardRoom = undefined;
+  }
+  return { invited: fresh.length, link, share: await shareLink(member, target.path, token), planId: plan.id, roomId: cardRoom ?? planChatRoom(plan), ...(plan.date ? { dateLabel: planDayLabel(plan.date, plan.time) } : {}), ...(momentInvites !== undefined ? { momentInvites } : {}) };
 }
 
 export interface InviteInfo {
@@ -325,6 +312,8 @@ export interface InviteInfo {
   goingCount: number;
   /** The reader is already going */
   isIn: boolean;
+  /** The reader asked to come through a forwarded link and waits for the host (0076) */
+  isWaiting?: boolean;
   planId?: string;
 }
 
@@ -363,6 +352,7 @@ export async function inviteInfo(reader: Member | null, token: unknown): Promise
     going: people.slice(0, 5).flatMap((m) => (shown.get(m.memberId)?.status === 'active' ? [person(shown.get(m.memberId)!)] : [])),
     goingCount: people.length,
     isIn: Boolean(reader && memberOf(plan, reader.id)?.state === 'going'),
+    ...(reader && memberOf(plan, reader.id)?.state === 'waiting' ? { isWaiting: true } : {}),
     planId: plan.id,
   };
 }
@@ -371,21 +361,22 @@ export async function inviteInfo(reader: Member | null, token: unknown): Promise
  * A line in the plan's chat, so everyone sees what changed; the plan is saved even when the chat refuses. Unread for
  * the others but no phone buzz: the change has its own notice where it matters (invite_yes, plan_soon).
  */
-const tellChat = async (member: Member, plan: FriendPlan, text: string) => sendChatMessage(member, await planChatRoom(plan), text, { quiet: true }).catch(() => null);
+const tellChat = async (member: Member, plan: FriendPlan, text: string) => sendChatMessage(member, planChatRoom(plan), text, { quiet: true }).catch(() => null);
 
 /**
- * "ไปกัน" on an invitation: the member joins the plan (a challenge is joined too, a post is saved). Someone who came
- * through a LINE link, not asked in the app, follows the host so the host's posts are in their feed from the start.
+ * "ไปกัน" on an invitation. A friend asked in the app joins the plan and its room at once: the person who asked chose
+ * them. Someone who answers a link without being asked in the app (forwarded in LINE) waits for the host to let them in
+ * ("ขอไปด้วย", owner 2026-12-02): they see the plan, not its room, and nobody follows anybody because of it.
  */
-export async function answerInvite(member: Member, answer: { token?: unknown; planId?: unknown }): Promise<FriendPlan> {
+export async function answerInvite(member: Member, answer: { token?: unknown; planId?: unknown }): Promise<{ plan: FriendPlan; waiting: boolean }> {
   // A link carries its signed plan; from My Hub, a plan the member was asked to in the app
   const read = answer.token !== undefined ? readInviteToken(answer.token) : null;
   const planId = read?.kind === 'plan' ? read.planId : typeof answer.planId === 'string' ? answer.planId : '';
   const plan = planId ? await friendPlanStore.byId(planId) : null;
   if (!plan || plan.status === 'cancelled' || plan.hostId === member.id) throw new MemberAuthError('ไม่พบคำชวนนี้แล้ว', 404);
   const held = memberOf(plan, member.id);
-  // Already going (a double tap, a second tab, the notice and My Hub both): the answer stands, nothing to repeat
-  if (held?.state === 'going') return plan;
+  // Already going or already asked to come (a double tap, a second tab, the notice and My Hub both): the answer stands
+  if (held?.state === 'going' || held?.state === 'waiting') return { plan, waiting: held.state === 'waiting' };
   if (!read && held?.state !== 'invited') throw new MemberAuthError('ไม่พบคำชวนนี้แล้ว', 404);
   const host = await activeHost(plan.hostId, member);
   if (!host) throw new MemberAuthError('ไม่พบคำชวนนี้แล้ว', 404);
@@ -393,17 +384,18 @@ export async function answerInvite(member: Member, answer: { token?: unknown; pl
   // Who asked: the link's sender, or the invite notice in the app; the host when neither says otherwise
   const linkSender = read?.kind === 'plan' && read.inviterId && memberOf(plan, read.inviterId)?.state === 'going' ? await activeHost(read.inviterId, member) : null;
   const asker = linkSender ?? (read ? undefined : await askerOf(member, plan)) ?? host;
-  if (plan.targetType === 'quest' && plan.targetId) await joinQuest(member.id, plan.targetId);
-  const roomBefore = await planChatRoom(plan);
-  await friendPlanStore.setMembers(plan.id, [member.id], 'going');
-  // Came through a link without being asked in the app: the two follow each other (owner 2026-12-01), so each sees the
-  // other's posts and they can talk one to one; the person asked chose to send them the link
   if (!held) {
-    if (!member.followingIds?.includes(asker.id)) await setFollowing(member, asker.id, true).catch(() => null);
-    if (!asker.followingIds?.includes(member.id)) await setFollowing(asker, member.id, true).catch(() => null);
+    await friendPlanStore.setMembers(plan.id, [member.id], 'waiting');
+    await notifyPlanAsk(host.id, member, { place: placeWord(plan.title), path: planPath(plan), momentId: plan.momentId });
+    return { plan: (await friendPlanStore.byId(plan.id)) ?? plan, waiting: true };
   }
-  // Written by the host: the old two-person room is theirs, and someone joining through a link cannot write in it
-  await noteRoomMove(host, roomBefore, (await friendPlanStore.byId(plan.id)) ?? plan);
+  return { plan: await joinPlan(member, plan, host, asker), waiting: false };
+}
+
+/** Into the plan and its room: a challenge is joined too, a post is saved, whoever asked is credited and told */
+async function joinPlan(member: Member, plan: FriendPlan, host: Member, asker: Member): Promise<FriendPlan> {
+  if (plan.targetType === 'quest' && plan.targetId) await joinQuest(member.id, plan.targetId);
+  await friendPlanStore.setMembers(plan.id, [member.id], 'going');
   if (plan.momentId) await setSaved(member, plan.momentId, true).catch(() => null);
   // Credited to whoever asked (docs/TRACEABILITY.md), on the plan's place or challenge so a later visit keeps the credit
   const traced = plan.targetId && plan.targetType !== 'general' ? { type: plan.targetType === 'quest' ? ('challenge' as const) : plan.targetType, ref: plan.targetId } : { type: 'plan' as const, ref: plan.id };
@@ -413,6 +405,31 @@ export async function answerInvite(member: Member, answer: { token?: unknown; pl
   if (asker.id !== host.id) await notifyInviteYes(asker.id, member, yes);
   await tellChat(member, plan, plan.targetType === 'quest' ? 'ทำด้วยกันนะ!' : 'ไปด้วยนะ!');
   return (await friendPlanStore.byId(plan.id))!;
+}
+
+/**
+ * The host answers "ขอไปด้วย": `accept` lets the person into the plan and its room (they hear it); otherwise they are
+ * quietly taken off the plan. Only the host decides, and only for someone still waiting.
+ */
+export async function answerJoinAsk(host: Member, planId: string, memberId: unknown, accept: boolean): Promise<PlanView> {
+  const plan = await friendPlanStore.byId(planId);
+  if (!plan || plan.status === 'cancelled' || plan.hostId !== host.id) throw new MemberAuthError('ไม่พบแผนนี้แล้ว', 404);
+  const held = typeof memberId === 'string' ? memberOf(plan, memberId) : undefined;
+  if (!held || held.state !== 'waiting') throw new MemberAuthError('คำขอนี้ตอบไปแล้ว', 409);
+  const person = await memberRepository.findById(held.memberId);
+  if (!accept || !person || person.status !== 'active') await friendPlanStore.removeMember(plan.id, held.memberId);
+  else {
+    if (plan.targetType === 'quest' && plan.targetId) await joinQuest(person.id, plan.targetId);
+    await friendPlanStore.setMembers(plan.id, [person.id], 'going');
+    if (plan.momentId) await setSaved(person, plan.momentId, true).catch(() => null);
+    const traced = plan.targetId && plan.targetType !== 'general' ? { type: plan.targetType === 'quest' ? ('challenge' as const) : plan.targetType, ref: plan.targetId } : { type: 'plan' as const, ref: plan.id };
+    await traceAction(person, 'invite_yes', traced, { type: 'invite', ref: plan.id, creditedId: host.id });
+    await notifyPlanIn(person.id, host, { place: placeWord(plan.title), path: planChatPath(plan), momentId: plan.momentId });
+    await tellChat(person, plan, plan.targetType === 'quest' ? 'ทำด้วยกันนะ!' : 'ไปด้วยนะ!');
+  }
+  const [view] = await viewsOf(host, [(await friendPlanStore.byId(plan.id)) ?? plan]);
+  if (!view) throw new MemberAuthError('ไม่พบแผนนี้แล้ว', 404);
+  return view;
 }
 
 /**
@@ -474,6 +491,10 @@ export interface PlanView {
   invitedCount: number;
   /** The reader was asked and has not answered */
   isInvited: boolean;
+  /** The reader answered a forwarded link and waits for the host to let them in (sees the plan, not the room) */
+  isWaiting: boolean;
+  /** For the host: people waiting to be let in ("ขอไปด้วย") */
+  waiting: { id: string; name: string; avatar: string }[];
   roomId: string;
   wentByMe: boolean;
   /** Posting form at the place with a friend tagged */
@@ -534,7 +555,14 @@ async function viewsOf(member: Member, plans: FriendPlan[]): Promise<PlanView[]>
       people: shown,
       invitedCount: plan.members.filter((m) => m.state === 'invited').length,
       isInvited: mine?.state === 'invited',
-      roomId: await planChatRoom(plan),
+      isWaiting: mine?.state === 'waiting',
+      waiting: plan.hostId === member.id
+        ? plan.members.filter((m) => m.state === 'waiting').flatMap((m) => {
+            const p = people.get(m.memberId);
+            return p && p.status === 'active' && !blocked.has(p.id) ? [{ id: p.id, name: nameOf(p), avatar: p.avatarUrl ?? '' }] : [];
+          })
+        : [],
+      roomId: planChatRoom(plan),
       wentByMe: Boolean(mine?.wentAt),
       postHref: postHref(plan, friend),
       invite: plan.targetType === 'general' || !plan.targetId ? { type: 'moment', id: plan.momentId ?? '' } : { type: plan.targetType, id: plan.targetId },
@@ -548,7 +576,7 @@ async function viewsOf(member: Member, plans: FriendPlan[]): Promise<PlanView[]>
 /** The member's plans for My Hub: dated ones first by day, then the ones still being talked over, then invitations */
 export async function plansOf(member: Member): Promise<PlanView[]> {
   const views = await viewsOf(member, await friendPlanStore.ofMember(member.id));
-  const rank = (v: PlanView) => (v.isInvited ? 2 : v.date ? 0 : 1);
+  const rank = (v: PlanView) => (v.isInvited || v.isWaiting ? 2 : v.date ? 0 : 1);
   return views.sort((a, b) => rank(a) - rank(b) || (a.date && b.date ? a.date.localeCompare(b.date) : 0));
 }
 
