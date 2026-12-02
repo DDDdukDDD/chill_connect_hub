@@ -20,6 +20,14 @@ Item template:
 
 ---
 
+### BE-521 · Home: "ไปไหนดี" tab, สำหรับคุณ as a grid by a swipe to the right (owner 2026-12-03)
+- **What changed:**
+  - **Tabs:** สำหรับคุณ · **ไปไหนดี** · ความทรงจำ · ⋯. The โมเมนต์ grid showed the feed's own posts, so it is now สำหรับคุณ in another form: swipe right on the feed to see it as a grid and again to go back (`lib/useSwipeRight.ts`); ⋯ has "ดูแบบตาราง" for computers. It opens with what the feed has loaded. A swipe to the left still opens the chats. `/moments` is unchanged.
+  - **ไปไหนดี** (`HomeWhereGrid`, `lib/moments/whereToGo.ts`, `GET /api/moments/places`): moments gathered by place, one tile a place with who went, places of people the reader follows first. A ตี้ or อีเวนต์ counts for the place it was at; a name typed by hand joins the catalog place of the same name. A tile opens the moments from there with ชวนไป and ดูข้อมูลสถานที่. With fewer than 12 tiles, six published places nobody has posted from follow ("ใกล้คุณ ยังไม่มีใครไป เป็นคนแรกไหม"; the member's province). No search or filter there on purpose: that is กิจกรรม's job.
+  - **Coming back to the feed:** Next can draw the page gone back to before later `popstate` listeners run, so the feed did not always come back where it was left. `lib/cameBack.ts` listens first, loaded by the new `instrumentation-client.ts`.
+  - `MomentPhotos`: a single photo is no longer a sideways scroller, so it does not take a swipe.
+- No migration.
+
 ### BE-520 · Chat: swipe back to the feed, delete a chat from one's own list, sticker tabs (owner 2026-12-02)
 - **What changed:**
   - **Swipe back:** with the chat list open over home, a finger to the right slides it away to the feed (`SwipeToChat`); the arrow and the phone's back still work. Not inside a room.

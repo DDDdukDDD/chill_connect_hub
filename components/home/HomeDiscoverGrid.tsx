@@ -9,16 +9,20 @@ import { RetryLine } from '@/components/home/RetryLine';
 const PAGE_SIZE = 24;
 
 /**
- * Home's โมเมนต์ mode (owner 2026-11-26, was ค้นพบ): the /moments photo grid inside Home, so members browse new places and moments
- * without leaving it. Same list as /moments ทั้งหมด (popular mixed with new). /moments stays the public page for
- * visitors and search engines.
+ * สำหรับคุณ seen as a photo grid (owner 2026-12-03, BE-521; it was the โมเมนต์ tab): the same posts ranked the same way as
+ * the feed, quicker to look through. A swipe to the right on the feed opens it and another goes back. /moments stays the
+ * public page for visitors and search engines.
  */
-/** `refreshRef`: the feed's pull to refresh calls it to load the newest posts again */
-export function HomeDiscoverGrid({ onToast, refreshRef }: { onToast: (message: string) => void; refreshRef?: React.RefObject<(() => Promise<void>) | null> }) {
-  const [moments, setMoments] = useState<FeedItem[]>([]);
-  const [page, setPage] = useState(0);
-  const [cursor, setCursor] = useState<string | undefined>();
-  const [hasMore, setHasMore] = useState(true);
+/**
+ * `start`: what the feed has loaded when the grid first opens, so it shows at once and goes on from there.
+ * `refreshRef`: the feed's pull to refresh calls it to load the newest posts again
+ */
+export function HomeDiscoverGrid({ start, onToast, refreshRef }: { start?: { moments: FeedItem[]; page: number; cursor?: string; hasMore: boolean }; onToast: (message: string) => void; refreshRef?: React.RefObject<(() => Promise<void>) | null> }) {
+  const [moments, setMoments] = useState<FeedItem[]>(() => start?.moments.filter((m) => m.images?.[0]) ?? []);
+  const [page, setPage] = useState(start?.page ?? 0);
+  const [cursor, setCursor] = useState(start?.cursor);
+  const [hasMore, setHasMore] = useState(start?.hasMore ?? true);
+  const started = useRef(Boolean(start));
   const [isLoading, setIsLoading] = useState(false);
   // The last load failed: a ลองใหม่ line instead of stopping quietly (or a skeleton forever on the first page)
   const [failed, setFailed] = useState(false);
@@ -29,7 +33,7 @@ export function HomeDiscoverGrid({ onToast, refreshRef }: { onToast: (message: s
     setIsLoading(true);
     setFailed(false);
     try {
-      const params = new URLSearchParams({ tab: 'mix', limit: String(PAGE_SIZE), page: String(nextPage), ...(after ? { cursor: after } : {}) });
+      const params = new URLSearchParams({ tab: 'foryou', limit: String(PAGE_SIZE), page: String(nextPage), ...(after ? { cursor: after } : {}) });
       const json = await fetch(`/api/moments?${params}`, { cache: 'no-store' }).then((res) => {
         if (!res.ok) throw new Error(`moments ${res.status}`);
         return res.json();
@@ -49,7 +53,7 @@ export function HomeDiscoverGrid({ onToast, refreshRef }: { onToast: (message: s
   }, []);
 
   useEffect(() => {
-    void load(1);
+    if (!started.current) void load(1);
   }, [load]);
   useEffect(() => {
     if (!refreshRef) return;

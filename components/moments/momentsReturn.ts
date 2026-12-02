@@ -1,3 +1,4 @@
+import { cameBackAt } from '@/lib/cameBack';
 import type { FeedItem } from '@/lib/moments/service';
 
 /**
@@ -13,15 +14,8 @@ const RETURN_WINDOW_MS = 15_000;
 
 // The browser's Back (or Forward) from any page counts as a way back, so a feed left through a profile, a place or a
 // tag link comes back where it was too; the saved URL still has to match, so other pages are never touched
-if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', () => {
-    try {
-      sessionStorage.setItem(RETURNING_KEY, String(Date.now()));
-    } catch {
-      // nothing to put back then
-    }
-  });
-}
+// (lib/cameBack.ts). Each way back is used once
+let usedBackAt = 0;
 
 export interface ShowcaseSnapshot {
   /** /moments with its tab, e.g. /moments?type=spot */
@@ -97,6 +91,10 @@ export function takeShowcase(url: string): ShowcaseSnapshot | null {
     sessionStorage.removeItem(RETURNING_KEY);
   } catch {
     return null;
+  }
+  if (cameBackAt() > usedBackAt) {
+    usedBackAt = cameBackAt();
+    returning = Math.max(returning, usedBackAt);
   }
   if (Date.now() - returning > RETURN_WINDOW_MS) return null;
   const snapshot = read();
