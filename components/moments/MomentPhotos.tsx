@@ -141,7 +141,7 @@ export function MomentPhotos({ images, video, ratio, alt, onOpen, onDoubleTap, b
             const next = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
             if (next !== index) setIndex(next);
           }}
-          className="absolute inset-0 flex overflow-x-auto snap-x snap-mandatory no-scrollbar overscroll-x-contain"
+          className={`absolute inset-0 flex ${images.length > 1 ? 'overflow-x-auto snap-x snap-mandatory no-scrollbar overscroll-x-contain' : 'overflow-hidden touch-pan-y touch-pinch-zoom'}`}
         >
           {images.map((src, i) => (
             <button

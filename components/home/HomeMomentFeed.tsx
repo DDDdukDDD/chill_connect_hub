@@ -9,7 +9,7 @@ import { PullToRefresh } from '@/components/home/PullToRefresh';
 import Link from 'next/link';
 import { TaggedFriends } from '@/components/moments/TaggedFriends';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Flag, Image as ImageIcon, Link2, MoreHorizontal, Pencil, Route, Send, Tag, Trash2, UserMinus, Video, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Flag, GalleryVertical, Image as ImageIcon, LayoutGrid, Link2, MoreHorizontal, Pencil, Route, Send, Tag, Trash2, UserMinus, Video, X } from 'lucide-react';
 import { InviteIcon } from '@/components/icons/InviteIcon';
 import { ClosedOptionsLine } from '@/components/moments/ClosedOptionsLine';
 import { CommentIcon, LikeIcon, SaveIcon, SendIcon } from '@/components/icons/ActionIcons';
@@ -29,6 +29,8 @@ import { recall, remember } from '@/lib/clientMemory';
 import { COMPOSE_EVENT, HOME_AGAIN_EVENT, MOMENT_POSTED_EVENT, takePosted } from '@/lib/homeAgain';
 import { HomeDiscoverGrid } from '@/components/home/HomeDiscoverGrid';
 import { HomeMemoriesGrid } from '@/components/home/HomeMemoriesGrid';
+import { HomeWhereGrid } from '@/components/home/HomeWhereGrid';
+import { useSwipeRight } from '@/lib/useSwipeRight';
 import { RetryLine } from '@/components/home/RetryLine';
 import { flushSeen, watchSeen } from '@/lib/moments/seenTracker';
 import { targetLiveText } from '@/components/moments/targetLiveText';
@@ -64,10 +66,12 @@ const TARGETS = MOMENT_TARGETS;
 // and code that still name them
 // Since 2026-11-29 (owner): สำหรับคุณ · โมเมนต์ · ความทรงจำ · ⋯, the ⋯ holding ติดตาม, ของคุณ and ที่บันทึก. ติดตาม went
 // into the ⋯ while few members follow anyone (it was mostly empty); bring it back out as follows grow
-export type FeedView = 'foryou' | 'discover' | 'memories' | 'all' | 'following' | 'saved' | 'mine';
+// Since 2026-12-03 (owner, BE-521): สำหรับคุณ · ไปไหนดี · ความทรงจำ · ⋯. The โมเมนต์ grid showed the feed's own posts, so it
+// is no tab of its own now: 'discover' is สำหรับคุณ seen as a grid, reached by a swipe to the right (and from the ⋯)
+export type FeedView = 'foryou' | 'discover' | 'where' | 'memories' | 'all' | 'following' | 'saved' | 'mine';
 const TABS: [FeedView, string][] = [
   ['foryou', 'สำหรับคุณ'],
-  ['discover', 'โมเมนต์'],
+  ['where', 'ไปไหนดี'],
   ['memories', 'ความทรงจำ'],
 ];
 const MORE: [FeedView, string][] = [
@@ -83,12 +87,15 @@ interface ModeSpot {
   anchorId?: string;
   anchorTop?: number;
 }
-/** The grid modes: their own lists (HomeDiscoverGrid, HomeMemoriesGrid), not the feed's */
-const isGrid = (view: FeedView) => view === 'discover' || view === 'memories';
+/** The grid modes: their own lists (HomeDiscoverGrid, HomeWhereGrid, HomeMemoriesGrid), not the feed's */
+export const isGrid = (view: FeedView) => view === 'discover' || view === 'where' || view === 'memories';
+/** The tab a view belongs to: the grid is สำหรับคุณ in another form */
+const tabOf = (view: FeedView): FeedView => (view === 'discover' ? 'foryou' : view);
 /** Views of one's own: no Circles row above them */
 const PERSONAL: Partial<Record<FeedView, string>> = { saved: 'ที่บันทึก', mine: 'ของคุณ' };
 const EMPTY: Record<FeedView, string> = {
   memories: '',
+  where: '',
   foryou: 'ยังไม่มีโมเมนต์ ออกไปเที่ยวแล้วมาเล่าให้เพื่อนๆ ฟังกัน',
   discover: 'ยังไม่มีโมเมนต์ ออกไปเที่ยวแล้วมาเล่าให้เพื่อนๆ ฟังกัน',
   all: 'ยังไม่มีโมเมนต์ ออกไปเที่ยวแล้วมาเล่าให้เพื่อนๆ ฟังกัน',
@@ -830,9 +837,12 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
   const showGrid = gridOpened || sort === 'discover';
   const [memoriesOpened, setMemoriesOpened] = useState(sort === 'memories');
   const showMemories = memoriesOpened || sort === 'memories';
+  const [whereOpened, setWhereOpened] = useState(sort === 'where');
+  const showWhere = whereOpened || sort === 'where';
   useEffect(() => {
     if (sort === 'discover') setGridOpened(true);
     if (sort === 'memories') setMemoriesOpened(true);
+    if (sort === 'where') setWhereOpened(true);
   }, [sort]);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -902,6 +912,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
   // ค้นพบ's grid hands its own reload here, for the pull to refresh
   const gridRefresh = useRef<(() => Promise<void>) | null>(null);
   const memoriesRefresh = useRef<(() => Promise<void>) | null>(null);
+  const whereRefresh = useRef<(() => Promise<void>) | null>(null);
   const reload = useCallback(
     (which: FeedView) => {
       // The current list stays on screen until the new one arrives
@@ -1038,6 +1049,10 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
     // 72 px: about the height of the top bar, which comes back on the way up
     if (top < 0) window.scrollTo({ top: Math.max(0, top + window.scrollY - 72), behavior: 'instant' });
   };
+  // A swipe to the right turns สำหรับคุณ from the feed to the grid and back (owner 2026-12-03); to the left is the chats
+  const looksRef = useRef<HTMLDivElement>(null);
+  const switchLook = () => pickMode(sort === 'discover' ? 'foryou' : 'discover');
+  useSwipeRight(looksRef, switchLook, tabOf(sort) === 'foryou');
   // The next page loads about three posts before the end, so a quick thumb never meets the bottom of the list (or the footer jumping away under it)
   useEffect(() => {
     const target = sentinelRef.current;
@@ -1297,6 +1312,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
           // The Circles row too: a friend's new memory shows after the pull (it only refreshed the posts before)
           setCirclesVersion((v) => v + 1);
           if (sort === 'discover') return gridRefresh.current?.() ?? Promise.resolve();
+          if (sort === 'where') return whereRefresh.current?.() ?? Promise.resolve();
           if (sort === 'memories') return memoriesRefresh.current?.() ?? Promise.resolve();
           return reload(sort).then((ok) => {
             if (!ok && moments.length > 0) showToast('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้งนะ');
@@ -1336,13 +1352,13 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
               key={value}
               type="button"
               onClick={() => pickMode(value)}
-              aria-pressed={sort === value}
+              aria-pressed={tabOf(sort) === value}
               className={`relative flex-1 sm:flex-none sm:px-5 h-11 text-[15px] whitespace-nowrap cursor-pointer transition-colors ${
-                sort === value ? 'font-semibold text-slate-900' : 'font-medium text-slate-500 hover:text-slate-800'
+                tabOf(sort) === value ? 'font-semibold text-slate-900' : 'font-medium text-slate-500 hover:text-slate-800'
               }`}
             >
               {label}
-              {sort === value && <span className="absolute inset-x-6 sm:inset-x-4 -bottom-px h-0.5 rounded-full bg-slate-900" aria-hidden="true" />}
+              {tabOf(sort) === value && <span className="absolute inset-x-6 sm:inset-x-4 -bottom-px h-0.5 rounded-full bg-slate-900" aria-hidden="true" />}
             </button>
           ))}
           <div ref={moreRef} className="relative ml-auto shrink-0">
@@ -1372,7 +1388,25 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
               );
             })()}
             {moreOpen && (
-              <div role="menu" aria-label="มุมมองอื่น" className="absolute right-0 top-full z-40 mt-1 w-44 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+              <div role="menu" aria-label="มุมมองอื่น" className="absolute right-0 top-full z-40 mt-1 w-48 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                {/* The swipe's other way in: computers have none, and it tells phones about it */}
+                {tabOf(sort) === 'foryou' && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      switchLook();
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-[15px] font-medium text-slate-700 cursor-pointer transition-colors hover:bg-slate-50"
+                  >
+                    {sort === 'discover' ? <GalleryVertical className="w-[18px] h-[18px] shrink-0" aria-hidden="true" /> : <LayoutGrid className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />}
+                    <span>
+                      {sort === 'discover' ? 'ดูแบบฟีด' : 'ดูแบบตาราง'}
+                      <span className="block text-xs font-normal text-slate-500 lg:hidden">หรือปัดขวาที่ฟีด</span>
+                    </span>
+                  </button>
+                )}
                 {MORE.map(([value, label]) => (
                   <button
                     key={value}
@@ -1443,9 +1477,21 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
         </div>
       )}
 
+      {showWhere && (
+        <div hidden={sort !== 'where'}>
+          <HomeWhereGrid
+            active={sort === 'where'}
+            onToast={showToast}
+            refreshRef={whereRefresh}
+            onLeave={() => saveFeedReturn({ url: window.location.pathname, momentId: '', moments: [], page: 1, hasMore: false, scrollY: window.scrollY, view: 'where' })}
+          />
+        </div>
+      )}
+      {/* สำหรับคุณ in both its forms, and the ⋯ views. The least height lets a short list take the swipe on the empty part too */}
+      <div ref={looksRef} className={`touch-pan-y touch-pinch-zoom ${tabOf(sort) === 'foryou' ? 'min-h-[60dvh]' : ''}`}>
       {showGrid && (
         <div hidden={sort !== 'discover'}>
-          <HomeDiscoverGrid onToast={showToast} refreshRef={gridRefresh} />
+          <HomeDiscoverGrid start={loadedView === 'foryou' && moments.length > 0 ? { moments, page, cursor, hasMore } : undefined} onToast={showToast} refreshRef={gridRefresh} />
         </div>
       )}
       {showMemories && (
@@ -1493,6 +1539,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
           {moreFailed && !isLoadingMore && <RetryLine onRetry={() => setMoreFailed(false)} />}
         </>
       )}
+      </div>
 
       {isComposerOpen && (
         <MomentComposer

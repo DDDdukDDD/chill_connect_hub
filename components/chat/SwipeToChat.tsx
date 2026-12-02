@@ -7,26 +7,10 @@ import { ChatList, NewChatButton, NewChatSheet } from '@/components/chat/ChatScr
 import { useMemberSession } from '@/lib/useMemberSession';
 import { isStoreApp } from '@/lib/appClient';
 import { useChatInbox } from '@/lib/useChatInbox';
+import { scrollsSideways, SWIPE_AT, SWIPE_EDGE, SWIPE_LOCK } from '@/lib/useSwipeRight';
 
-/** How far a swipe must travel, and how sideways it must be, before it counts */
-const OPEN_AT = 80;
-const LOCK_AT = 12;
-/** A swipe starting this close to the left edge is the phone's own "back" (the iPhone app has none, so there it counts) */
-const EDGE = 24;
 /** The panel's slide, in step with duration-200 below */
 const SLIDE_MS = 200;
-
-/** Something under the finger that scrolls sideways itself (Circles, rows of cards, a post's photos) keeps the swipe */
-function scrollsSideways(target: EventTarget | null): boolean {
-  for (let el = target instanceof Element ? target : null; el && el !== document.body; el = el.parentElement) {
-    if (el.closest('[data-no-swipe], input, textarea, select, [contenteditable="true"]')) return true;
-    if (el.scrollWidth > el.clientWidth + 4) {
-      const overflow = getComputedStyle(el).overflowX;
-      if (overflow === 'auto' || overflow === 'scroll') return true;
-    }
-  }
-  return false;
-}
 
 /**
  * Swipe the home feed to the left to open the chats, as in IG (friend chat round 2, owner 2026-12-01). The list slides
@@ -89,7 +73,8 @@ export function SwipeToChat() {
     const onStart = (e: TouchEvent) => {
       if (!phone.matches || roomRef.current || e.touches.length !== 1) return (start.current = null);
       const t = e.touches[0];
-      const atEdge = t.clientX < EDGE && !(openRef.current && isStoreApp());
+      // The iPhone app has no back of its own at the edge, so there the edge counts
+      const atEdge = t.clientX < SWIPE_EDGE && !(openRef.current && isStoreApp());
       // Open, the panel is itself a dialog: only one on top of it (ทักเพื่อน, ลบแชต) or a row showing "ลบ" keeps the swipe
       const inTheWay = openRef.current ? '[data-dialog-shell], [data-chat-row-open]' : '[role="dialog"], [data-dialog-shell]';
       const skip = atEdge || scrollsSideways(e.target) || Boolean(document.querySelector(inTheWay));
@@ -100,7 +85,7 @@ export function SwipeToChat() {
       if (!s || s.skip) return;
       const dx = e.touches[0].clientX - s.x;
       const dy = e.touches[0].clientY - s.y;
-      if (!s.axis && (Math.abs(dx) > LOCK_AT || Math.abs(dy) > LOCK_AT)) s.axis = Math.abs(dx) > Math.abs(dy) * 1.5 && (openRef.current ? dx > 0 : dx < 0) ? 'x' : 'y';
+      if (!s.axis && (Math.abs(dx) > SWIPE_LOCK || Math.abs(dy) > SWIPE_LOCK)) s.axis = Math.abs(dx) > Math.abs(dy) * 1.5 && (openRef.current ? dx > 0 : dx < 0) ? 'x' : 'y';
       if (s.axis === 'x') setDrag(openRef.current ? Math.max(0, dx) : Math.min(0, dx));
     };
     const onEnd = (e: TouchEvent) => {
@@ -111,14 +96,14 @@ export function SwipeToChat() {
       setDrag(null);
       if (openRef.current) {
         // Slide away at once; the history step follows (the same one the arrow and the phone's back use)
-        if (e.type === 'touchend' && dx > OPEN_AT && (window.history.state as { chatPanel?: string } | null)?.chatPanel === 'list') {
+        if (e.type === 'touchend' && dx > SWIPE_AT && (window.history.state as { chatPanel?: string } | null)?.chatPanel === 'list') {
           setClosing(true);
           setOpen(false);
           window.history.back();
         }
         return;
       }
-      if (dx < -OPEN_AT) {
+      if (dx < -SWIPE_AT) {
         window.history.pushState({ ...(window.history.state ?? {}), chatPanel: 'list' }, '');
         setOpen(true);
       }

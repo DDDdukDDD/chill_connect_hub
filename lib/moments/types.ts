@@ -237,7 +237,25 @@ export interface HashtagUse {
   weekAuthors: number;
 }
 
+/** A public post that says where it was, for Home's "ไปไหนดี" (lib/moments/whereToGo.ts) */
+export interface PlacePost {
+  id: string;
+  authorId: string | null;
+  authorName: string;
+  authorAvatar: string;
+  createdAt: string;
+  /** The first photo, or the clip's cover */
+  image: string;
+  /** The place in our catalog: the post's own, or the one its ตี้ or อีเวนต์ was at */
+  spotId?: string;
+  /** Where it was in words, as typed or as the ตี้ or อีเวนต์ has it */
+  placeText: string;
+  sharesOff: boolean;
+}
+
 export interface MomentRepository {
+  /** The newest public posts that say where they were, at most `limit` */
+  placePosts(limit: number): Promise<PlacePost[]>;
   feed(query: MomentFeedQuery): Promise<MomentFeedPage>;
   forYouPool(query: ForYouPoolQuery): Promise<ForYouPoolPost[]>;
   /** Authors whose posts the member liked or commented on in the last 90 days: author id → how many times */
