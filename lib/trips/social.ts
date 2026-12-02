@@ -18,6 +18,8 @@ export interface TripCommentView {
   text: string;
   timeAgo: string;
   createdAt: string;
+  /** The reader wrote it: anyone else's may be reported */
+  isMine: boolean;
   /** The reader wrote it, or owns the trip: they may delete it */
   canDelete: boolean;
 }
@@ -68,6 +70,7 @@ export async function tripComments(id: string, viewer: Member | null): Promise<T
         text: r.body as string,
         timeAgo: thaiTimeAgo(createdAt),
         createdAt,
+        isMine: viewer?.id === who.id,
         canDelete: Boolean(viewer && (viewer.id === who.id || viewer.id === trip.authorId)),
       };
     });
@@ -85,7 +88,25 @@ export async function addTripComment(member: Member, id: string, input: unknown)
     returning created_at`;
   await notifyTrip('trip_comment', trip.authorId, member, trip, { id: commentId, text });
   const createdAt = new Date(row.created_at as string).toISOString();
-  return { id: commentId, author: { id: member.id, name: member.displayName, ...(member.avatarUrl ? { avatar: member.avatarUrl } : {}) }, text, timeAgo: thaiTimeAgo(createdAt), createdAt, canDelete: true };
+  return { id: commentId, author: { id: member.id, name: member.displayName, ...(member.avatarUrl ? { avatar: member.avatarUrl } : {}) }, text, timeAgo: thaiTimeAgo(createdAt), createdAt, isMine: true, canDelete: true };
+}
+
+/** A comment a member reports ("tripId/commentId"), only if they can read it; null otherwise */
+export async function tripCommentOfReport(reporter: Member, targetId: string): Promise<{ text: string; authorId: string; tripTitle: string } | null> {
+  const [tripId, commentId] = targetId.split('/');
+  const trip = await publishedTripFor(tripId, reporter);
+  if (!trip || !/^[0-9a-f-]{36}$/i.test(commentId ?? '')) return null;
+  const [row] = await sql()`
+    select c.body, m.legacy_id as author from app.trip_comments c join app.members m on m.id = c.member_id
+    where c.id = ${commentId} and c.trip_id = ${tripId}`;
+  return row ? { text: row.body as string, authorId: row.author as string, tripTitle: trip.title } : null;
+}
+
+/** Staff delete a reported comment */
+export async function removeTripCommentAsStaff(targetId: string): Promise<void> {
+  const commentId = targetId.slice(targetId.lastIndexOf('/') + 1);
+  await sql()`delete from app.trip_comments where id::text = ${commentId}`;
+  await removeNotifications({ commentId, types: ['trip_comment'] });
 }
 
 /** The writer, or the trip's author, deletes a comment */

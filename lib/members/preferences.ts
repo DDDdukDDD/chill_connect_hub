@@ -8,7 +8,7 @@ import type { MemberConsent, MemberPreferences } from './types';
  */
 
 /** Bump when the terms or privacy text changes in a way members must accept again */
-export const TERMS_VERSION = '2026-10-draft';
+export const TERMS_VERSION = '2026-12-02';
 export const MIN_MEMBER_AGE = 18;
 
 const INTENTS = ['member', 'host', 'venue', 'organizer'] as const;

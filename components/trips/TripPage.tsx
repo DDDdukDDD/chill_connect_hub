@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Footprints, Lock, MapPin, Pencil, Play, Share2, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { TripCardButton, TripComments, TripCommentsLink, TripLikeButton } from '@/components/trips/TripSocial';
+import { TripCardButton, TripComments, TripCommentsLink, TripLikeButton, TripReportButton } from '@/components/trips/TripSocial';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
 import { TripPlayer } from '@/components/trips/TripPlayer';
 import { shareTrip } from '@/lib/trips/share';
@@ -162,6 +162,7 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
               <TripLikeButton key={`${likes.liked}-${likes.likeCount}`} trip={{ ...fullTrip, ...likes }} chrome={{ isLoggedIn, requireLogin, showToast }} onChange={(liked, likeCount) => setLikes({ liked, likeCount })} />
               <TripCommentsLink count={fullTrip.commentCount} />
               {!leg && <TripCardButton trip={fullTrip} onToast={showToast} />}
+              {!fullTrip.isOwner && <TripReportButton trip={fullTrip} chrome={{ isLoggedIn, requireLogin, showToast }} />}
             </div>
           )}
 
