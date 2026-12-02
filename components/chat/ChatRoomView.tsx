@@ -329,7 +329,7 @@ function StickerPanel({ onPick, disabled }: { onPick: (id: string) => void; disa
   const pack = STICKER_PACKS.find((p) => p.id === packId) ?? STICKER_PACKS[0];
   return (
     <div className="shrink-0 bg-white border-t border-slate-200" aria-label="สติกเกอร์">
-      <div role="tablist" aria-label="ชุดสติกเกอร์" className="flex gap-1 px-2 pt-2 overflow-x-auto no-scrollbar">
+      <div role="tablist" aria-label="ชุดสติกเกอร์" className="flex gap-1.5 p-2 border-b border-slate-100 overflow-x-auto no-scrollbar">
         {STICKER_PACKS.map((p) => (
           <button
             key={p.id}
@@ -338,7 +338,7 @@ function StickerPanel({ onPick, disabled }: { onPick: (id: string) => void; disa
             aria-selected={p.id === pack.id}
             aria-label={p.name}
             onClick={() => setPackId(p.id)}
-            className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center cursor-pointer ${p.id === pack.id ? 'bg-blue-50 ring-2 ring-[#2563EB]/40' : 'hover:bg-slate-100'}`}
+            className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center cursor-pointer ${p.id === pack.id ? 'bg-blue-50 ring-2 ring-inset ring-[#2563EB]/40' : 'hover:bg-slate-100'}`}
           >
             <img src={packTabSrc(p.id)} alt="" className="w-8 h-8" />
           </button>

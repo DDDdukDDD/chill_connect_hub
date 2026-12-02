@@ -307,6 +307,53 @@ export async function deleteTrip(member: Member, id: string): Promise<void> {
   await deleteMemberUploads(files.flatMap((f) => [f.media_url, f.poster_url ?? undefined]), []).catch((error) => console.error('[trips] file cleanup failed', error));
 }
 
+/** Account deletion: the files a member picked for their trips (photos of posts are deleted with the posts) */
+export async function tripFilesOf(memberId: string): Promise<string[]> {
+  if (!TRIPS_ENABLED) return [];
+  const db = sql();
+  const files = await db<{ media_url: string; poster_url: string | null }[]>`
+    select i.media_url, i.poster_url from app.trip_items i join app.trips t on t.id = i.trip_id
+    where t.author_id = ${memberRow(db, memberId)} and i.moment_id is null`;
+  return files.flatMap((f) => (f.poster_url ? [f.media_url, f.poster_url] : [f.media_url]));
+}
+
+export interface StaffTripView {
+  id: string;
+  title: string;
+  intro: string;
+  status: TripStatus;
+  items: { id: string; kind: 'photo' | 'video'; mediaUrl: string; picture: string; caption: string }[];
+}
+
+/** A reported trip for staff, whoever it is shown to (lib/social/contentReports.ts ties it to a report) */
+export async function tripForStaff(id: string): Promise<StaffTripView | null> {
+  if (!TRIPS_ENABLED) return null;
+  const row = await tripRow(id);
+  if (!row || row.status === 'removed') return null;
+  const items = await sql()`
+    select id, kind, media_url, poster_url, caption from app.trip_items where trip_id = ${id} and not hidden order by taken_local, created_at`;
+  return {
+    id,
+    title: row.title as string,
+    intro: row.intro as string,
+    status: row.status as TripStatus,
+    items: items.map((i) => ({ id: i.id, kind: i.kind, mediaUrl: i.media_url, picture: i.poster_url ?? i.media_url, caption: i.caption })),
+  };
+}
+
+/**
+ * Staff hide a trip: only its author still sees it, and cannot publish it again. Taken back, it returns as a draft for
+ * its author to publish: it may have been taken down by them before staff hid it.
+ */
+export async function setTripHiddenByStaff(id: string, hidden: boolean): Promise<boolean> {
+  if (!TRIPS_ENABLED || !UUID.test(id)) return false;
+  const db = sql();
+  const rows = hidden
+    ? await db`update app.trips set status = 'hidden', updated_at = now() where id = ${id} and status in ('published', 'draft') returning 1`
+    : await db`update app.trips set status = 'draft', updated_at = now() where id = ${id} and status = 'hidden' returning 1`;
+  return rows.length > 0;
+}
+
 function cleanItem(input: NewTripItem): NewTripItem {
   const mediaUrl = typeof input.mediaUrl === 'string' ? input.mediaUrl : '';
   const folder = ownUploadFolder(mediaUrl);

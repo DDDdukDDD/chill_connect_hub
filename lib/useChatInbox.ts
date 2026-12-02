@@ -67,6 +67,14 @@ export function markInboxRoomRead(roomId: string): void {
   emit();
 }
 
+/** A chat the member just deleted leaves the list at once */
+export function dropInboxRoom(roomId: string): void {
+  if (!state) return;
+  const rooms = state.data.rooms.filter((r) => r.roomId !== roomId);
+  state = { ...state, data: { rooms, unread: rooms.reduce((sum, r) => sum + (r.muted ? 0 : r.unread), 0), loaded: true } };
+  emit();
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);

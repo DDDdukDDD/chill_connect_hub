@@ -34,7 +34,7 @@ Capacitor 8's CLI needs Node 22; this computer has Node 20, so run it as `npx -y
 4. **Native push** (App Review 4.2): built as BE-428. The page asks iOS through Capacitor PushNotifications (`lib/appClient.ts`: the same switch in settings), `AppDelegate.swift` hands the token over, `POST /api/push { apns }` keeps it in `app.push_subscriptions` as `apns:<token>` (no migration), and `sendPush` (`lib/social/push.ts`) sends those through APNs over HTTP/2 (`lib/social/apns.ts`). A tapped notice opens its `url`. `App.entitlements` (aps-environment production) is set on the target, and the workflow signs the unsigned archive ad hoc with it so Apple's re-signing keeps push. Needs owner step 7 below.
 5. **Share** through the native sheet: built as BE-428. Inside the app `navigator.share` is pointed at Capacitor Share once at start (`installNativeShareSheet`), so every share button opens the iOS sheet; a closed sheet is an AbortError as before.
 6. **Account deletion**: profile menu → ตั้งค่าบัญชี → **ลบบัญชี** (its own link since BE-428) → the "ข้อมูลของฉัน" part → delete and confirm. Since BE-427 it also revokes the Sign in with Apple token.
-7. **Store listing**: screenshots (6.7" and 6.1"), Thai description, privacy policy URL (`/privacy`), privacy "nutrition label", age rating, a demo account for App Review.
+7. **Store listing**: everything to paste into App Store Connect is in [APP_STORE_LISTING.md](APP_STORE_LISTING.md): texts, age rating, privacy label, demo account steps, review notes, screenshot sizes, and what to fix before submitting.
 
 ## Try on an iPhone (TestFlight)
 

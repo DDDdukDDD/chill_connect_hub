@@ -20,6 +20,24 @@ Item template:
 
 ---
 
+### BE-520 · Chat: swipe back to the feed, delete a chat from one's own list, sticker tabs (owner 2026-12-02)
+- **What changed:**
+  - **Swipe back:** with the chat list open over home, a finger to the right slides it away to the feed (`SwipeToChat`); the arrow and the phone's back still work. Not inside a room.
+  - **Delete a chat** (migration **0078**: `chat_room_members.cleared_at`): drag a row to the left for "ลบ" (phones), or the bin on hover (mouse), then confirm. Own side only, as in LINE: the others keep theirs, the member stays in the plan or ตี้, and the next message brings the room back without the old ones.
+  - **"ทักเพื่อน":** the pen icon at the top right of the chat list is now a button with words (`NewChatButton`), and the friend picker it opens has the same title (was "แชตใหม่").
+  - **Sticker tabs:** the picked tab's frame was cut off at the edges; it now sits inside, with space under the row.
+- **What to do about it:** run **0078** on live before the merge: without it the chat list and every room fail. (0077 is the office notebook's, BE-519.)
+
+### BE-519 · App Store review: memories can be reported, terms and policy final, listing ready (BE-504, owner 2026-12-02)
+- **What changed:**
+  - **Reports on memories** (migration **0077**: `content_reports.target_type` adds `trip`, `trip_comment`): "รายงาน" beside a memory's buttons and a flag on each comment someone else wrote. New reason `bad_image` (รูปหรือคลิปไม่เหมาะสม) for memories and chat messages. Staff open the photos from the report (a memory may be for followers only; each look is in the audit log), hide the memory, or give it back as a draft.
+  - **Fixed on the way:** reports on ตี้ questions were saved but never reached the staff list on Postgres (`question` was missing from the query in `lib/social/stores.ts`). Old ones show up now.
+  - **Account deletion** also deletes the photos and clips picked for memories (`tripFilesOf`); before, files in the `trips` folder stayed.
+  - **Terms and policy** (`TermsPrivacyModal`): no more "ฉบับร่าง", `TERMS_VERSION` = `2026-12-02`; chat, memories, rounded photo locations, push and OpenStreetMap added; Apple and Google are not sponsors. Existing members are not asked to accept again. A lawyer has still not read it.
+  - **Listing:** [APP_STORE_LISTING.md](APP_STORE_LISTING.md) has all texts, age answers, privacy label, demo account steps and review notes; the Data safety table in [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md) has the same new rows.
+  - Checked: 41 API checks on a throwaway local Postgres with all migrations (report rules, staff view, hide, give back, file gone after deletion), screenshots at 390 and 1280.
+- **What to do about it:** run **0077** on live with or before the merge (LAUNCH_CHECKLIST 5.4). If Data safety was already sent to Play, add the new rows there.
+
 ### BE-518 · One room per plan, "ขอไปด้วย", stickers, UX walk fixes, notifications on by default (owner 2026-12-02)
 - **What changed:**
   - **One room per plan** (owner 2026-12-02): `planChatRoom` is always `plan~<id>`; no more pair room for a plan of two, no room move, no "คุยต่อในห้องแผน" note. Rooms from plans, ตี้ and อีเวนต์ groups need no follow; only the two-person room does. A friend asked in the app still gets the plan as a card in the pair chat.

@@ -65,7 +65,7 @@ in no ตี้ (the open ones are real) and no campaign. Use it for App Review 
 `Open the app > เข้าสู่ระบบ (top right) > อีเมล > enter the email and password above. The account has finished onboarding; no code or second step is needed.`
 After each review, check the account for posts or comments the reviewers left.
 
-**Ads:** No. There is no ad SDK and the site shows no ads.
+**Ads:** No, only while no paid sponsored card (`app.sponsored_slots`, set in `/admin`) is running. There is no ad SDK.
 
 **Content rating** (IARC questionnaire): category **Social Networking, Forums, Blogs and User-Generated Content**.
 - Users can interact or exchange content: **Yes** (posts, comments, group chat). Moderation: report and block on every
@@ -106,13 +106,16 @@ Nothing is used for advertising or sold.
 | Personal info → User IDs | Yes (member id; LINE/Google/Apple/Facebook id when used) | Required | Account management |
 | Personal info → Phone number | Yes, only when a host verifies a phone | Optional | Fraud prevention, security and compliance |
 | Personal info → Other info | Yes (year of birth, gender, province, bio, job, area) | Optional | Personalization, App functionality |
+| Personal info → Sexual orientation | Yes (the optional gender question offers "LGBTQ+"; added 2026-12-02) | Optional | App functionality |
+| Location → Approximate location | Yes (where a memory's photos were taken, rounded to about 1 km; added 2026-12-02) | Optional | App functionality |
 | Location → Precise location | Yes, **processed ephemerally** (only the distance to the place is kept) | Optional | App functionality, Fraud prevention (proof of being at a place for a moment or challenge) |
-| Messages → Other in-app messages | Yes (group chat, ตี้ questions) | Optional | App functionality |
-| Photos and videos → Photos, Videos | Yes (moments, avatars, clips) | Optional | App functionality |
+| Messages → Other in-app messages | Yes (group chat, one-to-one chat, ตี้ questions) | Optional | App functionality |
+| Photos and videos → Photos, Videos | Yes (moments, avatars, clips, memories, chat photos) | Optional | App functionality |
 | App activity → App interactions | Yes (joins, saves, follows, Circle opens, where a join came from) | Required | App functionality, Analytics, Personalization |
 | App activity → Other user-generated content | Yes (captions, comments, reviews, reports) | Optional | App functionality |
 | Device or other IDs | Yes (the push notification address, when notifications are on) | Optional | App functionality |
-| Financial info, Health and fitness, Contacts, Calendar, Web browsing, Files and docs, Audio (beyond a clip's own sound), App info and performance | No | – | – |
+| App info and performance → Diagnostics | Yes (page speed, without account or cookies: Vercel Speed Insights; added 2026-12-02) | Required | Analytics |
+| Financial info, Health and fitness, Contacts, Calendar, Web browsing, Files and docs, Audio (beyond a clip's own sound) | No | – | – |
 
 Check before submitting:
 - If a crash, analytics or ad tool is added later, update this table and the App Store one.

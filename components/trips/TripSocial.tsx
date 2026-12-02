@@ -3,7 +3,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Heart, ImageDown, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react';
+import { Flag, Heart, ImageDown, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react';
+import { ReportSafetyModal } from '@/components/ReportSafetyModal';
 import { avatarImage } from '@/lib/optimizedImage';
 import { MAX_TRIP_COMMENT, type TripView } from '@/lib/trips/story';
 import type { TripCommentView } from '@/lib/trips/social';
@@ -74,10 +75,28 @@ export function TripCardButton({ trip, onToast, className = '' }: { trip: TripVi
   );
 }
 
+/** Reports the memory to staff (App Review 1.2, BE-519). Not for its author */
+export function TripReportButton({ trip, chrome }: { trip: TripView; chrome: Chrome }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => (chrome.isLoggedIn ? setOpen(true) : chrome.requireLogin('รายงานความทรงจำนี้'))}
+        className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-2 text-sm font-semibold text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline"
+      >
+        <Flag className="size-4" aria-hidden /> รายงาน
+      </button>
+      <ReportSafetyModal isOpen={open} onClose={() => setOpen(false)} targetType="trip" targetId={trip.id} targetTitle={`${trip.title} · ${trip.author.name}`} />
+    </>
+  );
+}
+
 export function TripComments({ trip, chrome }: { trip: TripView; chrome: Chrome }) {
   const [comments, setComments] = useState<TripCommentView[] | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [reporting, setReporting] = useState<TripCommentView | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -132,6 +151,11 @@ export function TripComments({ trip, chrome }: { trip: TripView; chrome: Chrome 
                 </p>
                 <p className="mt-0.5 whitespace-pre-line break-words text-sm leading-relaxed text-slate-700">{c.text}</p>
               </div>
+              {chrome.isLoggedIn && !c.isMine && (
+                <button type="button" onClick={() => setReporting(c)} aria-label={`รายงานความคิดเห็นของ ${c.author.name}`} className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                  <Flag className="size-4" />
+                </button>
+              )}
               {c.canDelete && (
                 <button type="button" onClick={() => remove(c.id)} aria-label="ลบความคิดเห็น" className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600">
                   <Trash2 className="size-4" />
@@ -162,6 +186,13 @@ export function TripComments({ trip, chrome }: { trip: TripView; chrome: Chrome 
           {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
         </button>
       </form>
+      <ReportSafetyModal
+        isOpen={reporting !== null}
+        onClose={() => setReporting(null)}
+        targetType="trip_comment"
+        targetId={reporting ? `${trip.id}/${reporting.id}` : ''}
+        targetTitle={reporting ? `ความคิดเห็นของ ${reporting.author.name}` : ''}
+      />
     </section>
   );
 }

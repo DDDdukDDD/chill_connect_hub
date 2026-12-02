@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { MemberAuthError } from '@/lib/members/accounts';
 import { getSessionMember, isSameOrigin } from '@/lib/members/session';
 import { isRateLimited } from '@/lib/rateLimit';
-import { chatMessages, deleteChatMessage, muteChat, sendChatMessage } from '@/lib/social/chat';
+import { chatMessages, clearChat, deleteChatMessage, muteChat, sendChatMessage } from '@/lib/social/chat';
 import { withCardViews } from '@/lib/social/chatCards';
 
 type Context = { params: Promise<{ roomId: string }> };
@@ -45,6 +45,22 @@ export async function POST(request: Request, context: Context) {
   } catch (error) {
     if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });
     return NextResponse.json({ success: false, message: 'ทำรายการไม่สำเร็จ' }, { status: 400 });
+  }
+}
+
+// ?upTo=<time of the last message the list showed> deletes the chat from the member's own list (the others keep theirs)
+export async function DELETE(request: Request, context: Context) {
+  if (!isSameOrigin(request)) return NextResponse.json({ success: false, message: 'Forbidden' }, { status: 403 });
+  const member = await getSessionMember(request);
+  if (!member) return NextResponse.json({ success: false, message: 'กรุณาเข้าสู่ระบบ' }, { status: 401 });
+  try {
+    if (await isRateLimited(`chat-clear:${member.id}`, 60, 60 * 60 * 1000)) return NextResponse.json({ success: false, message: 'ทำรายการบ่อยเกินไป รอสักครู่นะ' }, { status: 429 });
+    await clearChat(member, (await context.params).roomId, new URL(request.url).searchParams.get('upTo'));
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });
+    console.error('[chat] could not delete a chat from the list', error);
+    return NextResponse.json({ success: false, message: 'ลบแชตไม่สำเร็จ ลองอีกครั้งนะ' }, { status: 500 });
   }
 }
 

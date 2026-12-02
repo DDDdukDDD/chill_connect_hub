@@ -1,10 +1,10 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- member avatars and room pictures load their small copies */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, BellOff, MessageCircle, Search, SquarePen, Users } from 'lucide-react';
+import { ArrowLeft, BellOff, MessageCircle, MessageCirclePlus, Search, Trash2, Users } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
 import { DialogShell } from '@/components/auth/DialogShell';
@@ -13,7 +13,7 @@ import { nameInitial } from '@/lib/displayName';
 import { avatarImage, optimizedImage } from '@/lib/optimizedImage';
 import { useAuth } from '@/lib/useAuth';
 import { useMemberSession } from '@/lib/useMemberSession';
-import { unreadLabel, useChatInbox, type InboxRoom } from '@/lib/useChatInbox';
+import { dropInboxRoom, unreadLabel, useChatInbox, type InboxRoom } from '@/lib/useChatInbox';
 
 const BKK = 'Asia/Bangkok';
 const bangkokDay = (time: Date | string) => new Date(time).toLocaleDateString('en-CA', { timeZone: BKK });
@@ -58,7 +58,17 @@ interface Friend {
   suggested?: boolean;
 }
 
-/** "แชตใหม่": friends who follow each other, suggested first with why, then ก–ฮ; a tap opens (or reopens) their room */
+/** Top right of the chat list: says what it does, since a pen alone did not read as "pick a friend" (owner 2026-12-02) */
+export function NewChatButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="mr-2 h-10 pl-3 pr-4 rounded-full bg-blue-50 hover:bg-blue-100 text-[#1D4ED8] text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+      <MessageCirclePlus className="w-[18px] h-[18px]" aria-hidden="true" />
+      ทักเพื่อน
+    </button>
+  );
+}
+
+/** "ทักเพื่อน": friends who follow each other, suggested first with why, then ก–ฮ; a tap opens (or reopens) their room */
 export function NewChatSheet({ onClose, onOpen }: { onClose: () => void; onOpen: (roomId: string) => void }) {
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [query, setQuery] = useState('');
@@ -89,7 +99,7 @@ export function NewChatSheet({ onClose, onOpen }: { onClose: () => void; onOpen:
   };
 
   return (
-    <DialogShell onClose={onClose} title="แชตใหม่" subtitle="แชตได้กับเพื่อนที่ติดตามกันทั้งสองฝ่าย" size="sm" focusField={false}>
+    <DialogShell onClose={onClose} title="ทักเพื่อน" subtitle="แชตได้กับเพื่อนที่ติดตามกันทั้งสองฝ่าย" size="sm" focusField={false}>
       {friends === null ? (
         <p className="py-6 text-center text-sm text-slate-500">กำลังโหลด…</p>
       ) : friends.length === 0 ? (
@@ -134,8 +144,122 @@ export function NewChatSheet({ onClose, onOpen }: { onClose: () => void; onOpen:
   );
 }
 
+/** How wide the red "ลบ" behind a row is, and how far a finger must go before the row follows it */
+const DELETE_WIDTH = 80;
+const ROW_LOCK = 8;
+
+/**
+ * One chat in the list. On a phone, drag it to the left for "ลบ" (held first or not, as in LINE); dragging back, or a tap
+ * on the open row, hides it. With a mouse a bin shows on hover, and the keyboard reaches the same button.
+ */
+function ChatRow({ room: r, isActive, revealed, onReveal, onOpen, onDelete }: { room: InboxRoom; isActive: boolean; revealed: boolean; onReveal: (on: boolean) => void; onOpen: () => void; onDelete: () => void }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const start = useRef<{ x: number; y: number; axis?: 'x' | 'y' } | null>(null);
+  const isNew = r.unread > 0;
+  const rest = revealed ? -DELETE_WIDTH : 0;
+  const offset = drag ?? rest;
+
+  const onMove = (e: React.TouchEvent) => {
+    const s = start.current;
+    if (!s) return;
+    const dx = e.touches[0].clientX - s.x;
+    const dy = e.touches[0].clientY - s.y;
+    // A closed row only follows a finger going left: to the right is "back to the feed" (SwipeToChat)
+    if (!s.axis && Math.max(Math.abs(dx), Math.abs(dy)) > ROW_LOCK) s.axis = Math.abs(dx) > Math.abs(dy) && (dx < 0 || revealed) ? 'x' : 'y';
+    if (s.axis === 'x') setDrag(Math.max(-DELETE_WIDTH - 16, Math.min(0, rest + dx)));
+  };
+  const onEnd = () => {
+    if (start.current?.axis === 'x') onReveal(offset < -DELETE_WIDTH / 2);
+    start.current = null;
+    setDrag(null);
+  };
+
+  return (
+    <li data-chat-row-open={revealed || undefined} className="group relative overflow-hidden">
+      {offset !== 0 && (
+        <button type="button" onClick={onDelete} aria-label={`ลบแชต ${r.title}`} style={{ width: DELETE_WIDTH }} className="absolute inset-y-0 right-0 bg-rose-600 text-white text-xs font-bold flex flex-col items-center justify-center gap-1 cursor-pointer">
+          <Trash2 className="w-5 h-5" aria-hidden="true" />
+          ลบ
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => (revealed ? onReveal(false) : onOpen())}
+        onTouchStart={(e) => {
+          start.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+        }}
+        onTouchMove={onMove}
+        onTouchEnd={onEnd}
+        onTouchCancel={onEnd}
+        aria-current={isActive ? 'true' : undefined}
+        style={offset ? { transform: `translateX(${offset}px)` } : undefined}
+        className={`relative w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer touch-pan-y select-none [-webkit-touch-callout:none] ${drag === null ? 'transition-transform duration-200 ease-out' : ''} ${isActive ? 'bg-blue-50' : 'bg-white hover:bg-slate-50'}`}
+      >
+        <RoomFace room={r} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span className={`truncate text-[15px] ${isNew ? 'font-bold text-slate-900' : 'font-semibold text-slate-900'}`}>{r.title}</span>
+            {r.kind !== 'pair' && r.members ? <span className="shrink-0 text-xs text-slate-500">({r.members})</span> : null}
+            {r.muted && <BellOff className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-label="ปิดแจ้งเตือนไว้" />}
+          </span>
+          <span className={`mt-0.5 block truncate text-[13px] ${isNew ? 'font-medium text-slate-800' : 'text-slate-500'}`}>{r.lastText}</span>
+        </span>
+        <span className="shrink-0 flex flex-col items-end gap-1.5">
+          <span className="text-xs text-slate-500">{when(r.lastAt)}</span>
+          {isNew && (
+            <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center ${r.muted ? 'bg-slate-200 text-slate-700' : 'bg-rose-600 text-white'}`}>
+              <span className="sr-only">ยังไม่อ่าน </span>
+              {unreadLabel(r.unread)}
+            </span>
+          )}
+        </span>
+      </button>
+      {/* Mouse and keyboard; on a touch screen only a screen reader finds it */}
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label={`ลบแชต ${r.title}`}
+        title="ลบแชต"
+        className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white text-slate-600 hover:text-rose-700 shadow-sm ring-1 ring-slate-200 flex items-center justify-center cursor-pointer opacity-0 pointer-coarse:pointer-events-none group-hover:opacity-100 focus-visible:opacity-100"
+      >
+        <Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
+/** Asks first, since the old messages do not come back for this member */
+function DeleteChatDialog({ room, onClose, onDeleted }: { room: InboxRoom; onClose: () => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const remove = async () => {
+    setBusy(true);
+    setError('');
+    const res = await fetch(`/api/chat/${encodeURIComponent(room.roomId)}?upTo=${encodeURIComponent(room.lastAt)}`, { method: 'DELETE' }).catch(() => null);
+    const json = await res?.json().catch(() => null);
+    setBusy(false);
+    if (!res?.ok || !json?.success) return setError(json?.message || 'ลบแชตไม่สำเร็จ ลองอีกครั้งนะ');
+    dropInboxRoom(room.roomId);
+    onDeleted();
+  };
+  return (
+    <DialogShell onClose={onClose} title="ลบแชตนี้?" subtitle={room.title} size="sm" layer="top" focusField={false}>
+      <p className="text-sm text-slate-700">
+        ข้อความที่ผ่านมาจะหายจากฝั่งคุณและเรียกคืนไม่ได้ {room.kind === 'pair' ? 'เพื่อนยังเห็นแชตเหมือนเดิม' : 'คนอื่นยังเห็นแชตเหมือนเดิม และคุณยังอยู่ในกลุ่ม'} ถ้ามีข้อความใหม่ แชตจะกลับมาในรายการ
+      </p>
+      {error && <p role="alert" className="mt-3 text-sm font-medium text-rose-700">{error}</p>}
+      <div className="mt-5 flex justify-end gap-2">
+        <button type="button" onClick={onClose} className="h-11 px-5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold cursor-pointer whitespace-nowrap">ยกเลิก</button>
+        <button type="button" onClick={() => void remove()} disabled={busy} className="h-11 px-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer whitespace-nowrap disabled:opacity-60">{busy ? 'กำลังลบ…' : 'ลบแชต'}</button>
+      </div>
+    </DialogShell>
+  );
+}
+
 /** LINE's chat list: friends and groups together, newest talk first, with a filter and a search */
-export function ChatList({ rooms, activeId, loaded, onOpen, onNew }: { rooms: InboxRoom[]; activeId?: string; loaded: boolean; onOpen: (roomId: string) => void; onNew: () => void }) {
+export function ChatList({ rooms, activeId, loaded, onOpen, onNew, onDeleted }: { rooms: InboxRoom[]; activeId?: string; loaded: boolean; onOpen: (roomId: string) => void; onNew: () => void; onDeleted?: (roomId: string) => void }) {
+  const [revealed, setRevealed] = useState('');
+  const [deleting, setDeleting] = useState<InboxRoom | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
@@ -159,7 +283,8 @@ export function ChatList({ rooms, activeId, loaded, onOpen, onNew }: { rooms: In
           })}
         </div>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      {/* Up and down only: the browser must not take a sideways finger, which is "ลบ" on a row or back to the feed */}
+      <div className="flex-1 min-h-0 overflow-y-auto touch-pan-y">
         {!loaded ? (
           <p className="py-10 text-center text-sm text-slate-500">กำลังโหลดแชต…</p>
         ) : rooms.length === 0 ? (
@@ -172,38 +297,35 @@ export function ChatList({ rooms, activeId, loaded, onOpen, onNew }: { rooms: In
           <p className="px-6 py-8 text-center text-sm text-slate-600">ไม่พบแชตที่ตรงกับคำค้น</p>
         ) : (
           <ul>
-            {shown.map((r) => {
-              const isNew = r.unread > 0;
-              const isActive = r.roomId === activeId;
-              return (
-                <li key={r.roomId}>
-                  <button type="button" onClick={() => onOpen(r.roomId)} aria-current={isActive ? 'true' : undefined} className={`w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer ${isActive ? 'bg-blue-50' : 'hover:bg-slate-50'}`}>
-                    <RoomFace room={r} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
-                        <span className={`truncate text-[15px] ${isNew ? 'font-bold text-slate-900' : 'font-semibold text-slate-900'}`}>{r.title}</span>
-                        {r.kind !== 'pair' && r.members ? <span className="shrink-0 text-xs text-slate-500">({r.members})</span> : null}
-                        {r.muted && <BellOff className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-label="ปิดแจ้งเตือนไว้" />}
-                      </span>
-                      <span className={`mt-0.5 block truncate text-[13px] ${isNew ? 'font-medium text-slate-800' : 'text-slate-500'}`}>{r.lastText}</span>
-                    </span>
-                    <span className="shrink-0 flex flex-col items-end gap-1.5">
-                      <span className="text-xs text-slate-500">{when(r.lastAt)}</span>
-                      {isNew && (
-                        <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center ${r.muted ? 'bg-slate-200 text-slate-700' : 'bg-rose-600 text-white'}`}>
-                          <span className="sr-only">ยังไม่อ่าน </span>
-                          {unreadLabel(r.unread)}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {shown.map((r) => (
+              <ChatRow
+                key={r.roomId}
+                room={r}
+                isActive={r.roomId === activeId}
+                revealed={revealed === r.roomId}
+                onReveal={(on) => setRevealed(on ? r.roomId : '')}
+                onOpen={() => onOpen(r.roomId)}
+                onDelete={() => setDeleting(r)}
+              />
+            ))}
           </ul>
         )}
         <p className="px-6 py-5 text-center text-xs text-slate-500">แชตได้กับเพื่อนที่ติดตามกันทั้งสองฝ่าย หรือกดอยากเจออีกให้กันหลังไปตี้</p>
       </div>
+      {deleting && (
+        <DeleteChatDialog
+          room={deleting}
+          onClose={() => {
+            setDeleting(null);
+            setRevealed('');
+          }}
+          onDeleted={() => {
+            setDeleting(null);
+            setRevealed('');
+            onDeleted?.(deleting.roomId);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -247,16 +369,14 @@ export function ChatScreen({ roomId, draft }: { roomId?: string; draft?: string 
     return <div className="min-h-dvh flex items-center justify-center text-sm text-slate-500">กำลังเปิดแชต…</div>;
   }
 
-  const list = <ChatList rooms={inbox.rooms} activeId={roomId} loaded={inbox.loaded} onOpen={openRoom} onNew={() => setNewChat(true)} />;
+  const list = <ChatList rooms={inbox.rooms} activeId={roomId} loaded={inbox.loaded} onOpen={openRoom} onNew={() => setNewChat(true)} onDeleted={(id) => id === roomId && router.replace('/chat')} />;
   const listHeader = (
     <div className="flex items-center gap-1 px-2 h-14 shrink-0">
       <Link href="/" aria-label="กลับหน้าหลัก" className="lg:hidden w-11 h-11 rounded-full hover:bg-slate-100 text-slate-800 flex items-center justify-center">
         <ArrowLeft className="w-5 h-5" aria-hidden="true" />
       </Link>
       <h1 className="flex-1 pl-2 lg:pl-3 text-xl font-bold text-slate-900">แชต</h1>
-      <button type="button" onClick={() => setNewChat(true)} aria-label="แชตใหม่กับเพื่อน" title="แชตใหม่" className="w-11 h-11 rounded-full hover:bg-slate-100 text-slate-800 flex items-center justify-center cursor-pointer">
-        <SquarePen className="w-5 h-5" aria-hidden="true" />
-      </button>
+      <NewChatButton onClick={() => setNewChat(true)} />
     </div>
   );
 

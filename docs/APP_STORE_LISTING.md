@@ -1,7 +1,21 @@
 # App Store listing (iPhone + iPad)
 
-Draft for App Store Connect → Chillwaa → the 1.0 version page, 2026-11-19. Character limits are Apple's; the counts
-were checked with a script (Thai vowel and tone marks count as characters). Only features that exist are named.
+For App Store Connect → Chillwaa → the 1.0 version page. First draft 2026-11-19, checked again against the code
+2026-12-02 (chat, memories, analytics, Apple's current age questions). Character limits are Apple's; the counts were
+checked with a script (Thai vowel and tone marks count as characters). Only features that exist are named.
+
+## Must be live before submitting
+
+Found on 2026-12-02 while checking the answers below against the code, and fixed the same day (BE-519): a report button on
+memories and their comments (1.2), the "ฉบับร่าง" label off the terms (2.1(a)), the privacy policy covering chat, memories
+and photo locations, memory photos deleted with the account (5.1.1(v)), and "Apple is not a sponsor" in the terms (5.3.2).
+They are website changes, so no new app build is needed, but the reviewer sees the live site:
+
+- [ ] Migration **0077** run on live (`npm run db:migrate`). Without it, sending a report about a memory fails.
+- [ ] BE-519 merged to `main` and deployed.
+- [ ] Checked on live: a memory made by someone else shows **รายงาน**, and `/legal` ends with "ปรับปรุงล่าสุด 2 ธันวาคม 2569".
+
+A lawyer has not reviewed the terms and policy yet (LAUNCH_CHECKLIST).
 
 ## Text
 
@@ -27,31 +41,40 @@ Chillwaa คือโซเชียลสำหรับคนชอบออ�
 ที่เที่ยว
 ที่เที่ยว คาเฟ่ และร้านทั่วไทย แยกตามสาย ทะเล ภูเขา คาเฟ่ ศิลปะ สายมู และอื่นๆ พร้อมเวลาเปิดและเรื่องเล่าของแต่ละที่
 
+ชวนไป และแชต
+เจอที่ที่อยากไป กดชวนเพื่อนได้เลย แต่ละแผนมีห้องแชตของตัวเอง เลือกวันที่ว่างตรงกัน ส่งรูปและสติกเกอร์ หรือคุยกับเพื่อนสองคนก็ได้ คนแปลกหน้าทักมาไม่ได้
+
 ชาเลนจ์
 ทำชาเลนจ์ทีละขั้น เก็บ XP และป้าย แล้วแลกของรางวัล ทุกการออกไปจริงนับเป็นความคืบหน้า
 
 โมเมนต์
 โพสต์รูปหรือคลิปสั้นจากที่ที่ไปมา แท็กสถานที่และเพื่อน แล้วดูว่าเพื่อนๆ กำลังออกไปใช้ชีวิตที่ไหนกันบ้าง
 
+ความทรงจำ
+รวมรูปและคลิปจากทริปเป็นเรื่องเล่าเต็มจอ เรียงตามวันและเมือง ใส่เพลงได้ เลือกได้ว่าจะให้ทุกคนดู เฉพาะผู้ติดตาม หรือเก็บไว้ดูคนเดียว
+
 Circles
 แถววงกลมบนหน้าหลักที่บอกว่าเพื่อนทำชาเลนจ์อะไรสำเร็จ หรือเพิ่งไปตี้ไหนด้วยกัน กดชื่นชม หรือกดทำด้วยกันได้ในแตะเดียว
 
 ปลอดภัยไว้ก่อน
-สมาชิกต้องอายุ 18 ปีขึ้นไป คนตั้งตี้ต้องยืนยันตัวตน รายงานหรือบล็อกคนที่ไม่เหมาะสมได้ทุกเมื่อ และทีมงานตรวจทุกรายงาน
+สมาชิกต้องอายุ 18 ปีขึ้นไป ต้องยืนยันบัญชีก่อนโพสต์ แชต หรือตั้งตี้ รายงานหรือบล็อกคนที่ไม่เหมาะสมได้ทุกเมื่อ และทีมงานตรวจทุกรายงาน
 
-แจ้งเตือนเมื่อมีคนติดตาม คอมเมนต์ หรือมีความเคลื่อนไหวในตี้ที่คุณเข้าร่วม เข้าสู่ระบบได้ด้วย Apple, Google, Facebook, LINE หรืออีเมล
+แจ้งเตือนเมื่อมีคนติดตาม คอมเมนต์ ทักแชต หรือมีความเคลื่อนไหวในตี้ที่คุณเข้าร่วม เข้าสู่ระบบได้ด้วย Apple, Google, Facebook, LINE หรืออีเมล
 
 ข้อตกลงการใช้งานและนโยบายความเป็นส่วนตัว: https://www.chillwaa.com/legal
 ```
+"คนตั้งตี้ต้องยืนยันตัวตน" was changed on 2026-12-02: until an SMS provider is connected, live checks only a confirmed
+email (`organizerNeeds`, `lib/members/trust.ts`), so the store text must not promise an identity check.
 
 **Keywords** (100, comma separated, no spaces after commas; words in the name or subtitle are not repeated):
 ```
 ตี้,หาเพื่อน,เพื่อนใหม่,เที่ยว,คาเฟ่,อีเวนต์,งานวิ่ง,ชาเลนจ์,ที่เที่ยว,กิจกรรม,เดินป่า,บอร์ดเกม
 ```
 
+**What's New:** not asked for version 1.0.
+
 **URLs**
 - Support URL: `https://www.chillwaa.com/about` (its "ติดต่อเรา" part lists hello@ and privacy@chillwaa.com, BE-433).
-  Needs the @chillwaa.com mail working first (docs/EMAIL.md step 1).
 - Marketing URL (optional): `https://www.chillwaa.com`
 - Privacy Policy URL: `https://www.chillwaa.com/legal?tab=privacy`
 
@@ -59,72 +82,151 @@ Circles
 
 **Category**: primary **Social Networking**, secondary **Lifestyle**.
 
+**Version release:** **Manually release this version** (owner 2026-11-29: approval waits until launch day).
+
 ## Age rating
 
-Answer the questionnaire truthfully with the answers below. The rating it works out may be lower than 18+ (Apple
-changed the age ratings in 2025; not checked which one these answers give). The terms require members to be 18 (bar
-ตี้ 20), so if App Store Connect offers a higher minimum age than the calculated one, choose **18+**.
-- User-generated content / social features: **Yes** (posts, comments, group chat, profiles). App Review checks there is
-  a way to report and block (there is) and to filter or review content (staff review queue).
-- Alcohol, tobacco or drug use or references: **Infrequent/Mild** (the bar and nightlife category).
-- Unrestricted web access: **No** (the app opens only www.chillwaa.com; outside links open the system browser).
-- Gambling, contests: prize draws in campaigns are free to enter and pay no money, so **not** "simulated gambling";
-  if the campaign format changes (docs/LEGAL_DRAFT.md, ข้อ 7) revisit this answer.
-- Everything else (violence, sexual content, medical, horror): **None**.
+App Information → Age Ratings → Set Up Age Ratings. Questions are Apple's as read on 2026-12-02. The answers below should
+work out to **13+**. Our terms require 18, so in the last step ("Age Categories and Override") choose **Override to Higher
+Age Rating → 18+**. Apple requires the override when an app's own terms set a higher minimum age.
+
+| Question | Answer | Why |
+| :--- | :--- | :--- |
+| Parental Controls | No | None |
+| Age Assurance | No | Members tick that they are 18; nothing checks it |
+| Unrestricted Web Access | No | The app opens only www.chillwaa.com; outside links open the system browser |
+| User-Generated Content | **Yes** | Posts, clips, comments, memories, profiles |
+| Social Media | **Yes** | Feed, following, likes |
+| Messaging and Chat | **Yes** | Group chat and one-to-one chat with friends |
+| Shared Location | No | A member's live position is never shown to others |
+| Advertising | **No, only while no paid slot is running** | Staff can place a sponsored card on list pages (`app.sponsored_slots`). If a paid one is live or planned for launch, answer Yes (no effect on the rating) |
+| Alcohol, Tobacco, or Drug Use or References | **Infrequent** | The bar and nightlife category (bar ตี้ are 20+) |
+| Dating and Relationships | No | Friends and group outings, no matching. Yes would force 18+ and invite dating-app questions |
+| Contests | **Frequent** | Challenges with XP, badges and prizes are a main feature |
+| Gambling, Simulated Gambling, Loot Boxes | No | Campaign prizes are a fixed exchange for XP, first come first served, no draw (terms, section 7) |
+| Health or Wellness Topics, Medical | No | Runs and hikes are outings; no health advice |
+| Profanity, horror, sexual content, violence, weapons | None | |
 
 ## App Privacy ("nutrition label")
 
 Tracking: **No**. Chillwaa does not link data with other companies' data for advertising and has no ad or tracking SDK.
+Apple counts data collected through the app's web pages the same as data collected by native code.
 
-All types below are **linked to the user**, not used for tracking.
+**Linked to the user** (none is used for tracking):
 
-| Data type (Apple's name) | Collected | Purposes |
+| Data type (Apple's name) | What it is here | Purposes |
 | :--- | :--- | :--- |
-| Contact Info → Name | Yes (display name) | App Functionality |
-| Contact Info → Email Address | Yes | App Functionality |
-| Contact Info → Phone Number | Yes (only when a host verifies a phone) | App Functionality |
-| User Content → Photos or Videos | Yes (moments, avatars) | App Functionality |
-| User Content → Other User Content | Yes (captions, comments, reviews, group chat, ตี้ questions) | App Functionality |
-| User Content → Customer Support | Yes (reports to staff) | App Functionality |
-| Identifiers → User ID | Yes | App Functionality |
-| Usage Data → Product Interaction | Yes (what is opened, joined, saved; Circle opens; where a join came from) | Analytics, Product Personalization, App Functionality |
-| Other Data | Yes (year of birth, gender, interests, province from onboarding) | Product Personalization, App Functionality |
-| Location | **No**: the position is used only during the request (distance check, nearby places) and not kept | – |
-| Purchases, Financial Info, Health, Contacts, Browsing History, Search History, Sensitive Info, Diagnostics | No | – |
+| Contact Info → Name | Display name | App Functionality |
+| Contact Info → Email Address | Account email | App Functionality |
+| Contact Info → Phone Number | Only when a host verifies a phone | App Functionality |
+| Location → **Coarse Location** | Where a memory's photos were taken, rounded to 2 decimals (about 1 km) before it is saved (`app.trip_items`) | App Functionality |
+| **Sensitive Info** | The optional gender question offers "LGBTQ+", which can tell a person's sexual orientation | App Functionality |
+| User Content → **Emails or Text Messages** | Group and one-to-one chat | App Functionality |
+| User Content → Photos or Videos | Moments, clips, memories, chat photos, avatars | App Functionality |
+| User Content → Customer Support | Reports to staff | App Functionality |
+| User Content → Other User Content | Captions, comments, reviews, ตี้ questions, bio, job, area | App Functionality |
+| Identifiers → User ID | Member id; LINE, Google, Apple or Facebook id when used | App Functionality |
+| Identifiers → **Device ID** | The push notification address, when notifications are on | App Functionality |
+| Usage Data → Product Interaction | What is joined, saved, followed, seen in the feed; Circle opens; where a join came from | Analytics, Product Personalization, App Functionality |
+| Other Data → Other Data Types | Year of birth, gender, interests, province, relationship status | Product Personalization, App Functionality |
 
-Check before submitting: if a crash or analytics tool is added later, update this table.
+**Not linked to the user:**
+
+| Data type | What it is here | Purposes |
+| :--- | :--- | :--- |
+| Diagnostics → **Performance Data** | Page speed through Vercel Speed Insights, without cookies or account (`components/SiteAnalytics.tsx`) | Analytics |
+
+**Not collected:** Precise Location, Audio Data (a clip's own sound is part of the video), Health & Fitness, Financial Info,
+Purchases, Contacts, Browsing History, Search History, Physical Address, Advertising Data, Crash Data.
+
+Precise Location is "No" because the exact position is used only while answering the request: checking how far the member is
+from a place (only the metres are kept) and listing nearby places. Apple counts data as collected only when it is kept
+longer than that.
+
+Bold types are new since the 19 November draft. If a crash, analytics or ad tool is added later, update this table and
+the one in [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md).
 
 ## App Review information
 
-- **Sign-in required:** Yes. Provide a demo account that has finished onboarding and joined a ตี้ and a challenge:
-  `[อีเมลบัญชีทดลอง]` / `[รหัสผ่าน]` (an email account, not a social one; make it on live, keep it out of campaigns).
-- **Notes for the reviewer** (English):
+**Sign-in required:** Yes.
+
+### Demo account (owner, about 15 minutes, on live by hand)
+
+Use the account made for Play on 2026-11-27: `chillwaa.official+playreview@gmail.com`, name "Play Reviewer" (password with
+the owner, never in git). It is confirmed, onboarded and in one challenge. An account that looks empty can be sent back
+as incomplete, so add:
+
+1. Sign in as the reviewer in a browser. Change the display name to `App Reviewer` so it suits both stores, and add a photo.
+2. Post 2 or 3 moments with your own photos, each tagged with a place.
+3. Make one ความทรงจำ from 5 or more photos and publish it.
+4. Join one more challenge, so มายฮับ shows progress.
+5. From your own account follow the reviewer, and follow back as the reviewer. Open the reviewer's profile → **ส่งข้อความ**
+   and send a message, so แชต has a room. Then ชวนไป the reviewer to a place, and answer "ไปด้วย" as the reviewer.
+6. Keep it out of real ตี้ (a seat would be lost) and out of campaigns.
+7. Sign out, then sign in with the email and password on another device. No code should be asked for.
+
+The reviewer may test account deletion. If the account disappears during review, make it again and send the new login in
+App Store Connect. After each review, remove what the reviewer posted.
+
+### Notes for the reviewer (English, 4,000)
+
+Send this only once the list at the top of this file is done: the reviewer will look for รายงาน on a memory.
 ```
-Chillwaa is a Thai social app for going out: small group meetups ("ตี้"), events, places, challenges and photo posts.
-The app shows our website (www.chillwaa.com) with native features: push notifications (APNs), the iOS share sheet,
-camera and photo library for posts, and sign-in through the system authentication sheet (Sign in with Apple, Google,
-Facebook, LINE, or email).
-Demo account: see above. Guests can browse; posting, joining and chat need an account.
-Account deletion: profile menu > ตั้งค่าบัญชี > ลบบัญชี > ลบบัญชีของฉัน > ลบบัญชีถาวร. Deleting an account removes the member's posts
-and files and revokes the Sign in with Apple token.
-User-generated content: every post, comment, profile and chat message can be reported; members can block others;
-reports go to a staff review queue, and new accounts cannot post links or contact details for their first 7 days.
+Chillwaa is a Thai social app for going out with friends: small group meetups ("ตี้"), events, places, challenges, photo posts, travel memories and chat. The interface is in Thai. It is not a dating app.
+
+DEMO ACCOUNT
+Use the login above. From the home screen tap เข้าสู่ระบบ (top right) and enter the email and password. No code or second step is needed. Guests can browse; posting, joining and chat need an account.
+
+NATIVE FEATURES
+- Push notifications through APNs: follows, comments, chat messages and meetup changes. Turn on: profile menu > ตั้งค่าบัญชี > แจ้งเตือนบนเครื่องนี้.
+- The iOS share sheet on posts, places and events.
+- Camera, microphone and photo library for posts and clips of up to 30 seconds.
+- Location, only when allowed: places near you, and checking that a post was made at the place.
+- Sign-in through the system authentication sheet: Sign in with Apple, Google, Facebook and LINE. Email and password also work.
+
+USER-GENERATED CONTENT (1.2)
+- Report: every post, memory, comment (also on memories), review, profile and chat message has รายงาน. Reports go to our staff review queue. A post reported by 3 members is hidden until staff check it.
+- Block: open a member's profile > บล็อก. Their posts disappear and a one-to-one chat closes.
+- Strangers cannot message each other. One-to-one chat opens only between members who follow each other, or who both chose to meet again after a meetup.
+- Members must confirm their account and accept the community rules before they post or chat. For the first 7 days an account cannot send links, phone numbers or LINE IDs. Messages with common scam words are flagged to staff.
+- Staff can remove content and suspend or close accounts.
+- Contact: hello@chillwaa.com and privacy@chillwaa.com, also in the app at /about.
+
+ACCOUNT DELETION (5.1.1(v))
+Profile menu > ตั้งค่าบัญชี > ลบบัญชี > ลบบัญชีของฉัน > ลบบัญชีถาวร. This deletes the account and its content, and revokes the Sign in with Apple token. Please do this last, or with an account you create yourself, because the demo account cannot be restored.
+
+PRIZES
+XP and badges are free and have no cash value. They cannot be bought. Prizes are a fixed exchange for XP, with no draw or chance. Apple is not a sponsor. There are no in-app purchases.
+
 Members must be 18 or older.
 ```
-- Contact: owner's name, phone and email (App Store Connect asks; not shown publicly).
+Contact: owner's name, phone and email (App Store Connect asks; not shown publicly). Give a phone number that works in China
+4 to 12 December.
 
 ## Screenshots
 
-Required: **iPhone 6.9"** (1320 × 2868 or 1290 × 2796) and, because the app also runs on iPad
-(`TARGETED_DEVICE_FAMILY = "1,2"`), **iPad 13"** (2064 × 2752 or 2048 × 2732). 3 to 10 each; the first 3 are what
-most people see. Use real content on live (no "[ตัวอย่าง]" sample data) and a member with a full profile.
+Required: **iPhone 6.9"** (1320 × 2868, 1290 × 2796 or 1260 × 2736) and, because the app also runs on iPad
+(`TARGETED_DEVICE_FAMILY = "1,2"`), **iPad 13"** (2064 × 2752 or 2048 × 2732). PNG or JPEG without transparency, 1 to 10
+each; the first 3 are what most people see. Use real content on live (no "[ตัวอย่าง]" sample data) and a member with a full
+profile. The Play set in `android/store/screenshots/` is 1080 × 1920 and does not fit.
 
 Suggested order, one line of Thai text on top of each:
 1. Home with Circles and the feed: "ดูว่าเพื่อนๆ ออกไปใช้ชีวิตที่ไหน"
 2. A ตี้ page: "หาตี้ที่ชอบแบบเดียวกัน"
-3. A challenge with steps and XP: "ทำชาเลนจ์ เก็บ XP แลกรางวัล"
-4. อีเวนต์ list: "อีเวนต์ทั่วไทยในที่เดียว"
-5. A place page: "ที่เที่ยวแยกตามสาย"
-6. Posting a moment: "เก็บโมเมนต์ไว้ด้วยกัน"
+3. A plan's chat room: "ชวนเพื่อน แล้วนัดกันในแชต"
+4. A memory playing: "เล่าทั้งทริปเป็นเรื่องเดียว"
+5. A challenge with steps and XP: "ทำชาเลนจ์ เก็บ XP แลกรางวัล"
+6. อีเวนต์ list: "อีเวนต์ทั่วไทยในที่เดียว"
+7. A place page: "ที่เที่ยวแยกตามสาย"
 
-Claude can capture these from the site at the exact sizes once the content on live is real.
+Friends' names, faces and messages in a screenshot are public: use only people who agreed, or the owner's own accounts.
+
+## Order of work in App Store Connect
+
+1. The list at the top ("Must be live before submitting").
+2. Demo account, then the iPhone checks in [IOS_APP.md](IOS_APP.md) ("Try on an iPhone").
+3. App Information: subtitle, categories, age rating. App Privacy: the two tables, then **Publish**.
+4. Pricing and Availability: Free. Choose the countries (Thailand alone is enough for launch; EU countries ask for a
+   trader declaration first).
+5. Version 1.0: texts, screenshots, the newest TestFlight build, review information, **Manually release this version**.
+6. Add for Review → Submit.
