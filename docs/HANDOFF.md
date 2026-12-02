@@ -20,6 +20,14 @@ Item template:
 
 ---
 
+### BE-520 · Chat: swipe back to the feed, delete a chat from one's own list, sticker tabs (owner 2026-12-02)
+- **What changed:**
+  - **Swipe back:** with the chat list open over home, a finger to the right slides it away to the feed (`SwipeToChat`); the arrow and the phone's back still work. Not inside a room.
+  - **Delete a chat** (migration **0078**: `chat_room_members.cleared_at`): drag a row to the left for "ลบ" (phones), or the bin on hover (mouse), then confirm. Own side only, as in LINE: the others keep theirs, the member stays in the plan or ตี้, and the next message brings the room back without the old ones.
+  - **"ทักเพื่อน":** the pen icon at the top right of the chat list is now a button with words (`NewChatButton`), and the friend picker it opens has the same title (was "แชตใหม่").
+  - **Sticker tabs:** the picked tab's frame was cut off at the edges; it now sits inside, with space under the row.
+- **What to do about it:** run **0078** on live before the merge: without it the chat list and every room fail. (0077 is the office notebook's, BE-519.)
+
 ### BE-518 · One room per plan, "ขอไปด้วย", stickers, UX walk fixes, notifications on by default (owner 2026-12-02)
 - **What changed:**
   - **One room per plan** (owner 2026-12-02): `planChatRoom` is always `plan~<id>`; no more pair room for a plan of two, no room move, no "คุยต่อในห้องแผน" note. Rooms from plans, ตี้ and อีเวนต์ groups need no follow; only the two-person room does. A friend asked in the app still gets the plan as a card in the pair chat.

@@ -135,7 +135,9 @@ async function roomOf(member: Member, roomId: string): Promise<RoomInfo> {
 
 export async function chatMessages(member: Member, roomId: string, after?: string) {
   const room = await roomOf(member, roomId);
-  const latest = await chatStore.listRoom(roomId, { after, withoutAuthors: member.blockedIds ?? [], limit: PAGE });
+  // First load (a poll asks only for what is newer): whether they muted the room, and what they deleted from their side (0078)
+  const own = after ? undefined : (await chatStore.memberStates(roomId, [member.id]))[0];
+  const latest = await chatStore.listRoom(roomId, { after: after ?? own?.clearedAt, withoutAuthors: member.blockedIds ?? [], limit: PAGE });
   // The messages these answer (LINE's reply): most are on the same page; older ones are looked up one by one
   const byId = new Map(latest.map((m) => [m.id, m]));
   const quotedIds = [...new Set(latest.flatMap((m) => (m.replyTo && !byId.has(m.replyTo) ? [m.replyTo] : [])))];
@@ -173,15 +175,24 @@ export async function chatMessages(member: Member, roomId: string, after?: strin
   // How far each other person has read, for "อ่านแล้ว" under one's own messages (people the member blocked left out)
   const blocked = new Set(member.blockedIds ?? []);
   const reads = (await chatStore.readTimes(roomId, member.id)).filter((r) => !blocked.has(r.memberId)).map((r) => r.at);
-  // Whether this member turned the room's phone notices off; read on the first load, not on every poll
-  const muted = after ? undefined : Boolean((await chatStore.memberStates(roomId, [member.id]))[0]?.muted);
-  return { room, messages, reads, ...(muted === undefined ? {} : { muted }) };
+  return { room, messages, reads, ...(after ? {} : { muted: Boolean(own?.muted) }) };
 }
 
 /** Turns the room's phone notices off or on for this member; its unread count still shows */
 export async function muteChat(member: Member, roomId: string, muted: boolean): Promise<void> {
   await roomOf(member, roomId);
   if (!(await chatStore.setMuted(roomId, member.id, muted))) throw new MemberAuthError('ยังไม่มีข้อความในห้องนี้', 409);
+}
+
+/**
+ * The member deletes a chat from their own list (owner 2026-12-02), as in LINE: the others keep theirs, and the room comes
+ * back with the next message, without the old ones. `upTo`: the last message their list showed, so one that arrived
+ * since is not lost unseen. Works for rooms they can no longer open too: it only touches their own side.
+ */
+export async function clearChat(member: Member, roomId: string, upTo: unknown): Promise<void> {
+  const at = typeof upTo === 'string' ? new Date(upTo) : null;
+  if (!at || Number.isNaN(at.getTime())) throw new MemberAuthError('ข้อมูลไม่ถูกต้อง', 400);
+  if (!(await chatStore.clearFor(roomId, member.id, at.toISOString()))) throw new MemberAuthError('ไม่พบแชตนี้ในรายการของคุณ', 404);
 }
 
 const INBOX_DAYS = 60;

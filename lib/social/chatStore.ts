@@ -61,6 +61,11 @@ interface ChatStore {
   markNotified(roomId: string, memberIds: string[], at: string): Promise<void>;
   /** false when the room has no message yet, so there is nothing to mute */
   setMuted(roomId: string, memberId: string, muted: boolean): Promise<boolean>;
+  /**
+   * The member deleted the chat from their own list (0078): what was written up to this time is gone for them only, and
+   * the room leaves their list until a newer message. false when they are not on the room's list.
+   */
+  clearFor(roomId: string, memberId: string, upTo: string): Promise<boolean>;
 }
 
 export interface MemberRoom {
@@ -78,11 +83,13 @@ export interface RoomMemberState {
   lastReadAt?: string;
   notifiedAt?: string;
   muted: boolean;
+  /** They deleted the chat up to this message time (0078) */
+  clearedAt?: string;
 }
 
 const jsonStore = createJsonStore<ChatMessage>('chat_messages');
 // `at` is '' for someone put on a room's list who never opened it
-const jsonReads = createJsonStore<{ roomId: string; memberId: string; at: string; muted?: boolean; notifiedAt?: string }>('chat_reads');
+const jsonReads = createJsonStore<{ roomId: string; memberId: string; at: string; muted?: boolean; notifiedAt?: string; clearedAt?: string }>('chat_reads');
 
 const jsonChatStore: ChatStore = {
   async listRoom(roomId, { after, withoutAuthors = [], limit }) {
@@ -143,7 +150,7 @@ const jsonChatStore: ChatStore = {
     const messages = jsonStore.read().filter((m) => !withoutAuthors.includes(m.authorId));
     const rooms: MemberRoom[] = [];
     for (const r of jsonReads.read().filter((x) => x.memberId === memberId)) {
-      const inRoom = messages.filter((m) => m.roomId === r.roomId);
+      const inRoom = messages.filter((m) => m.roomId === r.roomId && (!r.clearedAt || m.createdAt > r.clearedAt));
       const last = inRoom[inRoom.length - 1];
       if (!last || last.createdAt <= since) continue;
       const unread = inRoom.filter((m) => m.createdAt > r.at && m.authorId !== memberId).length;
@@ -155,7 +162,7 @@ const jsonChatStore: ChatStore = {
     return jsonReads
       .read()
       .filter((r) => r.roomId === roomId && memberIds.includes(r.memberId))
-      .map((r) => ({ memberId: r.memberId, lastReadAt: r.at || undefined, notifiedAt: r.notifiedAt, muted: Boolean(r.muted) }));
+      .map((r) => ({ memberId: r.memberId, lastReadAt: r.at || undefined, notifiedAt: r.notifiedAt, muted: Boolean(r.muted), clearedAt: r.clearedAt }));
   },
   async markNotified(roomId, memberIds, at) {
     if (!memberIds.length) return;
@@ -167,6 +174,13 @@ const jsonChatStore: ChatStore = {
       const had = items.find((r) => r.roomId === roomId && r.memberId === memberId);
       return had ? items.map((r) => (r === had ? { ...r, muted } : r)) : [...items, { roomId, memberId, at: '', muted }];
     });
+    return true;
+  },
+  async clearFor(roomId, memberId, upTo) {
+    const newest = jsonStore.read().filter((m) => m.roomId === roomId).at(-1)?.createdAt;
+    if (!newest || !jsonReads.read().some((r) => r.roomId === roomId && r.memberId === memberId)) return false;
+    const at = upTo < newest ? upTo : newest;
+    await jsonReads.update((items) => items.map((r) => (r.roomId === roomId && r.memberId === memberId && (!r.clearedAt || r.clearedAt < at) ? { ...r, clearedAt: at } : r)));
     return true;
   },
 };
@@ -290,12 +304,12 @@ const pgChatStore: ChatStore = {
     const rows = await db`
       select r.legacy_id, k.muted, lm.body, lm.created_at, lm.author,
         (select count(*)::int from app.chat_messages m
-          where m.room_id = r.id and m.created_at > coalesce(k.last_read_at, '-infinity'::timestamptz) and m.author_id is distinct from k.member_id ${notBlocked()}) as unread
+          where m.room_id = r.id and m.created_at > coalesce(greatest(k.last_read_at, k.cleared_at), '-infinity'::timestamptz) and m.author_id is distinct from k.member_id ${notBlocked()}) as unread
       from app.chat_room_members k
       join app.chat_rooms r on r.id = k.room_id
       join lateral (
         select m.body, m.created_at, a.legacy_id as author from app.chat_messages m left join app.members a on a.id = m.author_id
-        where m.room_id = r.id ${notBlocked()} order by m.id desc limit 1
+        where m.room_id = r.id and m.created_at > coalesce(k.cleared_at, '-infinity'::timestamptz) ${notBlocked()} order by m.id desc limit 1
       ) lm on true
       where k.member_id = (select id from app.members where legacy_id = ${memberId}) and r.last_message_at > ${toDate(since) as Date}
       order by r.last_message_at desc limit ${limit}`;
@@ -312,7 +326,7 @@ const pgChatStore: ChatStore = {
     if (!memberIds.length) return [];
     const db = sql();
     const rows = await db`
-      select a.legacy_id, k.last_read_at, k.notified_at, k.muted from app.chat_room_members k
+      select a.legacy_id, k.last_read_at, k.notified_at, k.muted, k.cleared_at from app.chat_room_members k
       join app.chat_rooms r on r.id = k.room_id join app.members a on a.id = k.member_id
       where r.legacy_id = ${roomId} and a.legacy_id in ${db(memberIds)}`;
     return rows.map((r) => ({
@@ -320,6 +334,7 @@ const pgChatStore: ChatStore = {
       lastReadAt: r.last_read_at ? (r.last_read_at as Date).toISOString() : undefined,
       notifiedAt: r.notified_at ? (r.notified_at as Date).toISOString() : undefined,
       muted: Boolean(r.muted),
+      clearedAt: r.cleared_at ? (r.cleared_at as Date).toISOString() : undefined,
     }));
   },
   async markNotified(roomId, memberIds, at) {
@@ -335,6 +350,14 @@ const pgChatStore: ChatStore = {
       insert into app.chat_room_members (room_id, member_id, muted)
       select r.id, a.id, ${muted} from app.chat_rooms r, app.members a where r.legacy_id = ${roomId} and a.legacy_id = ${memberId}
       on conflict (room_id, member_id) do update set muted = excluded.muted`;
+    return result.count > 0;
+  },
+  async clearFor(roomId, memberId, upTo) {
+    // Never past the newest message, so a wrong time cannot hide what is still to come
+    const result = await sql()`
+      update app.chat_room_members k set cleared_at = greatest(k.cleared_at, least(${toDate(upTo) as Date}::timestamptz, r.last_message_at))
+      from app.chat_rooms r, app.members a
+      where r.id = k.room_id and a.id = k.member_id and r.legacy_id = ${roomId} and a.legacy_id = ${memberId}`;
     return result.count > 0;
   },
 };
