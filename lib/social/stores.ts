@@ -1032,6 +1032,9 @@ function jsonContentReports(): ContentReportStore {
   };
 }
 
+/** The kinds of report staff handle here; reports on moments and members have their own screens */
+const STAFF_REPORT_TYPES: ContentReport['targetType'][] = ['community', 'fair', 'spot', 'review', 'chat_message', 'comment', 'question', 'trip', 'trip_comment'];
+
 function pgContentReports(): ContentReportStore {
   const toReport = (r: Record<string, unknown>): ContentReport => ({
     id: r.id as string,
@@ -1056,7 +1059,7 @@ function pgContentReports(): ContentReportStore {
     from app.content_reports r
     left join app.members h on h.id = r.host_member_id
     left join app.members p on p.id = r.reporter_id
-    where r.target_type in ('community', 'fair', 'spot', 'review', 'chat_message', 'comment')`;
+    where r.target_type = any(${STAFF_REPORT_TYPES})`;
   return {
     async all() {
       const db = sql();
@@ -1083,11 +1086,11 @@ function pgContentReports(): ContentReportStore {
     async closeTarget(targetId, closedBy, note) {
       await sql()`
         update app.content_reports set status = 'closed', closed_at = now(), closed_by_label = ${closedBy}, note = ${note}
-        where target_id = ${targetId} and status = 'open' and target_type in ('review', 'chat_message', 'comment')`;
+        where target_id = ${targetId} and status = 'open' and target_type in ('review', 'chat_message', 'comment', 'question', 'trip', 'trip_comment')`;
     },
     async removeBy(memberId) {
       const db = sql();
-      await db`delete from app.content_reports where reporter_id = ${memberRow(db, memberId)} and target_type in ('community', 'fair', 'spot', 'review', 'chat_message')`;
+      await db`delete from app.content_reports where reporter_id = ${memberRow(db, memberId)} and target_type = any(${STAFF_REPORT_TYPES})`;
     },
   };
 }

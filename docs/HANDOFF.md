@@ -20,6 +20,16 @@ Item template:
 
 ---
 
+### BE-519 · App Store review: memories can be reported, terms and policy final, listing ready (BE-504, owner 2026-12-02)
+- **What changed:**
+  - **Reports on memories** (migration **0077**: `content_reports.target_type` adds `trip`, `trip_comment`): "รายงาน" beside a memory's buttons and a flag on each comment someone else wrote. New reason `bad_image` (รูปหรือคลิปไม่เหมาะสม) for memories and chat messages. Staff open the photos from the report (a memory may be for followers only; each look is in the audit log), hide the memory, or give it back as a draft.
+  - **Fixed on the way:** reports on ตี้ questions were saved but never reached the staff list on Postgres (`question` was missing from the query in `lib/social/stores.ts`). Old ones show up now.
+  - **Account deletion** also deletes the photos and clips picked for memories (`tripFilesOf`); before, files in the `trips` folder stayed.
+  - **Terms and policy** (`TermsPrivacyModal`): no more "ฉบับร่าง", `TERMS_VERSION` = `2026-12-02`; chat, memories, rounded photo locations, push and OpenStreetMap added; Apple and Google are not sponsors. Existing members are not asked to accept again. A lawyer has still not read it.
+  - **Listing:** [APP_STORE_LISTING.md](APP_STORE_LISTING.md) has all texts, age answers, privacy label, demo account steps and review notes; the Data safety table in [PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md) has the same new rows.
+  - Checked: 41 API checks on a throwaway local Postgres with all migrations (report rules, staff view, hide, give back, file gone after deletion), screenshots at 390 and 1280.
+- **What to do about it:** run **0077** on live with or before the merge (LAUNCH_CHECKLIST 5.4). If Data safety was already sent to Play, add the new rows there.
+
 ### BE-518 · One room per plan, "ขอไปด้วย", stickers, UX walk fixes, notifications on by default (owner 2026-12-02)
 - **What changed:**
   - **One room per plan** (owner 2026-12-02): `planChatRoom` is always `plan~<id>`; no more pair room for a plan of two, no room move, no "คุยต่อในห้องแผน" note. Rooms from plans, ตี้ and อีเวนต์ groups need no follow; only the two-person room does. A friend asked in the app still gets the plan as a card in the pair chat.

@@ -3,6 +3,8 @@ import { memberRepository } from '../members';
 import { MemberAuthError } from '../members/accounts';
 import type { Member } from '../members/types';
 import { commentOfReport, removeReportedComment } from '../moments/service';
+import { publishedTripFor, setTripHiddenByStaff, tripForStaff } from '../trips/service';
+import { removeTripCommentAsStaff, tripCommentOfReport } from '../trips/social';
 import { removeNotifications } from './notifications';
 import { chatMessageForReport, chatRoomForStaff, removeChatMessageAsStaff } from './chat';
 import { contentReportStore, questionStore } from './stores';
@@ -12,16 +14,19 @@ import { PLACE_CLOSED_REASON, hideIfClosedEnough } from './placeClosedReports';
 
 /**
  * Safety reports members send about an event, a fair or a place (the "รายงาน" button on detail pages),
- * about a review on a host's profile, a message in a group or pair chat, or a question on a ตี้ page.
+ * about a review on a host's profile, a message in a group or pair chat, a question on a ตี้ page, or a memory
+ * (ความทรงจำ, a trip in the code) and the comments under it.
  * Staff read and close them in the admin console. The reported side never sees who reported.
  */
-// A 'comment' target is "momentId/commentId", a 'question' target "eventId/questionId" (a question on a ตี้ page)
-export const REPORT_TARGET_TYPES = ['community', 'fair', 'spot', 'review', 'chat_message', 'comment', 'question'] as const;
+// A 'comment' target is "momentId/commentId", a 'question' target "eventId/questionId" (a question on a ตี้ page),
+// a 'trip_comment' target "tripId/commentId"
+export const REPORT_TARGET_TYPES = ['community', 'fair', 'spot', 'review', 'chat_message', 'comment', 'question', 'trip', 'trip_comment'] as const;
 export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
 
 export const CONTENT_REPORT_REASONS = [
   { id: 'investment_mlm', label: 'ชวนลงทุน ขายตรง หรือหารายได้เสริม' },
   { id: 'harassment', label: 'คุกคามหรือพูดจาไม่เหมาะสม' },
+  { id: 'bad_image', label: 'รูปหรือคลิปไม่เหมาะสม' },
   { id: 'unsafe_location', label: 'นัดพบในที่ลับตาคนหรือไม่ปลอดภัย' },
   { id: 'fake_or_spam', label: 'ข้อมูลปลอม สแปม หรือไม่มาตามนัด' },
   { id: 'wrong_info', label: 'ข้อมูลไม่ถูกต้องหรือไม่อัปเดต' },
@@ -91,6 +96,18 @@ export async function fileContentReport(reporter: Member, input: Record<string, 
     targetTitle = `คำถามในตี้ "${event.title}"`;
     hostMemberId = question.authorId;
     excerpt = question.text;
+  } else if (targetType === 'trip') {
+    // Only a memory the reporter can see
+    const trip = await publishedTripFor(targetId, reporter);
+    if (!trip) throw new MemberAuthError('ไม่พบความทรงจำนี้ อาจถูกลบไปแล้ว', 404);
+    targetTitle = trip.title;
+    hostMemberId = trip.authorId;
+  } else if (targetType === 'trip_comment') {
+    const found = await tripCommentOfReport(reporter, targetId);
+    if (!found) throw new MemberAuthError('ไม่พบความคิดเห็นนี้ อาจถูกลบไปแล้ว', 404);
+    targetTitle = `ความคิดเห็นในความทรงจำ "${found.tripTitle}"`;
+    hostMemberId = found.authorId;
+    excerpt = found.text;
   } else if (targetType === 'chat_message') {
     // Throws unless the reporter can read that room
     const { message, roomTitle } = await chatMessageForReport(reporter, targetId);
@@ -160,6 +177,20 @@ export async function chatRoomOfReport(id: string) {
   return { report, messages: await chatRoomForStaff(report.roomId) };
 }
 
+/** The photos and words of a reported memory, for staff handling that report; like a chat room, only through a report */
+export async function tripOfReport(id: string) {
+  const report = (await contentReportStore.all()).find((item) => item.id === id);
+  if (!report || report.targetType !== 'trip') return null;
+  const trip = await tripForStaff(report.targetId);
+  return trip ? { report, trip } : null;
+}
+
+/** Staff take back hiding a reported memory: its author gets it back as a draft */
+export async function unhideTripOfReport(id: string): Promise<ContentReport | null> {
+  const found = await tripOfReport(id);
+  return found && (await setTripHiddenByStaff(found.trip.id, false)) ? found.report : null;
+}
+
 /** Staff delete another message of the reported room (the reported one goes through removeReportedContent) */
 export async function removeChatMessageOfReport(id: string, messageId: string): Promise<{ report: ContentReport; text: string } | null> {
   const room = await chatRoomOfReport(id);
@@ -170,21 +201,23 @@ export async function removeChatMessageOfReport(id: string, messageId: string): 
 }
 
 /**
- * Staff take down the reported review, comment, question or chat message. Every open report about it is closed with it.
+ * Staff take down the reported review, comment, question, chat message or memory (a memory is hidden, not deleted). Every open report about it is closed with it.
  * Returns null when the report is not about a review or a message, or is already closed.
  */
 export async function removeReportedContent(id: string, closedBy: string, note: string): Promise<ContentReport | null> {
   const report = (await contentReportStore.all()).find((item) => item.id === id && item.status === 'open');
-  if (!report || !['review', 'chat_message', 'comment', 'question'].includes(report.targetType)) return null;
+  if (!report || !['review', 'chat_message', 'comment', 'question', 'trip', 'trip_comment'].includes(report.targetType)) return null;
   if (report.targetType === 'review') await removeReview(report.targetId);
   else if (report.targetType === 'comment') {
     const removedIds = await removeReportedComment(report.targetId);
     await Promise.all(removedIds.map((commentId) => removeNotifications({ types: ['comment', 'reply', 'comment_like'], commentId })));
   }
   else if (report.targetType === 'question') await questionStore.hide(report.targetId.slice(report.targetId.lastIndexOf('/') + 1));
+  else if (report.targetType === 'trip') await setTripHiddenByStaff(report.targetId, true);
+  else if (report.targetType === 'trip_comment') await removeTripCommentAsStaff(report.targetId);
   else await removeChatMessageAsStaff(report.targetId);
   const closedAt = new Date().toISOString();
-  const closingNote = ['ลบเนื้อหาที่ถูกรายงานแล้ว', note].filter(Boolean).join(' · ');
+  const closingNote = [report.targetType === 'trip' ? 'ซ่อนความทรงจำที่ถูกรายงานแล้ว' : 'ลบเนื้อหาที่ถูกรายงานแล้ว', note].filter(Boolean).join(' · ');
   await contentReportStore.closeTarget(report.targetId, closedBy, closingNote);
   return { ...report, status: 'closed', closedAt, closedBy, note: closingNote };
 }

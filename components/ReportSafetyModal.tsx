@@ -7,7 +7,7 @@ import { DialogShell, dialogButton } from './auth/DialogShell';
 interface ReportSafetyModalProps {
   isOpen: boolean;
   onClose: () => void;
-  targetType: 'community' | 'fair' | 'spot' | 'review' | 'chat_message' | 'comment' | 'question';
+  targetType: 'community' | 'fair' | 'spot' | 'review' | 'chat_message' | 'comment' | 'question' | 'trip' | 'trip_comment';
   targetId: string;
   targetTitle: string;
   /** A part of the target the report is about, such as a meet-up group inside a fair */
@@ -16,24 +16,27 @@ interface ReportSafetyModalProps {
 }
 
 // The same ids as CONTENT_REPORT_REASONS in lib/social/contentReports.ts
-const REASONS: Array<{ id: string; title: string; text: string; places?: boolean }> = [
+const REASONS: Array<{ id: string; title: string; text: string; places?: boolean; images?: boolean }> = [
   { id: 'investment_mlm', title: 'ชวนลงทุน ขายตรง หรือหารายได้เสริม', text: 'ชวนทำธุรกิจ คริปโต ขายประกัน หรือขายของแอบแฝง' },
   { id: 'harassment', title: 'คุกคามหรือพูดจาไม่เหมาะสม', text: 'คุกคามทางเพศ ใช้คำหยาบ หรือละเมิดความเป็นส่วนตัว' },
+  { id: 'bad_image', title: 'รูปหรือคลิปไม่เหมาะสม', text: 'โป๊เปลือย รุนแรง หรือใช้รูปคนอื่นโดยไม่ได้ขอ', images: true },
   { id: 'unsafe_location', title: 'นัดพบในที่ลับตาคนหรือไม่ปลอดภัย', text: 'นัดในที่ส่วนตัว ในรถ หรือนอกพื้นที่สาธารณะ' },
   { id: 'fake_or_spam', title: 'ข้อมูลปลอม สแปม หรือไม่มาตามนัด', text: 'ไม่ได้ตั้งใจจัดจริง หรือตั้งขึ้นเพื่อรบกวนคนอื่น' },
   { id: 'wrong_info', title: 'ข้อมูลไม่ถูกต้องหรือไม่อัปเดต', text: 'ปิดไปแล้ว ย้ายที่ เวลาหรือราคาไม่ตรง', places: true },
   { id: 'other', title: 'เรื่องอื่น', text: 'เล่าให้ทีมงานฟังในช่องด้านล่าง' },
 ];
 
-/** The "รายงาน" dialog on event, fair and place pages, on a review, a chat message, a comment and a question on a ตี้. Sends the report to staff (POST /api/reports). */
+/** The "รายงาน" dialog on event, fair and place pages, on a review, a chat message, a comment, a question on a ตี้ and a memory. Sends the report to staff (POST /api/reports). */
 export const ReportSafetyModal: React.FC<ReportSafetyModalProps> = (props) => (props.isOpen ? <ReportDialog {...props} /> : null);
 
 function ReportDialog({ onClose, targetType, targetId, targetTitle, subject, onReportSubmitted }: ReportSafetyModalProps) {
   const uid = useId();
   // A place is reported for wrong details first; an event for how people behave
   // Words someone wrote (a review, a chat message) are not a place or a meeting, so those two reasons do not apply
-  const isWords = targetType === 'review' || targetType === 'chat_message' || targetType === 'comment' || targetType === 'question';
-  const reasons = isWords ? REASONS.filter((r) => r.id !== 'unsafe_location' && r.id !== 'wrong_info') : targetType === 'spot' ? [...REASONS.filter((r) => r.places), ...REASONS.filter((r) => !r.places && r.id !== 'unsafe_location')] : REASONS;
+  const isWords = targetType !== 'community' && targetType !== 'fair' && targetType !== 'spot';
+  // Only a memory and a chat message carry members' own pictures
+  const offered = targetType === 'trip' || targetType === 'chat_message' ? REASONS : REASONS.filter((r) => !r.images);
+  const reasons = isWords ? offered.filter((r) => r.id !== 'unsafe_location' && r.id !== 'wrong_info') : targetType === 'spot' ? [...offered.filter((r) => r.places), ...offered.filter((r) => !r.places && r.id !== 'unsafe_location')] : offered;
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
   const [error, setError] = useState<string | null>(null);
