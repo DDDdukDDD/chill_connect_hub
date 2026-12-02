@@ -248,8 +248,28 @@ function keyBytes(base64: string): Uint8Array<ArrayBuffer> {
 const saveOnServer = (subscription: PushSubscription) =>
   fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(subscription) });
 
+/**
+ * Notifications are on unless the member switched them off (owner 2026-12-02). The switch in ตั้งค่า writes this mark on
+ * the device; signing out does not, so the next sign-in turns them on again.
+ */
+const PUSH_OFF_KEY = 'chillwaa:push-off';
+const pushTurnedOff = () => {
+  try {
+    return localStorage.getItem(PUSH_OFF_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const markPushOff = (off: boolean) => {
+  try {
+    if (off) localStorage.setItem(PUSH_OFF_KEY, '1');
+    else localStorage.removeItem(PUSH_OFF_KEY);
+  } catch {}
+};
+
 /** Asks the phone's permission, so call it only from the member's own tap. Resolves with what happened. */
 export async function turnPushOn(): Promise<PushStatus> {
+  markPushOff(false);
   const native = nativePush();
   if (native) {
     const { receive } = await native.requestPermissions().catch((error: unknown) => {
@@ -280,8 +300,12 @@ export async function turnPushOn(): Promise<PushStatus> {
   return 'on';
 }
 
-/** This device stops receiving notifications: used by the switch and on signing out, so the next person on it gets none */
-export async function turnPushOff(): Promise<void> {
+/**
+ * This device stops receiving notifications: used by the switch (`byMember`, remembered so they stay off) and on
+ * signing out, so the next person on it gets none
+ */
+export async function turnPushOff(byMember = false): Promise<void> {
+  if (byMember) markPushOff(true);
   const native = nativePush();
   if (native) {
     const token = storedApnsToken();
@@ -298,12 +322,23 @@ export async function turnPushOff(): Promise<void> {
   await subscription.unsubscribe();
 }
 
-/** Tells the server this device belongs to the member now signed in; also picks up an address the browser has changed */
+/**
+ * Tells the server this device belongs to the member now signed in; also picks up an address the browser has changed.
+ * On by default (owner 2026-12-02): unless the member switched notifications off here, the store app asks the phone
+ * once (as apps do on first use) and a browser that already allows Chillwaa subscribes without asking. A browser that
+ * has not been asked yet still waits for the member's tap: Safari and Chrome refuse to ask on their own.
+ */
 export async function syncPushDevice(): Promise<void> {
   const native = nativePush();
   if (native) {
+    const { receive } = await native.checkPermissions();
+    if (receive === 'denied') return;
+    if (!storedApnsToken()) {
+      if (!pushTurnedOff()) await turnPushOn();
+      return;
+    }
+    if (receive !== 'granted') return;
     // Switched on before: register again (iOS may hand out a new token) and tell the server whose device it is now
-    if (!storedApnsToken() || (await native.checkPermissions()).receive !== 'granted') return;
     const token = await nativeToken(native);
     if ((await saveApnsToken(token)).ok) storeApnsToken(token);
     return;
@@ -311,4 +346,5 @@ export async function syncPushDevice(): Promise<void> {
   if (!pushSupported()) return;
   const subscription = await currentSubscription();
   if (subscription) await saveOnServer(subscription);
+  else if (Notification.permission === 'granted' && !pushTurnedOff()) await turnPushOn();
 }

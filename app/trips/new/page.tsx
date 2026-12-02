@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getPageMember } from '@/lib/members/session';
 import { TripCreate } from '@/components/trips/TripCreate';
 
-export const metadata: Metadata = { title: 'เล่าทริปใหม่', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'เล่าความทรงจำใหม่', robots: { index: false, follow: false } };
 
 /** Starts a trip: name and days, then the editor (docs/TRIPS_PLAN.md) */
 export default async function NewTripPage() {

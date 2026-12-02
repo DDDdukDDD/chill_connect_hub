@@ -266,8 +266,15 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
   );
   // No ตี้ open at all (a quiet week, or before the first member hosts): the ideas take the list's place instead of a
   // "nothing matches your filters" box with a reset button that resets nothing
-  // (a province with none still says so: other provinces may have some)
-  const nothingOpen = !filtersOn && selectedProvince === 'all' && filteredEvents.length === 0;
+  // A province (or ออนไลน์) with none counts too (owner 2026-12-01): the ideas' heading names the place, and the
+  // province picker in the title is still there to look elsewhere
+  const nothingOpen = !filtersOn && filteredEvents.length === 0;
+  const nothingOpenTitle =
+    selectedProvince === 'all'
+      ? undefined
+      : selectedProvince === ONLINE
+        ? 'ยังไม่มีตี้ออนไลน์ตอนนี้ เริ่มตี้แรกจากไอเดียนี้ได้เลย'
+        : `ยังไม่มีตี้ใน${selectedProvince}ตอนนี้ เริ่มตี้แรกจากไอเดียนี้ได้เลย`;
 
   const handleResetAll = () => {
     setSearchQuery('');
@@ -346,8 +353,9 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
               </button>
             )
           }
+          // With no ตี้ open at all the filters, saved list and card/list switch have nothing to act on (2026-11-30)
           tools={
-            <>
+            !nothingOpen && <>
               {/* Saved list sits with the view tools; on phones only the heart and count */}
               <button
                 type="button"
@@ -374,7 +382,7 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
           }
         >
           {/* ตัวกรอง, the two filters people use most, then a chip for each filter set in the sheet; one row that scrolls on phones */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
+          {!nothingOpen && <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
             <FilterButton kind="meetups" count={sheetCount} onClick={() => setIsFilterOpen(true)} />
             <QuickChip kind="meetups" on={datePreset === 'weekend'} onToggle={() => chooseDate(datePreset === 'weekend' ? 'any' : 'weekend')}>สุดสัปดาห์นี้</QuickChip>
             <QuickChip kind="meetups" on={openOnly} onToggle={() => { setOpenOnly(!openOnly); setCurrentPage(1); }}>ยังมีที่ว่าง</QuickChip>
@@ -382,7 +390,7 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
             {priceFilter === 'free' && <ActiveChip kind="meetups" label="เข้าร่วมฟรี" onClear={() => { setPriceFilter('all'); setCurrentPage(1); }} />}
             {selectedProvince === ONLINE && <ActiveChip kind="meetups" label="ออนไลน์" onClear={() => { setSelectedProvince('all'); setCurrentPage(1); }} />}
             {statusFilter !== 'upcoming' && <ActiveChip kind="meetups" label={statusFilter === 'ended' ? 'ที่ผ่านมาแล้ว' : 'ทุกสถานะ'} onClear={() => { setStatusFilter('upcoming'); setCurrentPage(1); }} />}
-          </div>
+          </div>}
         </DiscoverHeader>
 
         {/* Categories as icon tabs, right above the list */}
@@ -404,7 +412,7 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
           <EventDateList kind="meetups" events={filteredEvents} />
         ) : paginatedEvents.length > 0 ? (
           // The landing's tiles at the landing's widths, plus a line for host, rating and price (owner 2026-10-27)
-          <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-1">
+          <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-1">
             {paginatedEvents.map((event) => (
               <li key={event.id}>{tileFor(event, event.id === sponsoredId)}</li>
             ))}
@@ -422,6 +430,7 @@ function CommunityPageContent({ initialEvents, initialCounts, sponsoredId = null
           <div className={nothingOpen ? '' : 'pt-4'}>
             <TeeIdeaRail
               inSection={nothingOpen}
+              emptyTitle={nothingOpenTitle}
               onPick={(idea) => {
                 setPickedIdea(idea);
                 openCreate();

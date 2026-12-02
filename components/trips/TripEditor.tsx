@@ -4,16 +4,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Check, ChevronLeft, Eye, EyeOff, ImagePlus, Loader2, MapPin, MessageCircle, MessageSquareText, Music, Pencil, Play, Plus, Star, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, Check, CheckSquare, ChevronLeft, ChevronRight, GripVertical, Eye, Sparkles, EyeOff, ImagePlus, Loader2, MapPin, MessageCircle, MessageSquareText, Music, Pencil, Play, Plus, Star, Trash2, X } from 'lucide-react';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
 import { MusicPicker } from '@/components/moments/MusicPicker';
 import { openLineShare } from '@/components/moments/lineInvite';
 import { DEFAULT_MUSIC_VOLUME, findTrack, type MusicTrack } from '@/lib/media/musicLibrary';
 import { TripPlayer } from '@/components/trips/TripPlayer';
-import { HoldUntilBack, inputClass, VISIBILITY_OPTIONS, VisibilitySwitch } from '@/components/trips/TripCreate';
+import { HideTimes, HoldUntilBack, inputClass, VISIBILITY_OPTIONS, VisibilitySwitch } from '@/components/trips/TripCreate';
 import { compressImage } from '@/lib/media/compressor';
 import { photoUploadForm } from '@/lib/media/uploadPhoto';
 import { readPhotoFacts } from '@/lib/media/exif';
+import { clipFrame, plainCover, readClipDuration, readClipRecordedAt, withClipType } from '@/lib/media/clip';
+import { canShrinkClips, compressClip, MEMORY_CLIP_SIZE } from '@/lib/media/clipCompress';
+import { uploadClip } from '@/components/moments/publishMoment';
+import { TripMomentPicker } from '@/components/trips/TripMomentPicker';
+import { DateRangeField } from '@/components/DateRangeField';
+import { MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from '@/lib/moments/types';
 import { optimizedImage } from '@/lib/optimizedImage';
 import {
   itemPicture,
@@ -23,13 +29,17 @@ import {
   MAX_TRIP_INTRO,
   MAX_TRIP_ITEMS,
   MAX_TRIP_TITLE,
+  pickHighlights,
+  STORY_PICK,
   thaiDateRange,
   thaiShortDate,
   timeOf,
   suggestedLegs,
+  TRIP_PACES,
   tripParts,
   type TripItemView,
   type TripLeg,
+  type TripPace,
   type TripView,
 } from '@/lib/trips/story';
 
@@ -46,7 +56,7 @@ const SEND_EVERY = 4;
 const PLACE_ROUNDS = 25;
 
 type UploadState = { total: number; done: number; failed: number } | null;
-type Pending = { key: string; file: File; preview: string; state: 'wait' | 'done' | 'failed' };
+type Pending = { key: string; file: File; preview: string; video: boolean; state: 'wait' | 'done' | 'failed' };
 
 const fileKey = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
 const unhidden = (trip: TripView) => ({ ...trip, items: trip.items.map((i) => ({ ...i, hidden: false })) });
@@ -78,6 +88,33 @@ async function upload(file: File): Promise<{ url: string; ratio?: number }> {
     await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
   }
   throw new Error(lastError);
+}
+
+/**
+ * A clip from the phone for the trip (owner 2026-11-28: a clip every km of a run had no way in). Its time comes from the
+ * file's own header, so it sorts among the day's photos; it is shrunk here to the first 30 s when this browser can, and
+ * gets a still from its first moments as the picture grids show.
+ */
+async function uploadTripClip(picked: File): Promise<Record<string, unknown>> {
+  const file = withClipType(picked);
+  if (!file) throw new Error('รองรับคลิป MP4, MOV และ WEBM');
+  const seconds = await readClipDuration(file).catch(() => null);
+  const end = Math.min(seconds ?? MAX_VIDEO_SECONDS, MAX_VIDEO_SECONDS);
+  const recorded = await readClipRecordedAt(file);
+  const takenLocal = localNow(new Date(recorded ?? (file.lastModified || Date.now())));
+  const small = canShrinkClips() ? await compressClip(file, 0, end, undefined, {}, MEMORY_CLIP_SIZE).catch(() => null) : null;
+  const send = small?.file ?? file;
+  if (send.size > MAX_VIDEO_BYTES) throw new Error(`คลิปใหญ่เกิน ${MAX_VIDEO_BYTES / 1024 / 1024}MB`);
+  // The still comes from the H.264 copy when there is one: this device made it, so it can always draw it
+  const frame = (small ? await clipFrame(small.file, Math.min(0.5, end / 2)) : null) ?? (await clipFrame(file, Math.min(0.5, end / 2)));
+  // Neither shrunk nor drawable: this browser cannot read the clip (often an iPhone HEVC .mov on a computer), and the
+  // original would play as a black box for most people (owner 2026-11-29, five clips added from a computer)
+  if (!small && !frame) throw new Error('เครื่องนี้เปิดคลิปนี้ไม่ได้ ลองเพิ่มจากมือถือที่ถ่ายคลิปนี้');
+  const still = frame ?? plainCover();
+  const poster = await upload(new File([await (await fetch(still)).blob()], 'clip-cover.jpg', { type: 'image/jpeg' }));
+  const url = await uploadClip(send);
+  if (!url) throw new Error('ตอนนี้ยังอัปโหลดคลิปไม่ได้');
+  return { kind: 'video', mediaUrl: url, posterUrl: poster.url, ratio: poster.ratio, takenLocal };
 }
 
 export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: TripView; autoPreview?: boolean }) {
@@ -166,7 +203,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
 
   const addPhotos = async (picked: File[], toast: (m: string) => void) => {
     const room = MAX_TRIP_ITEMS - trip.items.length;
-    const files = picked.filter((f) => f.type.startsWith('image/') && !sent.current.has(fileKey(f)));
+    const files = picked.filter((f) => (f.type.startsWith('image/') || withClipType(f)) && !sent.current.has(fileKey(f)));
     if (fileRef.current) fileRef.current.value = '';
     if (!files.length) return;
     if (files.length > room) toast(`ทริปหนึ่งมีได้ ${MAX_TRIP_ITEMS} รูป รอบนี้เพิ่มได้อีก ${room} รูป`);
@@ -176,7 +213,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     // Every picked photo shows at once, faded until it is in the trip
     setPending((list) => [
       ...list.filter((p) => p.state !== 'failed' || !queue.some((f) => fileKey(f) === p.key)),
-      ...queue.map((file) => ({ key: fileKey(file), file, preview: URL.createObjectURL(file), state: 'wait' as const })),
+      ...queue.map((file) => ({ key: fileKey(file), file, preview: URL.createObjectURL(file), video: !file.type.startsWith('image/'), state: 'wait' as const })),
     ]);
     const mark = (keys: string[], state: Pending['state']) => setPending((list) => list.map((p) => (keys.includes(p.key) ? { ...p, state } : p)));
     const drop = (keys: string[]) =>
@@ -208,10 +245,13 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
       drop(keys);
     };
 
+    // Photos upload three at a time; clips one after another, since shrinking one already keeps the phone busy
+    const photos = queue.filter((f) => f.type.startsWith('image/'));
+    const clips = queue.filter((f) => !f.type.startsWith('image/'));
     let next = 0;
     const worker = async () => {
-      while (next < queue.length) {
-        const file = queue[next++];
+      while (next < photos.length) {
+        const file = photos[next++];
         const key = fileKey(file);
         try {
           const facts = await readPhotoFacts(file);
@@ -229,11 +269,30 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
         setUploading({ ...state });
       }
     };
-    await Promise.all(Array.from({ length: UPLOAD_WORKERS }, worker));
+    const clipWorker = async () => {
+      for (const file of clips) {
+        const key = fileKey(file);
+        try {
+          const item = await uploadTripClip(file);
+          sent.current.add(key);
+          mark([key], 'done');
+          buffer.push({ key, item });
+          await flush();
+        } catch (error) {
+          state.failed += 1;
+          reason = error instanceof Error ? error.message : reason;
+          mark([key], 'failed');
+        }
+        state.done += 1;
+        setUploading({ ...state });
+      }
+    };
+    await Promise.all([...Array.from({ length: UPLOAD_WORKERS }, worker), clipWorker()]);
     await flush();
     setUploading(null);
-    if (state.failed) toast(`เพิ่มไม่สำเร็จ ${state.failed} รูป${reason ? ` (${reason})` : ''}`);
-    else toast(`เพิ่ม ${queue.length} รูปแล้ว`);
+    const what = clips.length && photos.length ? `${photos.length} รูป ${clips.length} คลิป` : clips.length ? `${clips.length} คลิป` : `${photos.length} รูป`;
+    if (state.failed) toast(`เพิ่มไม่สำเร็จ ${state.failed} ไฟล์${reason ? ` (${reason})` : ''}`);
+    else toast(`เพิ่ม ${what}แล้ว`);
     void nameCities(toast);
   };
 
@@ -254,6 +313,166 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     setOpenItem(null);
   };
 
+  // Delete from the tile's corner (owner 2026-11-28): the first tap asks, the second deletes
+  const [armedDelete, setArmedDelete] = useState('');
+  useEffect(() => {
+    if (!armedDelete) return;
+    const t = window.setTimeout(() => setArmedDelete(''), 3000);
+    return () => window.clearTimeout(t);
+  }, [armedDelete]);
+
+  // Photos sort by the time they were taken, so moving one swaps its time with its neighbour's (owner 2026-11-28: the
+  // phone's order is a good start but must be changeable); two photos of the same minute: the moved one goes a minute past
+  const [mode, setMode] = useState<'view' | 'arrange' | 'select'>('view');
+  const arranging = mode === 'arrange';
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggleSelected = (id: string) =>
+    setSelected((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  /** The same change for many photos (select mode, highlights, show all): four at a time, then one refresh */
+  const bulk = async (ids: string[], body: Record<string, unknown> | 'delete', toast: (m: string) => void, done: string) => {
+    if (!ids.length || busy) return;
+    setBusy('bulk');
+    let failed = 0;
+    let next = 0;
+    const worker = async () => {
+      while (next < ids.length) {
+        const id = ids[next++];
+        const ok = await fetch(`/api/trips/${trip.id}/items/${id}`, {
+          method: body === 'delete' ? 'DELETE' : 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          ...(body === 'delete' ? {} : { body: JSON.stringify(body) }),
+        })
+          .then((r) => r.json())
+          .then((j) => Boolean(j?.success))
+          .catch(() => false);
+        if (!ok) failed += 1;
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    await refresh();
+    setBusy('');
+    setSelected(new Set());
+    if (mode === 'select') setMode('view');
+    toast(failed ? `ทำไม่สำเร็จ ${failed} รูป ลองอีกครั้งนะ` : done);
+  };
+
+  /**
+   * A day's photos in a new order (owner 2026-11-29: drag and drop, not ‹ ›). The story plays by the time each photo
+   * was taken, so the day keeps its own times and hands them out in the new order; only photos whose time changes are
+   * saved. Two photos at the same minute get a minute apart, so the order holds.
+   */
+  const reorderDay = async (dayItems: TripItemView[], from: number, to: number, toast: (m: string) => void) => {
+    if (from === to || busy || !dayItems[from] || to < 0 || to >= dayItems.length) return;
+    const order = [...dayItems];
+    const [moved] = order.splice(from, 1);
+    order.splice(to, 0, moved);
+    const times: string[] = [];
+    for (const item of dayItems) {
+      const t = item.takenLocal.slice(0, 16);
+      const prev = times[times.length - 1];
+      if (prev && t <= prev) {
+        const [y, mo, d, h, mi] = prev.split(/[-T:]/).map(Number);
+        times.push(localNow(new Date(y, mo - 1, d, h, mi + 1)).slice(0, 16));
+      } else times.push(t);
+    }
+    const changes = order.map((item, k) => ({ item, takenLocal: times[k] })).filter((c) => c.item.takenLocal.slice(0, 16) !== c.takenLocal);
+    setBusy(moved.id);
+    const ok = (
+      await Promise.all(
+        changes.map((c) =>
+          fetch(`/api/trips/${trip.id}/items/${c.item.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ takenLocal: c.takenLocal }) })
+            .then((r) => r.json())
+            .then((j) => Boolean(j?.success))
+            .catch(() => false)
+        )
+      )
+    ).every(Boolean);
+    await refresh();
+    setBusy('');
+    if (!ok) toast('ย้ายรูปไม่สำเร็จ ลองอีกครั้งนะ');
+  };
+
+  // Drag to reorder: a finger holds a photo a moment to pick it up (a quick swipe still scrolls the page), a mouse picks
+  // it up at once; the others slide aside while it moves, and letting go saves the new order
+  const [drag, setDrag] = useState<{ day: string; from: number; to: number; id: string } | null>(null);
+  // A move that did not save, said in the arrange line (the listeners run outside the page's toast)
+  const [moveNote, setMoveNote] = useState('');
+  const dragRef = useRef<{ day: string; from: number; to: number; id: string; x: number; y: number; live: boolean; timer?: number } | null>(null);
+  const daysRef = useRef<{ day: string; items: TripItemView[] }[]>([]);
+  const startDrag = (e: React.PointerEvent, day: string, index: number, id: string) => {
+    if (!arranging || busy || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const d = { day, from: index, to: index, id, x: e.clientX, y: e.clientY, live: false } as NonNullable<typeof dragRef.current>;
+    dragRef.current = d;
+    const lift = () => {
+      d.live = true;
+      setDrag({ day, from: index, to: index, id });
+      navigator.vibrate?.(10);
+    };
+    if (e.pointerType === 'mouse') lift();
+    else d.timer = window.setTimeout(lift, 220);
+  };
+  useEffect(() => {
+    if (!arranging) return;
+    const end = () => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      if (!d) return;
+      window.clearTimeout(d.timer);
+      if (!d.live) return;
+      const items = daysRef.current.find((x) => x.day === d.day)?.items;
+      if (!items || d.from === d.to) return setDrag(null);
+      // The new order stays on screen while it saves (no snap back), set down, no longer lifted
+      setDrag({ day: d.day, from: d.from, to: d.to, id: '' });
+      void reorderDay(items, d.from, d.to, setMoveNote).finally(() => setDrag(null));
+    };
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      if (!d.live) {
+        // Moved before the hold finished: that was a scroll
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) {
+          window.clearTimeout(d.timer);
+          dragRef.current = null;
+        }
+        return;
+      }
+      const tile = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('[data-arrange-day]') as HTMLElement | null;
+      if (!tile || tile.dataset.arrangeDay !== d.day) return;
+      const to = Number(tile.dataset.arrangeIndex);
+      if (Number.isInteger(to) && to !== d.to) {
+        d.to = to;
+        setDrag({ day: d.day, from: d.from, to, id: d.id });
+      }
+    };
+    // While a photo is held the page must not scroll under the finger
+    const holdStill = (e: TouchEvent) => dragRef.current?.live && e.preventDefault();
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    document.addEventListener('touchmove', holdStill, { passive: false });
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      document.removeEventListener('touchmove', holdStill);
+    };
+    // reorderDay reads the latest trip through refresh; the listeners only need to follow the mode
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arranging]);
+  /** The day as it shows while a photo is being dragged: already in the order letting go would save */
+  const shown = (day: string, items: TripItemView[]) => {
+    if (!drag || drag.day !== day) return items;
+    const order = [...items];
+    const [moved] = order.splice(drag.from, 1);
+    order.splice(drag.to, 0, moved);
+    return order;
+  };
+
   // Every day that has photos, hidden ones too; names come from the story so the editor shows what viewers will see
   const { days, partCount } = useMemo(() => {
     const parts = tripParts(unhidden(trip));
@@ -272,6 +491,9 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     });
     return { days: list, partCount: parts.length };
   }, [trip]);
+  useEffect(() => {
+    daysRef.current = days;
+  }, [days]);
   const suggestions = useMemo(() => legsFromPhotos(trip), [trip]);
 
   const outside = trip.items.filter((i) => i.takenLocal.slice(0, 10) < trip.startsOn || i.takenLocal.slice(0, 10) > trip.endsOn).length;
@@ -279,6 +501,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
   const going = today >= trip.startsOn && today <= trip.endsOn;
   const draft = trip.status !== 'published';
   const visibleCount = trip.items.filter((i) => !i.hidden).length;
+  const hiddenCount = trip.items.length - visibleCount;
   const failed = pending.filter((p) => p.state === 'failed');
   const visibilityLabel = VISIBILITY_OPTIONS.find((o) => o.value === trip.visibility)?.label ?? '';
   const song = findTrack(trip.musicId);
@@ -343,33 +566,22 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                 className={`${inputClass} resize-none text-sm`}
                 onBlur={(e) => e.target.value.trim() !== trip.intro && patch({ intro: e.target.value }, showToast, 'บันทึกแล้ว')}
               />
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">วันเริ่ม</span>
-                  <input
-                    type="date"
-                    defaultValue={trip.startsOn}
-                    className={`${inputClass} mt-1`}
-                    onBlur={async (e) => {
-                      if (e.target.value && e.target.value !== trip.startsOn && (await patch({ startsOn: e.target.value }, showToast, 'บันทึกวันแล้ว'))) setLegsKey((k) => k + 1);
-                    }}
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">วันกลับ</span>
-                  <input
-                    type="date"
-                    defaultValue={trip.endsOn}
-                    className={`${inputClass} mt-1`}
-                    onBlur={async (e) => {
-                      if (e.target.value && e.target.value !== trip.endsOn && (await patch({ endsOn: e.target.value }, showToast, 'บันทึกวันแล้ว'))) setLegsKey((k) => k + 1);
-                    }}
-                  />
-                </label>
+              <div>
+                <span className="text-xs font-medium text-slate-600">วันไป – วันกลับ</span>
+                <DateRangeField
+                  label="วันไป – วันกลับ"
+                  from={trip.startsOn}
+                  to={trip.endsOn}
+                  onChange={async (startsOn, endsOn) => {
+                    if (await patch({ startsOn, endsOn }, showToast, 'บันทึกวันแล้ว')) setLegsKey((k) => k + 1);
+                  }}
+                  className="mt-1"
+                />
               </div>
               <div>
                 <VisibilitySwitch value={trip.visibility} onChange={(visibility) => patch({ visibility }, showToast)} />
                 {trip.visibility === 'public' && <HoldUntilBack checked={trip.followersUntilBack} onChange={(followersUntilBack) => patch({ followersUntilBack }, showToast, followersUntilBack ? 'ระหว่างทริปเห็นเฉพาะผู้ติดตามแล้ว' : 'ทุกคนเห็นได้แล้ว')} />}
+                <HideTimes checked={trip.hideTimes} onChange={(hideTimes) => patch({ hideTimes }, showToast, hideTimes ? 'ซ่อนเวลาแล้ว คนอื่นเห็นแค่วัน' : 'แสดงเวลาแล้ว')} />
               </div>
             </section>
           )}
@@ -380,8 +592,10 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
             </p>
           )}
 
+          <TripMomentPicker tripId={trip.id} startsOn={trip.startsOn} endsOn={trip.endsOn} onAdded={refresh} onToast={showToast} />
+
           <section className="mt-6 flex flex-wrap items-center gap-3 border-y border-slate-200 py-5">
-            <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => addPhotos([...(e.target.files ?? [])], showToast)} />
+            <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => addPhotos([...(e.target.files ?? [])], showToast)} />
             <button
               type="button"
               disabled={Boolean(uploading)}
@@ -389,7 +603,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
               className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
             >
               {uploading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
-              {uploading ? `กำลังเพิ่มรูป ${uploading.done}/${uploading.total}` : 'เพิ่มรูปจากเครื่อง'}
+              {uploading ? `กำลังเพิ่ม ${uploading.done}/${uploading.total}` : 'เพิ่มรูปและคลิป'}
             </button>
             {visibleCount > 0 && (
               <button
@@ -447,6 +661,90 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
             </div>
           )}
 
+          {visibleCount > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="ความเร็วของเรื่อง">
+              <span className="text-sm font-medium text-slate-700">ความเร็ว</span>
+              {(Object.keys(TRIP_PACES) as TripPace[]).map((pace) => (
+                <button
+                  key={pace}
+                  type="button"
+                  aria-pressed={trip.pace === pace}
+                  onClick={() => trip.pace !== pace && patch({ pace }, showToast, `เล่นแบบ${TRIP_PACES[pace].label}แล้ว`)}
+                  className={`cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition ${trip.pace === pace ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                >
+                  {TRIP_PACES[pace].label}
+                </button>
+              ))}
+              <span className="text-xs text-slate-500">รูปละ {TRIP_PACES[trip.pace].bareMs / 1000} วินาที มีคำบรรยายนานขึ้นให้อ่านทัน</span>
+            </div>
+          )}
+
+          {(visibleCount > STORY_PICK || hiddenCount > 0) && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              {visibleCount > STORY_PICK && (
+                <>
+                  <span className="text-slate-700">มี {visibleCount} รูป เรื่องยาวไปนิด</span>
+                  <button
+                    type="button"
+                    disabled={Boolean(busy)}
+                    onClick={() => {
+                      const keep = pickHighlights(trip.items, trip.coverItemId);
+                      const hide = trip.items.filter((i) => !i.hidden && !keep.has(i.id)).map((i) => i.id);
+                      void bulk(hide, { hidden: true }, showToast, `เก็บไว้ ${keep.size} รูปเด่น ที่เหลือซ่อนไว้ แก้ได้ทุกรูป`);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-50 px-3.5 py-1.5 font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Sparkles className="size-4" aria-hidden /> เลือกรูปเด่น {STORY_PICK} รูปให้
+                  </button>
+                </>
+              )}
+              {hiddenCount > 0 && (
+                <button
+                  type="button"
+                  disabled={Boolean(busy)}
+                  onClick={() => bulk(trip.items.filter((i) => i.hidden).map((i) => i.id), { hidden: false }, showToast, 'แสดงทุกรูปแล้ว')}
+                  className="whitespace-nowrap font-medium text-slate-600 hover:text-slate-900 hover:underline"
+                >
+                  แสดงทุกรูป (ซ่อนอยู่ {hiddenCount})
+                </button>
+              )}
+            </div>
+          )}
+
+          {days.length > 0 && (
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              {mode === 'view' ? (
+                <>
+                  <button type="button" onClick={() => setMode('select')} className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-200">
+                    <CheckSquare className="size-4" aria-hidden /> เลือกหลายรูป
+                  </button>
+                  <button type="button" onClick={() => setMode('arrange')} className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-200">
+                    <ArrowLeftRight className="size-4" aria-hidden /> จัดลำดับ
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-sm text-slate-700">
+                    {mode === 'arrange' ? moveNote || 'แตะค้างที่รูปแล้วลากไปวางในวันเดียวกัน' : selected.size ? `เลือกแล้ว ${selected.size} รูป` : 'แตะรูปที่จะเลือก'}
+                  </span>
+                  {mode === 'select' && selected.size > 0 && (
+                    <>
+                      <button type="button" disabled={Boolean(busy)} onClick={() => bulk([...selected], { hidden: true }, showToast, `ซ่อน ${selected.size} รูปแล้ว`)} className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-200">
+                        <EyeOff className="size-4" aria-hidden /> ซ่อน
+                      </button>
+                      <button type="button" disabled={Boolean(busy)} onClick={() => bulk([...selected], 'delete', showToast, `ลบ ${selected.size} รูปแล้ว`)} className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-rose-50 px-3.5 py-1.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100">
+                        <Trash2 className="size-4" aria-hidden /> ลบ {selected.size} รูป
+                      </button>
+                    </>
+                  )}
+                  <button type="button" onClick={() => { setMode('view'); setSelected(new Set()); }} className="ml-auto inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-900 px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-slate-800">
+                    <Check className="size-4" aria-hidden /> เสร็จ
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           {trip.follows && draft && <SourcePlan source={trip.follows} />}
 
           <p className="mt-3 text-xs text-slate-500" aria-live="polite">
@@ -484,7 +782,11 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
               <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {pending.map((p) => (
                   <li key={p.key} className="relative aspect-square overflow-hidden rounded-xl bg-slate-100">
-                    <img src={p.preview} alt="" className={`size-full object-cover transition ${p.state === 'wait' ? 'opacity-45' : ''}`} />
+                    {p.video ? (
+                      <video src={p.preview} muted playsInline preload="metadata" className={`size-full object-cover transition ${p.state === 'wait' ? 'opacity-45' : ''}`} />
+                    ) : (
+                      <img src={p.preview} alt="" className={`size-full object-cover transition ${p.state === 'wait' ? 'opacity-45' : ''}`} />
+                    )}
                     <span className="absolute inset-0 flex items-center justify-center">
                       {p.state === 'wait' && <Loader2 className="size-6 animate-spin text-white drop-shadow" aria-label="กำลังเพิ่ม" />}
                       {p.state === 'done' && (
@@ -506,7 +808,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
 
           {days.length === 0 && pending.length === 0 && (
             <div className="mt-10 text-center">
-              <p className="text-base font-semibold text-slate-900">ยังไม่มีรูปในทริปนี้</p>
+              <p className="text-base font-semibold text-slate-900">ยังไม่มีรูปในเรื่องนี้</p>
               <p className="mt-1 text-sm text-slate-500">เลือกรูปทั้งทริปได้ทีเดียว ระบบจะเรียงตามเวลาที่ถ่าย แบ่งเป็นวัน และแบ่งทริปย่อยตามเมืองให้เอง</p>
             </div>
           )}
@@ -527,18 +829,71 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                 <span className="pb-0.5 text-xs text-slate-500">{thaiShortDate(day)} · {items.length} รูป</span>
               </div>
               <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {items.map((item) => (
-                  <li key={item.id}>
-                    <button type="button" onClick={() => setOpenItem(item)} className="group relative block w-full cursor-pointer" aria-label={`แก้รูปเวลา ${timeOf(item.takenLocal)}`}>
-                      <span className={`relative block aspect-square overflow-hidden rounded-xl bg-slate-100 ${item.hidden ? 'opacity-40' : ''}`}>
-                        <img src={optimizedImage(itemPicture(item), 320)} alt="" loading="lazy" className="size-full object-cover" />
+                {shown(day, items).map((item, index) => (
+                  <li
+                    key={item.id}
+                    data-arrange-day={arranging ? day : undefined}
+                    data-arrange-index={arranging ? index : undefined}
+                    onPointerDown={arranging ? (e) => { setMoveNote(''); startDrag(e, day, index, item.id); } : undefined}
+                    onContextMenu={arranging ? (e) => e.preventDefault() : undefined}
+                    className={`relative ${arranging ? 'cursor-grab select-none [-webkit-touch-callout:none] transition-transform duration-150' : ''} ${drag?.id === item.id ? 'z-10 scale-105 cursor-grabbing rounded-xl shadow-xl ring-2 ring-[#2563EB]' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => (mode === 'select' ? toggleSelected(item.id) : mode === 'view' && setOpenItem(item))}
+                      aria-pressed={mode === 'select' ? selected.has(item.id) : undefined}
+                      className={`group relative block w-full ${arranging ? 'cursor-default' : 'cursor-pointer'}`}
+                      aria-label={`${mode === 'select' ? 'เลือก' : 'แก้'}${item.kind === 'video' ? 'คลิป' : 'รูป'}เวลา ${timeOf(item.takenLocal)}`}
+                    >
+                      <span className={`relative block aspect-square overflow-hidden rounded-xl bg-slate-100 ${item.hidden ? 'opacity-40' : ''} ${selected.has(item.id) ? 'outline outline-4 -outline-offset-4 outline-[#2563EB]' : ''}`}>
+                        <img src={optimizedImage(itemPicture(item), 320)} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
+                        {item.kind === 'video' && (
+                          <span className="absolute inset-0 flex items-center justify-center">
+                            <span className="flex size-9 items-center justify-center rounded-full bg-black/45 text-white">
+                              <Play className="size-4 fill-current" aria-hidden />
+                            </span>
+                          </span>
+                        )}
                       </span>
                       <span className="absolute left-1.5 top-1.5 flex gap-1">
                         {trip.coverItemId === item.id && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-900">ปก</span>}
                         {item.hidden && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700">ซ่อน</span>}
                       </span>
-                      <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/55 px-1.5 py-0.5 text-[11px] tabular-nums text-white">{timeOf(item.takenLocal)}</span>
+                      {!arranging && <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/55 px-1.5 py-0.5 text-[11px] tabular-nums text-white">{timeOf(item.takenLocal)}</span>}
                     </button>
+                    {busy === item.id && (
+                      <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-white/40">
+                        <Loader2 className="size-5 animate-spin text-slate-900" aria-label="กำลังบันทึก" />
+                      </span>
+                    )}
+                    {arranging ? (
+                      <>
+                        {/* Dragged by hand; the grip says so. Keyboard users still move a photo one place with these */}
+                        <span aria-hidden className="pointer-events-none absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-full bg-black/50 text-white">
+                          <GripVertical className="size-4" />
+                        </span>
+                        <span className="absolute inset-x-1.5 bottom-1.5 flex justify-between">
+                          <button type="button" disabled={index === 0 || Boolean(busy)} onClick={() => reorderDay(items, index, index - 1, showToast)} aria-label="ย้ายไปก่อนหน้า" className="sr-only flex size-8 items-center justify-center rounded-full bg-white text-slate-900 shadow-sm focus:not-sr-only">
+                            <ChevronLeft className="size-4" />
+                          </button>
+                          <button type="button" disabled={index === items.length - 1 || Boolean(busy)} onClick={() => reorderDay(items, index, index + 1, showToast)} aria-label="ย้ายไปถัดไป" className="sr-only flex size-8 items-center justify-center rounded-full bg-white text-slate-900 shadow-sm focus:not-sr-only">
+                            <ChevronRight className="size-4" />
+                          </button>
+                        </span>
+                      </>
+                    ) : mode === 'select' ? (
+                      <span aria-hidden className={`pointer-events-none absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full border-2 ${selected.has(item.id) ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-white bg-black/25'}`}>
+                        {selected.has(item.id) && <Check className="size-3.5" />}
+                      </span>
+                    ) : armedDelete === item.id ? (
+                      <button type="button" disabled={Boolean(busy)} onClick={() => { setArmedDelete(''); void itemAction(item, 'delete', showToast); }} className="absolute right-1 top-1 flex h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-rose-600 px-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-700">
+                        <Trash2 className="size-3.5" aria-hidden /> {item.momentId ? 'เอาออก' : 'ลบ'}
+                      </button>
+                    ) : (
+                      <button type="button" disabled={Boolean(busy)} onClick={() => setArmedDelete(item.id)} aria-label={item.momentId ? 'เอารูปนี้ออกจากทริป' : 'ลบรูปนี้'} className="absolute right-1 top-1 flex size-8 cursor-pointer items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/75">
+                        <X className="size-4" />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -957,10 +1312,8 @@ function LegsEditor({
                   aria-label={`เมืองของทริปย่อย ${i + 1}`}
                   className={`${inputClass} py-2 text-sm sm:flex-1`}
                 />
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:w-80">
-                  <input type="date" value={row.from} min={trip.startsOn} max={trip.endsOn} onChange={(e) => e.target.value && change(i, { from: e.target.value, ...(row.to < e.target.value ? { to: e.target.value } : {}) }, true)} aria-label={`วันแรกของทริปย่อย ${i + 1}`} className={`${inputClass} min-w-0 px-3 py-2 text-sm`} />
-                  <span className="text-slate-400" aria-hidden>–</span>
-                  <input type="date" value={row.to} min={row.from} max={trip.endsOn} onChange={(e) => e.target.value && change(i, { to: e.target.value }, true)} aria-label={`วันสุดท้ายของทริปย่อย ${i + 1}`} className={`${inputClass} min-w-0 px-3 py-2 text-sm`} />
+                <div className="sm:w-72">
+                  <DateRangeField label={`วันของทริปย่อย ${i + 1}`} from={row.from} to={row.to} min={trip.startsOn} max={trip.endsOn} onChange={(from, to) => change(i, { from, to }, true)} size="sm" />
                 </div>
                 <input
                   value={row.note ?? ''}

@@ -35,6 +35,8 @@ interface RoomMessage {
   id: string;
   authorId: string;
   authorName: string;
+  /** Photos sent in the chat (0075): staff see them to judge a report */
+  images?: string[];
   text: string;
   createdAt: string;
 }
@@ -222,6 +224,16 @@ export function ReportsManagerView({ onNavigate }: { onNavigate: (module: AdminM
                                 {isReported && <span className="ml-2 font-bold text-amber-800">ข้อความที่ถูกรายงาน</span>}
                               </p>
                               <p className="mt-0.5 text-slate-800 whitespace-pre-wrap break-words">{message.text}</p>
+                              {message.images && message.images.length > 0 && (
+                                <span className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {message.images.map((url) => (
+                                    <a key={url} href={url} target="_blank" rel="noreferrer" className="block">
+                                      {/* eslint-disable-next-line @next/next/no-img-element -- a member photo, shown small for staff */}
+                                      <img src={url} alt="รูปในแชต" className="w-20 h-20 rounded-lg object-cover bg-slate-100 border border-slate-200" />
+                                    </a>
+                                  ))}
+                                </span>
+                              )}
                             </div>
                             {!isReported && (
                               <button type="button" disabled={roomBusy === message.id} onClick={() => removeRoomMessage(report.id, message.id)} className="shrink-0 font-bold text-rose-700 hover:underline disabled:opacity-50 cursor-pointer" aria-label={`ลบข้อความของ ${message.authorName}`}>

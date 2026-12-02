@@ -17,7 +17,8 @@ import { isRateLimited } from '@/lib/rateLimit';
  * where R2 is not set up (signing works with the store's OIDC login). A local server without either keeps the file.
  */
 // Each clip sends two files since 2026-11-07: the clip and its small preview
-const VIDEOS_AN_HOUR = 20;
+// 40 since 2026-11-28: a trip may bring a clip from every km of a half marathon in one go
+const VIDEOS_AN_HOUR = 40;
 const UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 
 const uploadMode = () => {

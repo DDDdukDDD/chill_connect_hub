@@ -68,9 +68,12 @@ export const PLAN_LEAVE_REASONS = ['ติดธุระกะทันหั�
  * after the other people going, as the reader sees them (owner 2026-11-13): "ไปกับ ต้น, มิว และอีก 2 คน".
  * "แผนไปกัน" only while nobody else is in it. `others`: the names of everyone going but the reader.
  */
+/** "ไป" + a place or event name, with a space before a name in Latin letters or digits ("ไป The Exhibition", BE-512) */
+export const goTo = (title: string) => `ไป${/^[A-Za-z0-9]/.test(title) ? ' ' : ''}${title}`;
+
 export const planChatTitle = (plan: { isQuest: boolean; title: string; others?: string[] }) => {
   if (plan.isQuest) return `ทำชาเลนจ์ ${plan.title}`;
-  if (plan.title !== POST_PLACE_FALLBACK) return `ไป${plan.title}`;
+  if (plan.title !== POST_PLACE_FALLBACK) return goTo(plan.title);
   const others = plan.others ?? [];
   if (others.length === 0) return 'แผนไปกัน';
   const named = others.slice(0, 2).join(', ');

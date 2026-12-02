@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
-import type { QuestDetail } from '@/lib/questDisplay';
+import { isFunActivity, type QuestDetail } from '@/lib/questDisplay';
 import { PRIVATE_PAGE, metaDescription, pageMetadata } from '@/lib/site';
 import { buildQuestDetail } from '@/lib/social/questDetail';
 import { breadcrumbJsonLd, jsonLdHtml } from '@/lib/structuredData';
@@ -50,7 +50,7 @@ export default async function ChallengeDetailPage({ params }: Props) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLdHtml(
-          breadcrumbJsonLd([{ name: 'ชาเลนจ์', path: '/challenges' }, { name: quest.title, path: `/challenges/${encodeURIComponent(quest.id)}` }])
+          breadcrumbJsonLd([isFunActivity(quest) ? { name: 'กิจกรรม', path: '/this-week' } : { name: 'ชาเลนจ์', path: '/challenges' }, { name: quest.title, path: `/challenges/${encodeURIComponent(quest.id)}` }])
         )}
       />
 

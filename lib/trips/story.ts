@@ -61,6 +61,10 @@ export interface TripView {
   commentCount: number;
   /** A song from lib/media/musicLibrary.ts under the story */
   musicId?: string;
+  /** How fast photos move on in the player (owner 2026-11-28) */
+  pace: TripPace;
+  /** The author hides the time of day (owner 2026-11-29): readers get each photo's day only, `takenLocal` at 00:00 */
+  hideTimes: boolean;
   items: TripItemView[];
   publishedAt?: string;
   createdAt: string;
@@ -127,6 +131,36 @@ export const MAX_TRIP_DAYS = 61;
 export const MAX_TRIP_TITLE = 80;
 export const MAX_TRIP_INTRO = 300;
 export const MAX_ITEM_CAPTION = 300;
+
+/** Player speed: seconds a bare photo stays, and the most a captioned one may (owner 2026-11-28) */
+export type TripPace = 'fast' | 'normal' | 'slow';
+export const TRIP_PACES: Record<TripPace, { label: string; bareMs: number; maxMs: number }> = {
+  fast: { label: 'เร็ว', bareMs: 1200, maxMs: 4000 },
+  normal: { label: 'ปกติ', bareMs: 2000, maxMs: 5000 },
+  slow: { label: 'ช้า', bareMs: 3000, maxMs: 6500 },
+};
+export const cleanPace = (value: unknown): TripPace => (value === 'fast' || value === 'slow' ? value : 'normal');
+
+/**
+ * Past this many photos a story drags (owner 2026-11-28), so the editor offers to keep the best ones and hide the rest
+ */
+export const STORY_PICK = 30;
+
+/**
+ * The photos to keep when shortening a story to `limit`: the cover, clips and captioned photos first, then the rest spread
+ * evenly through each day's time line so no day vanishes. Returns the ids to keep (from visible items only).
+ */
+export function pickHighlights(items: TripItemView[], coverId: string | undefined, limit = STORY_PICK): Set<string> {
+  const shown = items.filter((i) => !i.hidden).sort((a, b) => a.takenLocal.localeCompare(b.takenLocal));
+  if (shown.length <= limit) return new Set(shown.map((i) => i.id));
+  const keep = new Set<string>();
+  for (const item of shown) if (keep.size < limit && (item.id === coverId || item.kind === 'video' || item.caption.trim())) keep.add(item.id);
+  const rest = shown.filter((i) => !keep.has(i.id));
+  const room = limit - keep.size;
+  // Evenly spaced picks through the time line: day by day order is kept because the list is in time order
+  for (let k = 0; k < room && rest.length; k++) keep.add(rest[Math.floor(((k + 0.5) * rest.length) / room)].id);
+  return keep;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayOf = (takenLocal: string) => takenLocal.slice(0, 10);
@@ -318,8 +352,8 @@ export function thaiDateRange(from: string, to: string): string {
   return `${fd} ${THAI_MONTHS[fm - 1]} ${year(fy)} – ${td} ${THAI_MONTHS[tm - 1]} ${year(ty)}`;
 }
 
-/** "ทริป 10 วัน", or "เรื่องสั้น" for one day */
-export const tripTag = (trip: Pick<TripView, 'startsOn' | 'endsOn'>) => (tripLength(trip) > 1 ? `ทริป ${tripLength(trip)} วัน` : 'เรื่องสั้น');
+/** "ความทรงจำ 10 วัน", one day too: one word on every screen, not "ทริป" (a story can be a run or a day out, owner 2026-11-28) nor "เรื่องสั้น" (owner 2026-11-29) */
+export const tripTag = (trip: Pick<TripView, 'startsOn' | 'endsOn'>) => `ความทรงจำ ${tripLength(trip)} วัน`;
 
 /** The phone's wall-clock time now as "YYYY-MM-DDTHH:MM" (browser only) */
 export function localNow(date = new Date()): string {

@@ -3,6 +3,7 @@ import { MemberAuthError } from '@/lib/members/accounts';
 import { getSessionMember, isSameOrigin } from '@/lib/members/session';
 import { isRateLimited } from '@/lib/rateLimit';
 import { chatMessages, deleteChatMessage, muteChat, sendChatMessage } from '@/lib/social/chat';
+import { withCardViews } from '@/lib/social/chatCards';
 
 type Context = { params: Promise<{ roomId: string }> };
 
@@ -12,7 +13,9 @@ export async function GET(request: Request, context: Context) {
   if (!member) return NextResponse.json({ success: false, message: 'กรุณาเข้าสู่ระบบ' }, { status: 401 });
   try {
     const after = new URL(request.url).searchParams.get('after') || undefined;
-    return NextResponse.json({ success: true, ...(await chatMessages(member, (await context.params).roomId, after)) }, { headers: { 'Cache-Control': 'no-store' } });
+    const read = await chatMessages(member, (await context.params).roomId, after);
+    // Cards (a ชวนไป plan, a shared ตี้ or place) are read fresh for this reader: "ไปด้วย" or "ไปด้วยแล้ว"
+    return NextResponse.json({ success: true, ...read, messages: await withCardViews(member, read.messages) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });
     // Not the member's doing (e.g. a migration not yet run): say so plainly and leave the cause in the server log
@@ -21,7 +24,8 @@ export async function GET(request: Request, context: Context) {
   }
 }
 
-// { text } sends a message · { action: 'delete', id } removes one's own message
+// { text, replyTo?, images? } sends a message (replyTo: an earlier message in the room it answers; images: up to 4 photos
+// uploaded to the chat folder) · { action: 'delete', id } removes one's own message
 export async function POST(request: Request, context: Context) {
   if (!isSameOrigin(request)) return NextResponse.json({ success: false, message: 'Forbidden' }, { status: 403 });
   const member = await getSessionMember(request);
@@ -33,7 +37,10 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ success: true });
     }
     if (await isRateLimited(`chat:${member.id}`, 30, 60 * 1000)) return NextResponse.json({ success: false, message: 'ส่งข้อความเร็วเกินไป รอสักครู่นะ' }, { status: 429 });
-    const message = await sendChatMessage(member, (await context.params).roomId, body.text);
+    // Photos (0075): 20 messages with photos an hour, on top of the upload's own limit
+    const hasPhotos = Array.isArray(body.images) && body.images.length > 0;
+    if (hasPhotos && (await isRateLimited(`chat-photo:${member.id}`, 20, 60 * 60 * 1000))) return NextResponse.json({ success: false, message: 'ส่งรูปบ่อยเกินไป รอสักพักแล้วส่งใหม่นะ' }, { status: 429 });
+    const message = await sendChatMessage(member, (await context.params).roomId, body.text, { replyTo: body.replyTo, images: body.images, ...(body.sticker !== undefined ? { sticker: body.sticker } : {}) });
     return NextResponse.json({ success: true, message: { id: message.id, createdAt: message.createdAt } }, { status: 201 });
   } catch (error) {
     if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });

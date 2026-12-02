@@ -15,10 +15,11 @@ import { copyPosterToOwnMedia, eachLimited, isOwnMedia } from './posterCopy';
  *   2026-11-24: turning photos into webp is CPU work, and Vercel's free CPU hours ran low. A run stops starting
  *   copies after its time budget.
  * - A place whose photo cannot be copied is marked and tried again after RETRY_AFTER; its link stays as it was.
- * Thailand Tourism Directory photos are left alone: that server sends an incomplete certificate chain, which Node
- * refuses (browsers fill it in), and there are 10,000+ of them.
+ * Thailand Tourism Directory photos too since 2026-11-30: /spots loaded 24 of them at full size (200-800 KB each) on its
+ * first page. That server leaves out its intermediate certificate; posterCopy.ts adds Let's Encrypt's published ones, each
+ * checked up to a trusted root.
  */
-const COPY_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org', 'commons.wikimedia.org', 'dmc.tatdataapi.io'];
+const COPY_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org', 'commons.wikimedia.org', 'dmc.tatdataapi.io', 'files.thailandtourismdirectory.go.th'];
 const GALLERY_KEEP = 3;
 /** One run's size; the GitHub job passes larger ones */
 export interface PlacePhotoLimits {

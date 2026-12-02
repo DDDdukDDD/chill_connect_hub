@@ -16,7 +16,8 @@ import { useTripCard } from '@/components/trips/storyCard';
 
 type Chrome = { isLoggedIn: boolean; requireLogin: (reason: string) => void; showToast: (message: string) => void };
 
-export function TripLikeButton({ trip, chrome }: { trip: TripView; chrome: Chrome }) {
+/** `dark`: on the story's end screen (TripPlayer); `onChange` keeps the page's own heart in step with it */
+export function TripLikeButton({ trip, chrome, dark = false, onChange }: { trip: TripView; chrome: Chrome; dark?: boolean; onChange?: (liked: boolean, count: number) => void }) {
   const [state, setState] = useState({ liked: trip.liked, count: trip.likeCount });
   const toggle = async () => {
     if (!chrome.isLoggedIn) return chrome.requireLogin('ส่งหัวใจให้ทริปนี้');
@@ -25,8 +26,10 @@ export function TripLikeButton({ trip, chrome }: { trip: TripView; chrome: Chrom
     const json = await fetch(`/api/trips/${trip.id}/like`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liked }) })
       .then((r) => r.json())
       .catch(() => null);
-    if (json?.success) setState({ liked: json.liked, count: json.likeCount });
-    else {
+    if (json?.success) {
+      setState({ liked: json.liked, count: json.likeCount });
+      onChange?.(json.liked, json.likeCount);
+    } else {
       setState({ liked: !liked, count: state.count });
       chrome.showToast(json?.message || 'ส่งหัวใจไม่สำเร็จ ลองอีกครั้งนะ');
     }
@@ -37,7 +40,7 @@ export function TripLikeButton({ trip, chrome }: { trip: TripView; chrome: Chrom
       onClick={toggle}
       aria-pressed={state.liked}
       aria-label={state.liked ? 'เลิกส่งหัวใจ' : 'ส่งหัวใจให้ทริปนี้'}
-      className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-slate-100 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
+      className={`inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition ${dark ? 'bg-white/15 text-white backdrop-blur hover:bg-white/25' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
     >
       <Heart className={`size-5 ${state.liked ? 'fill-[#E11D48] text-[#E11D48]' : ''}`} aria-hidden />
       {state.count > 0 && <span className="tabular-nums">{state.count}</span>}

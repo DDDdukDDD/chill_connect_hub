@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { InviteIcon } from '@/components/icons/InviteIcon';
 import { InviteSheet, type InviteTarget } from '@/components/invites/InviteSheet';
+import type { TeePoster } from '@/components/invites/TeeStoryRow';
 
 /**
  * The "ชวนไป" button on every detail page (owner 2026-11-11): the same paper plane as the feed's pill, opening the
@@ -17,6 +18,7 @@ export function InvitePill({
   className,
   iconOnlyOnPhone = false,
   iconOnly = false,
+  poster,
 }: {
   target: InviteTarget;
   place: string;
@@ -28,6 +30,8 @@ export function InvitePill({
   iconOnlyOnPhone?: boolean;
   /** Only the paper plane at every width (the phone action bar) */
   iconOnly?: boolean;
+  /** A ตี้'s story poster in the sheet (title, day, place, cover) */
+  poster?: TeePoster;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
@@ -40,6 +44,7 @@ export function InvitePill({
         <InviteSheet
           target={target}
           place={place}
+          poster={poster}
           onClose={() => setIsOpen(false)}
           onDone={(message) => {
             setIsOpen(false);

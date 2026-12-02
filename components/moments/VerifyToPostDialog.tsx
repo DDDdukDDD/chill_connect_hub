@@ -9,7 +9,8 @@ import { memberActions, useMemberSession } from '@/lib/useMemberSession';
  * Shown when a member who has not confirmed their email or taken the pledge tries to post.
  * Says only what is still missing and lets them send the email link from here, without a trip to the profile.
  */
-export function VerifyToPostDialog({ onClose }: { onClose: () => void }) {
+/** `returnTo`: the link that reopens the form; without one the link returns to the page they are on */
+export function VerifyToPostDialog({ onClose, returnTo }: { onClose: () => void; returnTo?: string }) {
   const session = useMemberSession();
   const trust = session.member?.trust;
   const needsEmail = !trust?.identityConfirmed;
@@ -22,7 +23,7 @@ export function VerifyToPostDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setNote('');
     try {
-      const result = await memberActions.sendEmailVerification();
+      const result = await memberActions.sendEmailVerification(returnTo || window.location.pathname + window.location.search);
       if (result.alreadyVerified) return window.location.reload();
       if (result.devVerifyUrl) setDevUrl(result.devVerifyUrl);
       setNote(result.sent || result.devVerifyUrl ? 'ส่งลิงก์ไปที่อีเมลของคุณแล้ว กดลิงก์ในอีเมล แล้วกลับมาโพสต์ได้เลย' : 'ระบบส่งอีเมลยังไม่พร้อม ลองใหม่ภายหลังนะ');

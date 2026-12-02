@@ -1,10 +1,11 @@
 'use client';
 
+import { questWord } from '@/lib/questDisplay';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, HandHeart, Loader2, Trophy, Users, X } from 'lucide-react';
-import type { AchievementCircle, ChallengeCircleDetail, CircleItem } from '@/lib/social/circles';
+import type { AchievementCircle, ChallengeCircleDetail, ViewerCircle as CircleItem } from '@/lib/social/circles';
 import ImgOr from '@/components/ImgOr';
 import { GroupCircleBody, plainTeeTitle } from '@/components/home/GroupCircleView';
 import { ChallengeCircleBody } from '@/components/home/ChallengeCircleView';
@@ -193,7 +194,7 @@ export function CircleViewer({ items, start, onClose, onSeen, onOpenMoment, onPo
         data-dialog-shell
         role="dialog"
         aria-modal="true"
-        aria-label={item.kind === 'group' ? `Circle ตี้ ${plainTeeTitle(item.tee.title)}` : item.kind === 'challenge' ? (item.suggested ? `Circle ชาเลนจ์กำลังฮิต ${item.quest.title}` : `Circle เพื่อน ${item.people.length} คน ชาเลนจ์ ${item.quest.title}`) : `Circle ของ${item.isMe ? 'คุณ' : shortName(item.person.name)}`}
+        aria-label={item.kind === 'group' ? `Circle ตี้ ${plainTeeTitle(item.tee.title)}` : item.kind === 'challenge' ? (item.suggested ? `Circle ${questWord(item.quest)}กำลังฮิต ${item.quest.title}` : `Circle เพื่อน ${item.people.length} คน ${questWord(item.quest)} ${item.quest.title}`) : `Circle ของ${item.isMe ? 'คุณ' : shortName(item.person.name)}`}
         tabIndex={-1}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
@@ -255,12 +256,12 @@ function countCircle(id: string, kind: string, event: 'open' | 'view_post') {
 
 /** The few words under the title: what this Circle says happened, or for my own, where I am */
 function statusLine(item: AchievementCircle, detail: CircleDetail | undefined, name: string): string {
-  if (item.kind === 'finish') return `${name}ทำชาเลนจ์นี้ครบแล้ว`;
+  if (item.kind === 'finish') return `${name}ทำ${questWord(item.quest)}นี้ครบแล้ว`;
   if (item.kind === 'step') return `${name}ทำไปแล้ว ${item.current} จาก ${item.total} ขั้น`;
   const progress = detail?.progress;
   // A warm nudge, not a reminder of what is missing (owner 2026-11-18)
   if (progress && progress.current > 0) return `คุณทำไปแล้ว ${progress.current} จาก ${progress.total} ขั้น ไปต่อกันเลย`;
-  return 'ชาเลนจ์ที่คุณรับไว้ เริ่มขั้นแรกกันเลย';
+  return `${questWord(item.quest)}ที่คุณรับไว้ เริ่มขั้นแรกกันเลย`;
 }
 
 /** An achievement Circle opened (round A): the friend, what they did, who else is doing it, the buttons */
@@ -297,7 +298,7 @@ function AchievementBody({ item, detail, busy, onAct, onRetry, onInvite, onClose
           ) : (
             <span className="block text-sm font-bold text-slate-900 truncate">{name}</span>
           )}
-          <span className="block text-xs text-slate-500">{item.kind === 'doing' ? 'ชาเลนจ์ที่ทำอยู่' : item.timeAgo}</span>
+          <span className="block text-xs text-slate-500">{item.kind === 'doing' ? `${questWord(item.quest)}ที่ทำอยู่` : item.timeAgo}</span>
         </span>
         <button type="button" onClick={onClose} aria-label="ปิด" className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
           <X className="w-5 h-5" aria-hidden="true" />
@@ -357,7 +358,7 @@ function AchievementBody({ item, detail, busy, onAct, onRetry, onInvite, onClose
                 onClick={() => ready.momentId && onOpenMoment?.(ready.momentId)}
                 className="self-center py-1 text-sm font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline"
               >
-                {ready.momentId ? 'ดูโพสต์' : 'ดูชาเลนจ์'}
+                {ready.momentId ? 'ดูโพสต์' : `ดู${questWord(ready.quest)}`}
               </Link>
             </div>
           </>
@@ -424,7 +425,7 @@ function Buttons({ detail, busy, onAct, onInvite, onPost }: { detail: CircleDeta
         <ArrowRight className="w-4 h-4" aria-hidden="true" />
       </Link>
     );
-    if (!step && !invite) return <StatusLine text={detail.finished ? 'คุณทำชาเลนจ์นี้ครบแล้ว' : 'ชาเลนจ์นี้จบแล้ว'} />;
+    if (!step && !invite) return <StatusLine text={detail.finished ? `คุณทำ${questWord(detail.quest)}นี้ครบแล้ว` : `${questWord(detail.quest)}นี้จบแล้ว`} />;
     return (
       <>
         {step}
@@ -454,14 +455,14 @@ function Buttons({ detail, busy, onAct, onInvite, onPost }: { detail: CircleDeta
 
   if (main) return <div className="flex gap-2.5">{cheer(false)}{main}</div>;
   const line = !detail.quest.open
-    ? 'ชาเลนจ์นี้จบแล้ว'
+    ? `${questWord(detail.quest)}นี้จบแล้ว`
     : detail.invite === 'going'
       ? `${person}ทำด้วยกันกับคุณ`
       : detail.invite === 'asked'
         ? `ชวน${person}แล้ว รอคำตอบอยู่`
         : detail.finished
-          ? 'คุณทำชาเลนจ์นี้ครบแล้ว'
-          : 'คุณทำชาเลนจ์นี้อยู่ด้วย';
+          ? `คุณทำ${questWord(detail.quest)}นี้ครบแล้ว`
+          : `คุณทำ${questWord(detail.quest)}นี้อยู่ด้วย`;
   return (
     <>
       {cheer(true)}

@@ -20,6 +20,251 @@ Item template:
 
 ---
 
+### BE-518 · One room per plan, "ขอไปด้วย", stickers, UX walk fixes, notifications on by default (owner 2026-12-02)
+- **What changed:**
+  - **One room per plan** (owner 2026-12-02): `planChatRoom` is always `plan~<id>`; no more pair room for a plan of two, no room move, no "คุยต่อในห้องแผน" note. Rooms from plans, ตี้ and อีเวนต์ groups need no follow; only the two-person room does. A friend asked in the app still gets the plan as a card in the pair chat.
+  - **"ขอไปด้วย"** (migration **0076**: `friend_plan_members.state` adds `'waiting'`, notices add `plan_ask`, `plan_in`): someone who answers a forwarded link waits until the host taps รับ (My Hub plan sheet) or ไม่รับ; they see the plan, not the room, and can ยกเลิกคำขอ. The BE-513 two-way follow for link joiners is gone (this answers the BE-517 owner question). API: `answer` → `{ waiting }`, `PATCH /api/plans/{id}` `let-in` / `turn-away`, `PlanView.isWaiting` / `waiting`, `InviteInfo.isWaiting`.
+  - **Stickers:** merged the tester's 4 packs (`origin/tester` 203b4bb, 68 WebP, checked: 512×512 with transparency, 96×96 tabs, 17–35 KB, own characters). `lib/chat/stickers.ts` lists them with their Thai words; the chat room has a smile button with a LINE-style panel (tab per pack, 4-column grid, tap sends); a sticker shows 120 px with no bubble and opens the message menu on tap. Server accepts only listed ids.
+  - **UX walk fixes (all 12):** กิจกรรม: the day strip stops at the last day, and chips and day headings count in the same words. ชาเลนจ์: "ทำได้เลยตอนนี้" comes before "เริ่มเร็วๆ นี้", the "Chillwaa" line on every row is gone (partners still named), phones show ตัวกรอง beside the search box (the chip row only while a filter is on, "ทำได้เลยตอนนี้" chip dropped), a keyword the kind already says is no longer shown as a rule (ตลาดที่ชื่อมีคำว่า "ตลาด" → ตลาด), the join bar and the bottom menu join into one panel. My Hub: no unread badge on the plan row (the chat icon has it), a challenge under way shows only in "กำลังทำอยู่", members with plans see one line instead of the "เริ่มที่ไหนดี" cards. Chat: deleting an account removes its pair rooms and empty rooms.
+  - **Notifications on by default:** unless the member switched them off in ตั้งค่า (remembered on the device), the store app asks once and registers, and a browser that already allows Chillwaa subscribes by itself. Browsers that were never asked still wait for a tap (Safari and Chrome do not allow asking without one).
+  - `/admin` วิธีคิดของระบบ: "ชวนไป" and "แชตกับเพื่อน" updated.
+- **What to do about it:** run migration **0076** on live with 0074 and 0075 before merging (LAUNCH_CHECKLIST 5.4). Content on live (staff, `/admin` challenges): "เช็กอิน 4 ย่านฮิต กทม." counts 3 posts and its step says "ครบ 3 ครั้ง" while the title says 4, and it repeats "เช็กอิน 3 ย่านฮิต กทม."; set its count and step to 4 and end or hide the 3-ย่าน one (or the other way round).
+
+### BE-517 · Chat review fixes (2026-12-02)
+- **What changed** (a review of BE-513..516, each checked on dev where it could be):
+  - **Chat photos:** a photo some message already shows cannot be attached again (400 "รูปนี้ส่งไปแล้ว…", `chatStore.imagesInUse`). File names do not say who uploaded them, so before this anyone could re-send a friend's photo URL and then delete the friend's file by unsending. Messages trimmed past the room limit now delete their photos too (`append` answers the dropped images).
+  - **ตี้ card into a pair chat:** inviting one friend to a ตี้ never sent the card (an inner `asked` set shadowed the picked friends); now it does when exactly one friend is picked and still to ask.
+  - **Room move note:** when someone joins a two-person plan through a link, the "talk moved to the plan room" note is written by the host (the joiner cannot write in the old pair room, so it silently failed).
+  - **Room view:** a message a friend sends while one's own is sending is no longer skipped (poll keeps its place, messages sorted by time); Esc on a full-size photo closes only the photo; a broken `/chat/%` link shows the room's own error state, not a 500; InviteSheet says "ส่งคำชวนเข้าแชต…" only when someone was newly asked.
+  - **My Hub:** a challenge in the schedule shows its own picture (`badgeCoverImg || image`), not the beach fallback.
+- **Left for the owner:** joining a plan through a forwarded link makes the joiner and the one who sent the link follow each other both ways (BE-513, owner 2026-12-01), so a stranger who got a reposted link can then message the host one to one. Keep, or make it one way? Known gap kept: photos uploaded for a message that then fails to send stay in storage (as with moments).
+
+### BE-516 · My Hub plans: talk moves to แชต; chat screens clear the phone's status bar (owner 2026-12-02)
+- **What changed:**
+  - **Plans in My Hub** (`components/myhub/FriendPlans.tsx`): the plan sheet keeps who is going, the day, ชวนเพิ่ม, leave or call off, LINE and โพสต์โมเมนต์; the chat window inside My Hub (`GroupChatModal` with the plan card pinned above) is gone. "คุยในแชต" (was "คุยในแชตกลุ่ม") opens `/chat/{plan.roomId}`, and back returns to the open plan. Saving free days opens the room with "เราสะดวก …" waiting in the box via the new `?text=` on `/chat/[roomId]` (max 500 chars, never sent by itself). Answering yes to an invite reloads the plans first, since joining can move the room from a pair chat to the plan's own. Older links `/myhub?plan=<id>&chat=1` (notices, `planChatPath`, InviteBanner, InviteSheet) are replaced by the room.
+  - **Status bar:** the phone chat list, phone room (`ChatScreen`) and swipe panel (`SwipeToChat`) pad by `env(safe-area-inset-top)`, so the back button is no longer under the notch.
+  - `/admin` วิธีคิดของระบบ ("ชวนไป" topic) updated.
+
+### BE-515 · Photos in chat for every confirmed account; picked-photo preview only from blob: links (owner 2026-12-01)
+- **What changed:** the first-week hold on sending photos in chat (BE-514) is gone at the owner's request: any account that may write in the room may send them (`sendChatMessage`; unconfirmed accounts still write nothing, `guardMemberText`). The other photo rules stay (4 per message, chat folder only, 20 an hour, files deleted with the message or account). The preview strip only shows the browser's own `blob:` link for a picked file (`previewSrc` in `ChatRoomView`), answering the CodeQL "DOM text reinterpreted as HTML" alert on that `<img src>`.
+- **What to do about it:** if CodeQL still flags the line after this push, it can be dismissed as a false positive (an object URL made by the browser, set as an attribute by React, never parsed as HTML).
+
+### BE-514 · Chat round 2: swipe the home feed for chats, photos in chat; sticker spec for the tester (owner 2026-12-01)
+- **What changed:**
+  - **Swipe:** `components/chat/SwipeToChat.tsx` (mounted in `MemberLiveHome`, phones only): swipe the feed left and the chat list slides in over home (the feed keeps its place), a room opens inside the panel, the phone's back steps out. Ignored when the swipe starts on anything that scrolls sideways (Circles, card rows, photo rows; `data-no-swipe` also opts out), at the left edge, or while a dialog is open.
+  - **Photos:** migration **0075** (`chat_messages.images text[]`, 1–4). `sendChatMessage` takes `images` (only the `chat` upload folder; `trusted` accounts only, 403 otherwise; 20 photo messages an hour). The room has a photo button, a preview strip (x of 4), LINE-style grids, and a full-size viewer with ตอบกลับ / ยกเลิกข้อความ / รายงานรูปนี้. Photos-only messages keep "ส่งรูป" as their text for the list and pushes. Files are deleted on withdraw, staff removal and account deletion; staff see photos in reported rooms (`ReportsManagerView`).
+  - Sticker spec for the tester in [FRIEND_CHAT_PLAN.md](FRIEND_CHAT_PLAN.md) (`public/stickers/chillwaa-1/NN-slug.webp`, 512×512 WebP, 16 listed); the picker comes once the images arrive.
+  - `docs/API.md` (Photos in chat), `/admin` วิธีคิดของระบบ (แชตกับเพื่อน), LAUNCH_CHECKLIST 5.4 now names 0074 **and 0075**.
+  - Checked: 7 photo checks pass on dev (upload, send 2, friend sees them without "ส่งรูป", outside link 400, new account 403, more than 4 400), screenshots of the photo room and of the swipe opening the list; a swipe on a sideways-scrolling row leaves it alone.
+- **What to do about it:** run migrations **0074 and 0075** on live before or with the merge. Known gap: a photo uploaded but never sent (the member closes the room) stays in storage, as with moments.
+
+### BE-513 · Friend chat: every chat in one place, LINE-style rooms, ชวนไป into chat, ranked friends (owner 2026-12-01)
+- **What changed:** steps 1–4 of [FRIEND_CHAT_PLAN.md](FRIEND_CHAT_PLAN.md), built the same day the owner approved it (feature-freeze exception).
+  - **Who may talk:** `canTalk()` in `lib/social/chat.ts`: a pair room `pair~a~b` opens for people who follow each other **or** picked each other with "อยากเจออีก" (was: อยากเจออีก only), no block either way. `GET /api/chat/with/{memberId}` → `{ roomId }` or 403. Friend profiles show "ส่งข้อความ" beside ติดตาม only when allowed.
+  - **One place:** new pages `/chat` and `/chat/[roomId]` (`components/chat/ChatScreen.tsx`): phone = list, room full screen; desktop = list left, room right. The top-bar chat icon now always shows for members and links to `/chat` (`components/ChatInbox.tsx`, old `?chat=` links redirect). `chatHref` (pushes, notices) → `/chat/{roomId}`. Wide home (xl) right column: `HomeChatBox` with the 4 latest rooms and one docked window.
+  - **LINE-style room:** `components/chat/ChatRoomView.tsx` is the one room used by the pages, the dock and `GroupChatModal` (now a thin window around it): day labels, face once per run, time and อ่านแล้ว beside the bubble, tap a message for ตอบกลับ / คัดลอก / ยกเลิก (until read, as before) / รายงาน, cards outside bubbles, adaptive polling 4 s → 10 s → 30 s when quiet, paused in a hidden tab.
+  - **Migration 0074** (`chat_messages.card` jsonb, `reply_to`): replies and cards. Cards are read fresh per reader (`lib/social/chatCards.ts`), so "ไปด้วย" turns into "ไปด้วยแล้ว".
+  - **ชวนไป into chat:** asking one friend posts a plan card into their pair room (`sendInvites`); "ไปด้วย" on the card = `POST /api/invites/answer`. `planChatRoom()`: a plan of exactly two who may talk lives in their pair room; a third person moves it to `plan~` and the pair room says so. `PlanView.roomId` follows it. A ตี้ asked to one friend sends a ตี้ card. The "+" in a pair room invites to saved places/events and joined ตี้.
+  - **Link answers follow both ways** (`answerInvite`), so the newcomer and the one who asked can chat.
+  - **Ranked friends:** `GET /api/members/friends?rank=1` (`lib/social/friendRank.ts`): up to 5 suggested with why (คุยกันล่าสุด, เคยไปตี้ด้วยกัน N ครั้ง, บันทึกที่นี่ไว้), then ก–ฮ. Used by `InviteSheet` (picked friends as chips; the pick mark is blue now, not black) and "แชตใหม่".
+  - `docs/API.md` (Friend chat), `/admin` วิธีคิดของระบบ (new topic แชตกับเพื่อน, ชวนไป updated), LAUNCH_CHECKLIST 5.4 and the privacy questions.
+  - Checked: API walk with 5 throwaway members (21 checks pass: rules, 403s, reply, unsend after read refused, card states, move to plan room, two-way follow), screenshots of /chat list and room (500 and 1440), friend profile, home dock and the ชวนไป sheet. Test members deleted afterwards.
+- **What to do about it:** **run migration 0074 on live before or with the merge** (LAUNCH_CHECKLIST 5.4): without it every chat room fails to open. Tester: the scenarios at the end of FRIEND_CHAT_PLAN.md. Dev trap: a page compiled for the first time while a browser is open can reload in a loop under `next dev`; restart the dev server once.
+
+### BE-512 · "ไป" + a Latin name gets a space (owner 2026-12-01)
+- **What changed:** new `goTo(title)` in `lib/social/socialRules.ts`: "ไป The Exhibition …" (was "ไปThe Exhibition …"), Thai names unchanged. Used by the My Hub plan rows (`FriendPlans`), plan chat titles (`planChatTitle`), the `/i/<code>` card, `InviteBanner` and the ชวนไป sheet question.
+- Walked My Hub with invites (two friends, a place plan with a day and an อีเวนต์ plan): the asked member sees "แผนไปกันกับเพื่อน" at the top with "ตอบคำชวน", the host sees "ดูแผน" / "นัดวันกัน"; after answering, the row shows both faces and the day.
+- **What to do about it:** open for the owner: a member with a plan on a set day still gets the full "เริ่มที่ไหนดี" cards and no "ถัดไปของคุณ" (plans are not in the schedule).
+
+### BE-511 · My Hub walk fixes + tester covers merged (owner 2026-12-01)
+- **What changed:**
+  - My Hub walk (new member and active member, 500 and 1440): phone 8/8, desktop 8/7 before these fixes.
+  - Words: a กิจกรรมสนุกๆ in the schedule now says กิจกรรม everywhere. The purple chip reads the word the items share ("ชาเลนจ์ · กิจกรรม" when mixed, `groupWord()`), and the row line says "วันเริ่มกิจกรรม · นับตั้งแต่วันนี้" (was "วันเริ่มชาเลนจ์ · ไปตั้งแต่วันนี้ถึงจะนับ"). `funActivity` uses `questWord()`, so a Circle's `fun` quest counts too.
+  - "ความทรงจำของฉัน" (`MyTrips`) moved to the left column on a wide screen (it was nearly empty for an active member). On a phone it sits near the top once the member has a trip, and under the schedule while it is only the example (it pushed "กำลังทำอยู่" / "เริ่มที่ไหนดี" down). `MyTrips` takes `onCount`.
+  - "เดือนนี้ของฉัน" no longer shows its empty "หาตี้" line while "เริ่มที่ไหนดี" shows (an empty schedule already offers the ตี้).
+  - Merged `origin/tester` c731f40 (run-start, cycling, cinema and park-yoga ตี้ covers; 20 challenge covers in `public/images/challenge-presets/` used by the create form). Review fixes: `teeIdeaCover()` reads `TEE_IDEA_COVERS` first, so the idea card, preview and form show the same photo; `run_event_start` is appended to the running set instead of taking index 1, so covers picked by position (`idea.cover`, `EVENT_CATEGORY_GALLERIES`) did not change; merge conflict with BE-510 resolved keeping `teeIdeaCover()` / `teeIdeaDescription()`.
+- **What to do about it:** not walked yet: the host side (งานที่จัด), month view, ที่บันทึก and ที่ผ่านมา tabs (dev has no open ตี้ to join). Small item left: a medium-length name is cut with "…" in the left column on desktop.
+
+### BE-510 · ไอเดียตี้: 21 ideas with full detail, a "ดูตัวอย่าง" preview, own covers, online ideas (owner 2026-12-01)
+- **What changed:**
+  - `data/teeIdeas.ts`: 21 ideas, one per meetup category (three for running and fitness, incl. bouldering). Each is written to the standard of a good ตี้: the description in the form's four-part template (`overview`, `goodFor`, `takeaway`, `knowBefore`, joined by `teeIdeaDescription()`), a plan, cost (`priceText`), cancellation, suits-tags. `examplePlace` / `exampleMeetingPoint` are for the preview only and never go into the form. Language and tech ideas are `online` (Google Meet, Discord).
+  - "ใช้ไอเดียนี้" now fills the create form with all of it: description, plan, price, cancellation, introvert/pet chips, online mode and platform, and the idea's cover. Day, place and meeting point stay for the member.
+  - `TeeIdeaRail`: cards show the cover photo with a "ไอเดีย" tag and two actions; new `TeeIdeaPreview` dialog shows the ตี้ page the member would get ("ตัวอย่างตี้", host "คุณ", no made-up people or join counts, place marked "เช่น").
+  - `teeIdeaCover()` picks per idea from the category's two covers (`cover: 2`), so the card, preview and the made ตี้ use the same photo.
+  - `/community`: a province (or ออนไลน์) with no ตี้ and no other filter shows the ideas with "ยังไม่มีตี้ใน<จังหวัด>ตอนนี้ …" instead of the "ยังไม่พบกิจกรรม" box (`emptyTitle` on `TeeIdeaRail`).
+  - Merged `origin/tester` 52b25ea (second cover per category, `communityCategoryCovers()` in `lib/eventImageResolver.ts`); reviewed, no changes needed.
+- **What to do about it:** still wanted from the tester: a race-start photo for "ไปวิ่งงานวิ่งด้วยกัน" (both running ideas share one cover), a bike photo, a cinema photo. Open question for the owner: ideas as a grid when no ตี้ is open, or keep the sliding row.
+
+### BE-509 · ชาเลนจ์ walk fixes: no false XP promise, "ที่คุณทำอยู่" first, cards on desktop, one duplicate closed (owner 2026-11-30)
+- **What changed:**
+  - List rows (`components/ChallengeList.tsx`): a "บันทึกเอง" challenge no longer says "สะสม XP แลกของรางวัลที่ชอบ" (it gives no XP); that generic line is gone from every row, only a real prize shows (`questPrizeLabel`).
+  - `questPrizeLabel()` (lib/questDisplay.ts): a `shortTitle` that only repeats the XP ("+400 XP") gives way to the title (the medal), on the list and the tiles.
+  - `ChallengeList` `mineFirst` (on for /challenges only, My Hub unchanged): the member's running, unfinished challenges are the first group "ที่คุณทำอยู่"; the card view sorts them first too.
+  - /challenges opens as cards on wide screens (≥768 px) unless the member chose a view; phones keep the list.
+  - `questDateRange()`: "16 พ.ย. – 31 ธ.ค. 69" (the space before the second date was missing).
+  - Challenge page: the reward box says XP once ("+N XP เข้าบัญชีทันที นำไปแลกของรางวัลได้ตลอดเวลา", link to /rewards) and shows its note only for a partner or a challenge's own terms (`GENERIC_HUB_TERMS`); while "ขั้นตอนการเข้าร่วม" shows, the rules leave out what a step says (plan, proof, the generic eligibility); the empty "ใครทำอยู่บ้าง" box no longer leaves a gap.
+  - Duplicate closed: `morning-run-coffee` (+180) ended on dev and moved to `end` in `db/content/challenges-2027.json`; the +200 one with the Run & Chill medal stays. The two เช็กอินย่านฮิต challenges (3 and 4 ย่าน) both stay (owner).
+- **What to do about it:** live: end `morning-run-coffee` in the admin (LAUNCH_CHECKLIST 5.3). Do not re-run `db/apply-challenges.mjs` for this: its dry run on dev wants to rewrite many other challenges.
+
+---
+
+### BE-508 · Home: memory cards like the other rows, buttons on memory posts, always opens on สำหรับคุณ (owner 2026-11-30)
+- **What changed:**
+  - "ความทรงจำจากเพื่อนๆ" row (`TripsShelf`): its own 200 px card with a 4:3 photo and the text under it, the size of the ที่เที่ยว and อีเวนต์ rows (the tall story card was small and its title covered the photo). Profiles keep `TripCard`.
+  - Memory cards show where it went on the photo, not "ความทรงจำ n วัน" (shelf and the feed's memory post, as `TripFeedCard`); the line under the title gives the dates and days.
+  - Friends' memory posts (`FriendMemoryPosts`) have a heart, comments (opens `/trips/:id#comments`) and share under the photo, as a moment. No save: memories have no saved list. `GET /api/trips?friends=1` adds `likeCount`, `liked`, `commentCount` (`tripSocialCounts()` in `lib/trips/service.ts`, docs/API.md).
+  - Home always opens on สำหรับคุณ at the top: the mode remembered per device (owner 2026-11-26) is gone, with `HOME_MODE_KEY` in `lib/homeAgain.ts`. Back from a clip still restores the mode and place.
+  - Follow-up to BE-507: `posterCopy.ts` no longer opens a connection with `rejectUnauthorized: false` (CodeQL); it adds Let's Encrypt's published intermediates, each checked up to a trusted root.
+
+---
+
+### BE-507 · กิจกรรม tabs walk fixes, TAT place photos onto R2, Gemini's ตี้ covers merged (owner 2026-11-30)
+- **What changed:**
+  - Place photos: `lib/media/placePhotoBackfill.ts` also copies `files.thailandtourismdirectory.go.th` (full size + `.s.webp`). That server leaves out its intermediate certificate; `download()` in `lib/media/posterCopy.ts` now fetches the missing ones from each certificate's CA Issuers link, the way browsers do, and uses them only if each is signed by the next up to a root Node already trusts. /spots page 1 on dev: 24 photos 12.8 MB → 1.6 MB. Dev: 211 of 1,945 TAT covers copied, the GitHub job does the rest.
+  - /this-week: the day buttons say "N อย่าง" and empty days "ยังไม่มีตี้หรืออีเวนต์" (กิจกรรม is the tab's name and the กิจกรรมสนุกๆ row's).
+  - Phones: `VenueCircles` (/events) and `DestinationCircles` (/spots) are hidden unless one is picked; desktop unchanged. The first card moved from 545 px to 430 px on /events at 500 px wide.
+  - /community with no ตี้ open at all: filters, saved, card/list switch and the category bar are hidden (`nothingOpen`). `DiscoverCategoryTabs` renders nothing when only "ทั้งหมด" is left (every page using it).
+  - Merged `origin/tester` 93a7c4e (Gemini, at the owner's request): 20 local 1000×1000 WebP ตี้ covers in `public/images/community/`, `COMMUNITY_CATEGORY_COVERS` / `communityCategoryCover()` in the shared `lib/eventImageResolver.ts`, used by the create form (the cover follows the picked category while it is still a default) and `defaultEventImage()`. The sample-event galleries now use these covers instead of Unsplash; real events still show only their own photos. Reviewed: no problems found.
+- **What to do about it:** on live the photo copy runs only after the GitHub secrets in LAUNCH_CHECKLIST (BE-467). Android URL bar on every launch: the site side checked fine (assetlinks correct, 0.17 s, Google's lookup finds the app); next step is phone logs over USB.
+
+---
+
+### BE-506 · กิจกรรมสนุกๆ say กิจกรรม everywhere, not only on their page (owner 2026-11-29)
+- **What changed:** the rest of BE-505, so a กิจกรรมสนุกๆ is never called ชาเลนจ์. Helpers `questWord` / `groupWord` in `lib/questDisplay.ts`.
+  - Circles: the Circle's quest carries `fun` (`CircleQuest`, `circleQuest()` in `lib/social/circles.ts`; `CircleDetail.quest.fun` in `circleActions.ts`). Every line in `Circles.tsx`, `ChallengeCircleView.tsx` and `CircleViewer.tsx` uses the item's word (ทำกิจกรรม…, กิจกรรมนี้จบแล้ว, ดูกิจกรรม…). "ที่คุณทำอยู่" uses one word when all items agree, none when they mix.
+  - Post line: `MomentAchievement.fun` set when the post is made (`lib/social/achievement.ts`); `AchievementLine` says "ทำกิจกรรม …" instead of "พิชิตชาเลนจ์ …". Older posts keep their line.
+  - My Hub: the doing list and the schedule rows say กิจกรรม for them.
+  - Home feed: the "ชาเลนจ์ยอดฮิตตอนนี้" cards hold real challenges only.
+  - Search: "ชาเลนจ์กำลังฮิต" holds real challenges only; a fun hit's row says กิจกรรม, and the section heading says ชาเลนจ์, กิจกรรม or "ชาเลนจ์ · กิจกรรม" by what it holds (`SearchHit.fun`).
+  - Detail pages: "อื่นที่น่าลอง" shows the same kind only and never first steps (`lib/social/questDetail.ts`), its link goes to กิจกรรม for fun pages; the desktop top bar highlights กิจกรรม there (`Navbar` honours `activeTab === 'explore'` under /challenges/).
+  - Kept on purpose: their badges (members who finished keep what they earned) and the aggregate "เริ่มชาเลนจ์ N คน" counts in the live strip.
+- **Checked:** dev at 390: detail page related list and bottom bar; search API (`q=คาเฟ่ลับ` → the fun hit flagged, hot list without fun). Circles and My Hub not walked signed in (type-checked only).
+- **What to do about it:** nothing beyond BE-505's live script.
+
+---
+
+### BE-505 · กิจกรรมสนุกๆ moved from challenges to กิจกรรม (owner 2026-11-29)
+- **What changed:** owner: many challenges were plain one-post activities, not challenges and not ตี้; name กิจกรรมสนุกๆ, home = the กิจกรรม tab. `ChallengeQuest.kind?: 'fun'` (stored in `details`, no migration), helpers `isFunActivity` / `isFirstStep` in `lib/questDisplay.ts`.
+  - /challenges lists only real challenges (counts, tabs, filters, list and grid); first steps (`rule.actions`) leave it too (they stay in onboarding and My Hub); "ที่ฉันทำอยู่" still shows all joined.
+  - กิจกรรม (/this-week): new row "กิจกรรมสนุกๆ" after ที่เที่ยว; "ชาเลนจ์ยอดนิยม" keeps only real challenges.
+  - /challenges/[id] for a กิจกรรมสนุกๆ: label กิจกรรมสนุกๆ on the photo, กิจกรรม instead of ชาเลนจ์ in every line (ร่วมกิจกรรมนี้…), back link and breadcrumb JSON-LD to กิจกรรม, phone bar highlights กิจกรรม. Same engine, XP, joins.
+  - `db/set-fun-activities.mjs` marks 13 launch items by `coverSlug` (#คาเฟ่ลับ, #จุดชมวิวยามเย็น, #วันหยุดสายอาร์ต, #สวนเขียวกลางเมือง, #ตลาดสุดสัปดาห์, มื้อเยียวยาใจวันศุกร์, 15 วิ พาเที่ยว, ภาพล่าสุดที่ทำให้ยิ้มได้, ทริปที่ยังคิดถึง, ร้านประจำ, ป้ายยา, โมเมนต์ดีที่สุดของปี 2026, ลองทำสิ่งที่ไม่เคยทำ); applied on dev (13/13). A dry run (read only) on live also finds all 13. Checked at 390 on dev: the row, the detail page.
+  - Not changed yet: Circles, My Hub, search and the "อื่นที่น่าลอง" list on detail pages (it still shows first steps) still call them ชาเลนจ์; their badges stay.
+- **What to do about it:** after merge, owner runs on live: `node db/set-fun-activities.mjs` (expect 13) then `--apply`.
+
+---
+
+### BE-504 · TASK for the office notebook (2026-11-30): get the iPhone app ready to submit to App Store review (owner 2026-11-29)
+- **Why now:** owner flies to China 4-12 Dec; submit before 4 Dec. A first review often comes back, so there is time for 2-3 rounds before the 2027-01-01 launch. When submitting choose **"Manually release this version"**: approval waits until the owner releases it on launch day. App Store Connect and Apple mail work in China.
+- **Already in place:** native push (4.2), Sign in with Apple (4.8), account deletion in the app (settings → ลบบัญชี), `/privacy`, TestFlight builds pass (docs/IOS_APP.md).
+- **Before submitting, in order of importance:**
+  1. **Demo account for App Review:** an @chillwaa.com email with a password (reviewers are abroad and cannot use LINE). Give it something to see: 1-2 joined challenges, a few moments, one memory. An empty account risks "incomplete app" (2.1). The owner creates it on live (never test data on live from a script); Claude writes the steps.
+  2. **Real iPhone checks (owner):** a notice arrives and opens the right page; the share button opens the iPhone share sheet; sign up with Apple, then delete the account and see Chillwaa gone from Settings › Apple ID › Sign in with Apple (LAUNCH_CHECKLIST lines on push/share and Apple deletion).
+  3. **Store listing:** 6.9" screenshots (owner's iPhone), Thai description, privacy "nutrition label" (what we collect: email, name, photos/clips, location of posts, etc.), age rating.
+  4. **Review notes (English):** short note that the app has native push, the system share sheet and Sign in with Apple, plus the demo login. Lowers the 4.2 risk.
+- **What Claude on the office notebook does:** draft the Thai description, the English review notes and the privacy-label answers from what the code really stores (check `lib/` and the DB schema, not guesses); write the demo-account steps for the owner. Screenshots and iPhone checks need the owner's phone. Put drafts in `docs/IOS_APP.md` (section "App Store listing") and post a `BE-###` when done.
+
+---
+
+### BE-503 · Card rows closer on phones (owner 2026-11-29)
+- **What changed:** the card grids on /community, /events, /spots, /challenges (and their loading skeleton) use `gap-y-6 sm:gap-y-8`: 24 px between rows on phones, 32 px from `sm` up as before. Side margins and gaps between cards unchanged.
+- **What to do about it:** nothing.
+
+---
+
+### BE-502 · Cached detail pages no longer turn dynamic while they rebuild (owner 2026-11-29)
+- **What changed:** Vercel logs showed "Page changed from static to dynamic" for `/challenges/[id]` and `/spots/[id]` (since BE-481). When a cached page (BE-472) rebuilt, it read a list snapshot from R2 through `r2Fetch` (`lib/media/r2.ts`), which sent `cache: 'no-store'`; Next.js marks a page dynamic on that and the rebuild failed (visitors kept the old copy). `r2Fetch` now sends no `cache` option: a signed fetch without one is still never kept in Next's data cache (checked in `next/dist/server/lib/patch-fetch.js`, "auto no cache"), and it does not switch the page to dynamic. Uploads, deletes and the snapshot write use the same call and behave as before.
+- **What to do about it:** after the next batch merge to `main`, check Vercel logs for the "static to dynamic" line on those two routes over a day; it should be gone. Not reproduced locally (needs a rebuild after a list change, 5 to 10 minutes).
+
+---
+
+### BE-501 · Memory clips sharper and never black; memories tab as wide as moments (owner 2026-11-29)
+- **What changed:** `compressClip` takes a size (`ClipSize`); memory clips use `MEMORY_CLIP_SIZE` (1080 px, quality high), posts keep 720 px medium. `uploadTripClip` takes the cover from the H.264 copy, and refuses a clip that this browser can neither shrink nor draw ("เครื่องนี้เปิดคลิปนี้ไม่ได้ ลองเพิ่มจากมือถือที่ถ่ายคลิปนี้"), instead of uploading an iPhone HEVC original that plays black. Home ความทรงจำ tab uses the wide grid page (`gridMode`) like โมเมนต์.
+- **What to do about it:** Duke's 5 clips added from a computer are HEVC originals: delete and add again from the phone.
+
+### BE-500 · Memories tab: small start button, place route on tiles; tester's 20 songs (owner 2026-11-29)
+- **What changed:** Home ความทรงจำ tab starts a memory from a small "+ เล่าความทรงจำ" button above the grid (no big first tile). `TripFeedCard` badge shows the cities ("เกียวโต → โอซาก้า"), falling back to "ความทรงจำ n วัน"; the days move to the date line. Merged tester's e93cd71: 20 CC0 travel/memory songs in `lib/media/musicLibrary.ts` (`CC0_MEMORY_SONGS`), files in `public/music/`.
+- **Note:** friends' new memories as feed posts (BE-498) are not on production until `claude` is merged to `main`; they show only for people the viewer follows, published in the last 7 days, never one's own.
+
+### BE-499 · Story walk fixes: onboarding on home, verify back to posting, memory dates + moments, wording (owner 2026-11-29)
+- **What changed:**
+  - **Onboarding on home** (`lib/useMemberSession.ts`): a seeded session now nudges subscribers after hydration, so `OnboardingResume` sees an un-onboarded member on `/` too (before, only other pages sent them back).
+  - **Email check from the post gate** returns to the form: `VerifyToPostDialog` sends `returnTo` (the composer's opening link, `MomentComposerInitial.returnTo`); the verify screen says "กลับไปโพสต์โมเมนต์ต่อ".
+  - **Memories:** one range calendar (`components/DateRangeField.tsx`, tap-tap or press-and-drag) on create, details and sub-trips; "โมเมนต์ของคุณในช่วงนี้" in the editor (`TripMomentPicker`, `lib/trips/momentPicks.ts`, new API `/api/trips/[id]/moments`). `ownTrip` is exported from `lib/trips/service.ts`.
+  - **Challenges:** post and in-app challenges drop the repeated proof step (`QuestRulesText.proofIsStep`).
+  - **Smaller:** /this-week search goes to /search and counts say กิจกรรม; My Hub waits for joined challenges before the empty state; event page shows the ชวนไป label; profile invite button matches its dialog; onboarding step 2 phone tip only with the same-สาย count, step 3 "ตัวอย่างโมเมนต์แรก"; lone "หรือ" hidden without social buttons; idea rail `scroll-px-4`.
+  - Tester's 6 overseas trip packs (ba46369) merged and imported on dev; live waits for an R2 token.
+
+### BE-498 · Memories: back link, feed-style tiles, drag to reorder, friends' memories as feed posts (owner 2026-11-29)
+- **What changed:**
+  - **Back from a memory** (`TripPage` `TripBackLink`): "ย้อนกลับ" at the top; returns to the page it came from inside Chillwaa, else Home (phones and the app have no browser back).
+  - **ความทรงจำ tab tiles** (`TripFeedCard`): built like a moment in the โมเมนต์ grid (3:4 photo, tag at its bottom right, title, where and when, author under it). Profiles keep `TripCard`.
+  - **⋯ tab** sits at the far right of the tab row.
+  - **Editor reorder** (`TripEditor`): hold a photo and drag it within its day (mouse drags at once); the day keeps its own times and hands them out in the new order. ‹ › stay for keyboards only.
+  - **Friends' new memories in the feed** (`FriendMemoryPosts`, after the first post): the newest of each person the member follows from the last 7 days, two at most, as a post (`GET /api/trips?friends=1`). The shelf further down stays for everyone's.
+- **Also:** feature freeze since 2026-11-29 (owner): no new features; the next work is the whole-story walk (polish, merge, reword).
+
+### BE-497 · Invite story posters with QR, ตี้ date picker on iPhone, player keeps photos whole, 8 memory ideas on live (owner 2026-11-29)
+- **What changed:**
+  - **Story posters** (`components/invites/storyPoster.ts`): a 9:16 picture drawn in the browser with a QR sticker (logo in the middle) and the member's face. ตั๋วเพื่อนซี้ (`InviteFriendsCard`, profile popup and challenge page) leads with the member's poster, QR = `/?ref=CODE`; ชวนไป on a ตี้ gets `TeeStoryRow` on top (cover, title, day, place, seats left), QR = `/community/<id>?ref=CODE`. Drawn when the sheet opens, so one tap shares the file (IG, Facebook, TikTok, LINE); computers save it.
+  - **`GET /api/media/card?src=`**: pictures for the canvas from our own address, fixed hosts only (`lib/media/posterHosts.ts`: our media plus LINE/Google/Facebook profile pictures). `GET /api/auth/member/invite` adds `me: { name, avatar? }`.
+  - **Date field** (`DateInput`, create/edit ตี้, Spot Buddy): the browser's date box now sits under the calendar icon; iPhone Safari ignored the hidden box opened from code.
+  - **Player:** photos wider than about 2:3 (a 3:4 phone photo) show whole on a blurred copy instead of being cropped to the tall screen; the cover follows the photo's shape too; whole photos ease in, never zoom past the edges.
+  - **8 memory ideas on live:** the tester's packs (`db/content/trip-packs`, merged from `tester`) posted by Admin_Official with `db/import-trip-packs.mjs`, intros marked "ไอเดียเที่ยวจาก Chillwaa (ภาพประกอบ)" (owner: the photos are made). Photos in R2 at `trips/ideas/…`. The script skips packs already there.
+- **What to do about it:** live R2 keys cannot come from `vercel env pull` (sensitive values come back hidden): a run on live needs a short-lived Cloudflare token in `.env.vercel`, deleted afterwards; never touch the `chillwaa-live` token. Not checked on a real phone yet: scanning the QR, the share sheet on iPhone and Android, the date picker on iPhone.
+
+### BE-496 · Memories: end screen X and heart, hide times, ความทรงจำ tab on Home; feed retry states (owner 2026-11-29)
+- **What changed:**
+  - **Story end screen** (`TripPlayer.tsx`): the end screen sat over the top bar and swallowed the X; it now sits under it. A heart joins แชร์/ดูอีกครั้ง (`actions.like`, published trips), in step with the page's heart (`TripLikeButton` `dark`, `onChange`).
+  - **One word:** `tripTag` is "ความทรงจำ N วัน" for one day too (was "เรื่องสั้น").
+  - **Hide times** (migration **0073**, `trips.hide_times`): the editor's "ซ่อนเวลาที่ถ่าย". For everyone but the author, `takenLocal` comes as the day at `T00:00` (cut on the server, order kept); page and player show no times. `TripView.hideTimes` (docs/API.md).
+  - **Circles memories:** the circle spins while loading and ignores repeat taps; the end screen gets แชร์ and ไปตามรอย (`FollowTripDialog`); `Circles` takes `onToast`. `shareTrip` moved to `lib/trips/share.ts` so Home does not load the trip page.
+  - **Home tabs:** สำหรับคุณ · โมเมนต์ · ความทรงจำ · ⋯ (ติดตาม, ของคุณ, ที่บันทึก). The ⋯ tab shows the name of the view picked in it. ความทรงจำ is `HomeMemoriesGrid` (`GET /api/trips?feed=1`: 24 from a year, followed first, then everyone; first tile เล่าความทรงจำ). The saved-posts chip is gone.
+  - **Making a memory from Home:** "เล่าความทรงจำ" in the moment form's header (not when opened for a challenge or activity) and "ความทรงจำ" in the desktop posting bar.
+  - **Weak signal:** feed and grids show `RetryLine` ("เชื่อมต่อไม่ได้ · ลองใหม่") instead of stopping quietly or saying "no posts"; a failed pull keeps the list and toasts. Pull to refresh also reloads Circles and each grid. Skeletons pulse.
+  - **iPhone:** music the browser refused after a fetch starts on the next tap on the story. `CommentSheet` springs back on `touchcancel`.
+- **What to do about it:** run **0073** on live before merging (dev has it). TR-019 (member home skeleton flash) is to be planned as its own task (owner 2026-11-29). Not walked signed in on a real phone: grid pull, Circles spinner and buttons, editor switch.
+
+### BE-495 · Member home feels like an app: spaced cards, comment sheet, pull to refresh, photo gestures; memories in Circles (owner 2026-11-28)
+- **What changed:**
+  - **Blocks between posts** (`MemberLiveHome.tsx` `FIRST_BLOCKS`): one block a slot, after posts 3, 6, 9 … 21, then every 6. Order: card, campaign (phones), card, people to follow, card, memories shelf, card. Before, a block came after each of posts 2 to 5, and two shared a slot on phones. A short feed ends with the blocks up to people to follow.
+  - **Comments on phones** open in `CommentSheet` (about 75% high, the box above the keyboard through `visualViewport`, drag the top bar down to close). The post keeps its one-comment preview. Computers unchanged.
+  - **Pull to refresh** on the member home (`PullToRefresh.tsx`): from the top, past 72 px it reloads the current feed view. It turns off the page's own overscroll reload while mounted.
+  - **PhotoViewer:**
+    - Swipe down closes, with the background fading.
+    - Two fingers zoom up to 4x, a double tap zooms to 2.5x or back, one finger moves a zoomed photo.
+    - Left/right swipe and the arrows as before.
+  - **Feed photos fade in** (200 ms) as they load; the first, eager photo shows at once so the first paint is not delayed.
+  - **Memories in Circles:**
+    - `kind: 'trip'` items (`t:<tripId>`, `friendTripsForCircles`): published in the last 3 days by people the reader follows, one per person, at most 2, after group Circles.
+    - A tap plays the memory in `TripPlayer`; `CircleViewer` pages only the other kinds (`ViewerCircle`).
+    - Owner's call: memories are going out for real, so they fit Circles although "no stories" still holds.
+  - Not built (checked): the heart and save icons already bounced (`icon-pop`); the review that asked for it was wrong.
+- **What to do about it:** walked on dev at 390 px: spacing, the trip Circle playing, the comment sheet, pull to refresh (one feed reload), swipe-down close. Pinch zoom and the keyboard lift need a real phone.
+
+### BE-494 · Trip editor: captions save again, clips, reorder, select many, highlights, speed; "ความทรงจำ" wording (owner 2026-11-28)
+- **What changed:**
+  - **Bug:** `PATCH /api/trips/[id]/items/[itemId]` failed for every caption and hide (`updateTripItem` nested the postgres.js column helper in a fragment, so it wrote broken SQL). Fixed.
+  - **Clips from the phone** (`uploadTripClip` in `TripEditor.tsx`): shrunk to the first 30 s when the browser can, uploaded like moment clips (`uploadClip`, now exported from `publishMoment.ts`), a still as the poster; the time comes from the MP4/MOV header (`readClipRecordedAt`, `lib/media/clip.ts`), read in the phone's time zone.
+    - `cleanMomentOrphans` now keeps files that trip items use: trip clips live in the `moments` folder, and before this they would have been deleted after 3 days.
+    - Clip uploads allowed per member: 40 an hour (was 20).
+  - **Editor:**
+    - A delete button in each photo's corner; the first tap asks, the second deletes.
+    - **เลือกหลายรูป** to hide or delete many at once.
+    - **จัดลำดับ** with ‹ › inside a day; a move swaps the two photos' `takenLocal` (no order column).
+    - **เลือกรูปเด่น 30 รูปให้** when more than 30 photos show: keeps the cover, clips and captioned photos, spreads the rest over the time line (`pickHighlights`); **แสดงทุกรูป** undoes it.
+  - **Player:**
+    - Speed เร็ว/ปกติ/ช้า per trip (`pace`, migration **0072**): a bare photo stays 1.2/2/3 s (was 3.5 s), a captioned one longer.
+    - The cover photo is no longer shown again inside the story.
+  - **Example memory** (`components/trips/ExampleTrip.tsx`):
+    - A "ดูตัวอย่างความทรงจำ" button on `/trips/new` and in the empty My Hub section plays a finished story; its end screen offers "เล่าความทรงจำของฉัน".
+    - The story is the Chillwaa team's Krabi–Phuket trip from dev, stored in code (`data/exampleTrip.ts`, photos in `public/images/trips/example/`; owner OK'd the photos for live). It is never a database trip, so it is in no feed or count.
+    - The player's end grid now asks for 256 px: 240 is not in `images.imageSizes`, so photos kept in `/public` failed there.
+  - **Wording:** `tripTag` "ทริป N วัน" → "ความทรงจำ N วัน". The create buttons, the create page, the My Hub section, the feed shelf, the share card and the share text now say ความทรงจำ / เรื่อง. Sub-trips, "ไปตามรอยทริปนี้" and the URL `/trips` are unchanged.
+- **What to do about it:**
+  - 0072 is applied on dev and on live (owner 2026-11-28).
+  - Not walked in a browser or on a phone yet: clip shrinking on iPhone and a 21-clip upload are the main checks.
+
 ### BE-493 · Android: Play Console set up, new upload key, closed test group; privacy policy says how to delete some data (owner 2026-11-27)
 - **What changed:**
   - Play Console account verified and the app created (`com.chillwaa.app`, free). First `.aab` (1 / 1.0.0) uploaded to Closed testing - Alpha as a draft; tester group `chillwaa-testers@googlegroups.com`.

@@ -5,14 +5,14 @@ import { DetailBackLink } from '@/components/detail/DetailBackLink';
 import Link from 'next/link';
 import { useOutboundTracking } from '@/lib/social/trackClient';
 import { useParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, Award, Calendar, Check, ChevronDown, Clock, Gift, Share2, Ticket, Trophy, Users, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Award, Calendar, Check, ChevronDown, Clock, Share2, Ticket, Trophy, Users, Zap } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
 import { RequireMembershipModal } from '@/components/RequireMembershipModal';
 import { DialogShell, dialogButton } from '@/components/auth/DialogShell';
 import { heroButton } from '@/components/detail/DetailHero';
-import { EVIDENCE_HINTS, NOTES_KEY, QuestDetail, SELF_NOTED_HINT, describeQuestRule, getQuestBrandReward, questActionLink, questDateRange, questDay, readNotes } from '@/lib/questDisplay';
+import { EVIDENCE_HINTS, GENERIC_HUB_TERMS, NOTES_KEY, QuestDetail, SELF_NOTED_HINT, describeQuestRule, getQuestBrandReward, isFunActivity, questActionLink, questDateRange, questDay, readNotes } from '@/lib/questDisplay';
 import { EventAttendees } from '@/components/EventAttendees';
 import { QuestFriendsDoing } from '@/components/social/FriendsDoingLine';
 import { InvitePill } from '@/components/invites/InvitePill';
@@ -107,6 +107,9 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   }, [load, isLoggedIn]);
 
   const quest = detail?.quest;
+  // A กิจกรรมสนุกๆ (BE-505) uses the same page; only the word changes, and the back link goes to กิจกรรม
+  const isFun = quest ? isFunActivity(quest) : false;
+  const W = isFun ? 'กิจกรรม' : 'ชาเลนจ์';
   const joined = Boolean(detail?.mine?.joined);
   useEffect(() => {
     setNotedProgress(joined ? readNotes()[questId] ?? 0 : 0);
@@ -115,7 +118,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   const chrome = (content: React.ReactNode, bottomBar?: React.ReactNode) => (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col font-sans">
       <Navbar
-        activeTab={activeTab}
+        activeTab={isFun ? "explore" : activeTab}
         setActiveTab={setActiveTab}
         isLoggedIn={isLoggedIn}
         isAuthReady={isAuthReady}
@@ -125,10 +128,10 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
       />
       <Toast message={toastMessage} />
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-48 xl:pb-16">
-        <DetailBackLink href="/challenges" label="ชาเลนจ์ทั้งหมด" />
+        <DetailBackLink href={isFun ? '/this-week' : '/challenges'} label={isFun ? 'กิจกรรม' : 'ชาเลนจ์ทั้งหมด'} />
         {content}
       </main>
-      {bottomBar ?? <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />}
+      {bottomBar ?? <MobileNav activeTab={isFun ? 'explore' : activeTab} setActiveTab={setActiveTab} />}
       <RequireMembershipModal
         photo={quest?.image || quest?.badgeCoverImg}
         isOpen={isRequireMembershipOpen}
@@ -137,7 +140,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           setIsRequireMembershipOpen(false);
           setIsAuthModalOpen(true);
         }}
-        actionTitle="เพื่อร่วมชาเลนจ์และสะสม XP"
+        actionTitle={`เพื่อร่วม${W}และสะสม XP`}
       />
       <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} onLoginSuccess={() => handleSetIsLoggedIn(true)} />
       <LogoutConfirmModal
@@ -192,20 +195,25 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   const about = quest.objective && quest.objective !== quest.targetGoal ? quest.objective : '';
   const steps = plan
     ? [
-        'กดร่วมชาเลนจ์ในหน้านี้ ไม่มีค่าใช้จ่าย แผนของคุณเริ่มนับวันที่กดร่วม',
+        `กดร่วม${W}ในหน้านี้ ไม่มีค่าใช้จ่าย แผนของคุณเริ่มนับวันที่กดร่วม`,
         `ทำตามแผน: ${planSummary(plan)}`,
         'ทำเสร็จแต่ละครั้ง กด stamp ในหน้านี้ ลืมได้ 1 วัน stamp ย้อนหลังได้ จะแชร์รูปเป็นโมเมนต์ด้วยก็ได้',
         `stamp ครบ ${total} ครั้ง ${isPartner ? 'ระบบมอบ XP และออกรหัสรับสิทธิ์ให้ในหน้านี้ทันที' : 'ระบบมอบ XP เข้าบัญชีให้ทันที'}`,
       ]
     : rules
     ? [
-        'กดร่วมชาเลนจ์ในหน้านี้ ไม่มีค่าใช้จ่าย',
+        `กดร่วม${W}ในหน้านี้ ไม่มีค่าใช้จ่าย`,
         `${rules.goStep.replace('{n}', String(total))}${quest.endDate ? ` ภายในวันที่ ${questDay(quest.endDate)}` : ''}`,
-        `ยืนยันการไปแต่ละครั้ง: ${rules.proof}`,
+        ...(rules.proofIsStep === false ? [] : [`ยืนยันการไปแต่ละครั้ง: ${rules.proof}`]),
         isPartner ? 'เมื่อครบ ระบบมอบ XP และออกรหัสรับสิทธิ์ให้ในหน้านี้ทันที' : 'เมื่อครบ ระบบมอบ XP เข้าบัญชีให้ทันที',
       ]
-    : ['กดร่วมชาเลนจ์ในหน้านี้ ไม่มีค่าใช้จ่าย', 'ทำตามเป้าหมายของชาเลนจ์ในแบบของคุณ', 'กลับมาบันทึกความคืบหน้าด้วยตนเองในหน้านี้ทุกครั้งที่ทำ'];
-  const terms: { label: string; text: string }[] = plan
+    : [`กดร่วม${W}ในหน้านี้ ไม่มีค่าใช้จ่าย`, `ทำตามเป้าหมายของ${W}ในแบบของคุณ`, 'กลับมาบันทึกความคืบหน้าด้วยตนเองในหน้านี้ทุกครั้งที่ทำ'];
+  // While "ขั้นตอนการเข้าร่วม" shows, the rules leave out what a step already says (the plan, the proof, free for
+  // every member), 2026-11-30; once joined the steps are gone and the rules are whole again
+  const stepsShown = !joined && !earned && !isEnded;
+  const sayTwice = (label: string, text: string) =>
+    stepsShown && (label === 'แผน' || (label === 'การยืนยัน' && (plan || rules?.proofIsStep !== false)) || (label === 'ผู้มีสิทธิ์ร่วม' && text === 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย'));
+  const allTerms: { label: string; text: string }[] = plan
     ? [
         { label: 'ระยะเวลา', text: `${plan.weeks} สัปดาห์ นับจากวันที่คุณกดร่วม${quest.endDate ? ` กดร่วมได้ถึง ${questDay(quest.endDate)}` : ''}` },
         { label: 'แผน', text: planSummary(plan) },
@@ -221,16 +229,17 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
         { label: 'การยืนยัน', text: rules.proof },
         { label: 'การนับ', text: rules.onceEach },
         { label: 'ผู้มีสิทธิ์ร่วม', text: rules.eligible ?? 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย' },
-        { label: 'การรับรางวัล', text: `ต้องกดร่วมชาเลนจ์ก่อนหมดเขต การไปก่อนกดร่วมที่อยู่ในช่วงเวลานับให้ด้วย${isPartner ? ' รับสิทธิ์ได้ 1 ครั้งต่อ 1 บัญชี' : ''}` },
+        { label: 'การรับรางวัล', text: `ต้องกดร่วม${W}ก่อนหมดเขต การไปก่อนกดร่วมที่อยู่ในช่วงเวลานับให้ด้วย${isPartner ? ' รับสิทธิ์ได้ 1 ครั้งต่อ 1 บัญชี' : ''}` },
         { label: 'ผู้จัด', text: reward.partnerName },
       ]
     : [
         { label: 'ระยะเวลา', text: period },
         { label: 'การบันทึก', text: 'บันทึกด้วยตนเองในหน้านี้ ระบบไม่ได้ตรวจสอบให้' },
-        { label: 'รางวัล', text: 'ยังไม่มี XP หรือของรางวัลสำหรับชาเลนจ์นี้' },
+        { label: 'รางวัล', text: `ยังไม่มี XP หรือของรางวัลสำหรับ${W}นี้` },
         { label: 'ผู้มีสิทธิ์ร่วม', text: 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย' },
         { label: 'ผู้จัด', text: reward.partnerName },
       ];
+  const terms = allTerms.filter((term) => !sayTwice(term.label, term.text));
   // Where to go shows while deciding too, so a visitor sees where before joining (owner 2026-10-16);
   // with nothing in the period yet it says so instead of leaving the question open
   const showPlaces = tracked && !plan && !earned && !isEnded && !quest.rule?.posts && !quest.rule?.actions;
@@ -269,7 +278,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
     setLeaveReason('');
     setLeaveNote('');
     await load();
-    showToast(result.ok ? 'ยกเลิกการทำชาเลนจ์นี้แล้ว' : result.message || 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้งนะ');
+    showToast(result.ok ? `ยกเลิกการทำ${W}นี้แล้ว` : result.message || 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้งนะ');
   };
   const handleNote = () => {
     const next = Math.min(total, notedProgress + 1);
@@ -284,7 +293,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   const handleShare = () => {
     const url = window.location.href;
     if (navigator.share) {
-      navigator.share({ title: quest.title, text: earned ? `ฉันทำชาเลนจ์ "${quest.title}" สำเร็จแล้ว มาลองกัน` : quest.targetGoal || quest.title, url }).catch(() => {});
+      navigator.share({ title: quest.title, text: earned ? `ฉันทำ${W} "${quest.title}" สำเร็จแล้ว มาลองกัน` : quest.targetGoal || quest.title, url }).catch(() => {});
     } else {
       navigator.clipboard.writeText(url);
       setCopied(true);
@@ -315,7 +324,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   } else if (!joined) {
     mainAction = (
       <button type="button" onClick={handleJoin} disabled={isSaving} className={heroButton.primary}>
-        {isSaving ? 'กำลังบันทึก…' : 'ร่วมชาเลนจ์นี้'}
+        {isSaving ? 'กำลังบันทึก…' : `ร่วม${W}นี้`}
       </button>
     );
   } else if (plan) {
@@ -368,7 +377,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   const barStatus = earned
     ? 'ทำสำเร็จแล้ว'
     : isEnded
-    ? 'ชาเลนจ์นี้จบแล้ว'
+    ? `${W}นี้จบแล้ว`
     : joined
     ? `คุณร่วมแล้ว · ${current}/${total}`
     : quest.startsInDays
@@ -378,7 +387,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
     : '';
   const barButton = 'px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shrink-0 cursor-pointer active:scale-95 inline-flex items-center gap-1.5';
   const bottomBar = (
-    <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} actionBar={(
+    <MobileNav activeTab={isFun ? 'explore' : activeTab} setActiveTab={setActiveTab} actionBar={(
       <div className="flex items-center gap-2.5">
         <div className="min-w-0 flex-1">
           <p className="text-xs sm:text-sm font-bold text-slate-900 truncate tabular-nums">
@@ -389,7 +398,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
         <button
           type="button"
           onClick={handleShare}
-          aria-label="แชร์ชาเลนจ์"
+          aria-label={`แชร์${W}`}
           className="w-10 h-10 rounded-full border border-slate-200 bg-white flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
         >
           {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4 text-slate-600" />}
@@ -402,7 +411,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           <button type="button" disabled className={`${barButton} bg-slate-100 text-slate-500 cursor-not-allowed`}>จบแล้ว</button>
         ) : !joined ? (
           <button type="button" onClick={handleJoin} disabled={isSaving} className={`${barButton} bg-[#2563EB] hover:bg-[#1D4ED8] text-white`}>
-            {isSaving ? 'กำลังบันทึก…' : 'ร่วมชาเลนจ์นี้'}
+            {isSaving ? 'กำลังบันทึก…' : `ร่วม${W}นี้`}
           </button>
         ) : plan ? (
           <a href="#plan" className={`${barButton} bg-slate-900 hover:bg-slate-800 text-white`}>แผนของฉัน</a>
@@ -423,13 +432,13 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   );
 
   // A challenge that counts only ตี้ or only fairs names them; anything else is a place
-  const kindWords = { community: { heading: 'ตี้ที่นับในชาเลนจ์นี้', unit: 'ตี้', none: 'ยังไม่มีตี้เปิด' }, fair: { heading: 'อีเวนต์ที่นับในชาเลนจ์นี้', unit: 'งาน', none: 'ยังไม่มีอีเวนต์' }, spot: { heading: 'ที่ที่นับในชาเลนจ์นี้', unit: 'แห่ง', none: 'ยังไม่มีที่ไหนเปิด' } }[onlyType];
+  const kindWords = { community: { heading: `ตี้ที่นับใน${W}นี้`, unit: 'ตี้', none: 'ยังไม่มีตี้เปิด' }, fair: { heading: `อีเวนต์ที่นับใน${W}นี้`, unit: 'งาน', none: 'ยังไม่มีอีเวนต์' }, spot: { heading: `ที่ที่นับใน${W}นี้`, unit: 'แห่ง', none: 'ยังไม่มีที่ไหนเปิด' } }[onlyType];
 
   const hostSection = (anchorId: string) => (
     <section id={anchorId} className="space-y-4 scroll-mt-24">
       {joined && <ChallengeChecklist questId={questId} />}
       <h2 className={SECTION_TITLE}>เปิดตี้ของคุณ</h2>
-      <p className={BODY}>ตั้งตี้เรื่องที่คุณชอบ ชวนเพื่อนมาเจอกัน แล้วเช็กอินเพื่อนที่มาถึงจุดนัดในหน้าตี้ของคุณ ครบ {quest.rule?.asHost} คนชาเลนจ์นี้ก็สำเร็จ</p>
+      <p className={BODY}>ตั้งตี้เรื่องที่คุณชอบ ชวนเพื่อนมาเจอกัน แล้วเช็กอินเพื่อนที่มาถึงจุดนัดในหน้าตี้ของคุณ ครบ {quest.rule?.asHost} คน{W}นี้ก็สำเร็จ</p>
       <Link href="/community?create=1" className="inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer">
         ตั้งตี้ของฉัน
         <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -440,7 +449,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   // Where to go for the challenge; shown in the right column on a desktop and after the rules on phones and tablets
   const placesSection = (anchorId: string) => isHostQuest ? hostSection(anchorId) : (
     <section id={anchorId} className="space-y-4 scroll-mt-24">
-      {quest.rule?.withFriends && isLoggedIn && <InviteFriendsCard questHref={`/challenges/${questId}`} />}
+      {quest.rule?.withFriends && isLoggedIn && <InviteFriendsCard heading questHref={`/challenges/${questId}`} className="rounded-3xl border border-slate-200 bg-white p-5" />}
       {/* The member's checklist: counted, waiting for review, not counted (owner 2026-10-23) */}
       {joined && <ChallengeChecklist questId={questId} />}
       {/* One line with their photos and how many; opens to the tiles (still in the HTML while closed, for search) */}
@@ -538,7 +547,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           <PosterPhoto src={optimizedImage(quest.badgeCoverImg || quest.image, 1080) || FALLBACK_PHOTO} alt={quest.title} fetchPriority="high" />
           <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 border border-slate-200 shadow-2xs text-[11px] sm:text-xs font-bold text-slate-800">
             <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED]" aria-hidden="true" />
-            ชาเลนจ์
+            {isFun ? 'กิจกรรมสนุกๆ' : 'ชาเลนจ์'}
           </span>
         </div>
 
@@ -580,7 +589,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           {isEnded && !earned && (
             <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm font-medium text-amber-900">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-              <span>{joined ? `ชาเลนจ์นี้หมดเขตแล้ว คุณไปได้ ${current}/${total} ครั้งนี้ยังไม่ได้รางวัล ลองดูชาเลนจ์อื่นที่ยังเปิดอยู่นะ` : 'ชาเลนจ์นี้จบไปแล้ว เปิดดูย้อนหลังได้ แต่ร่วมไม่ได้แล้ว'}</span>
+              <span>{joined ? `${W}นี้หมดเขตแล้ว คุณไปได้ ${current}/${total} ครั้งนี้ยังไม่ได้รางวัล ลองดู${W}อื่นที่ยังเปิดอยู่นะ` : `${W}นี้จบไปแล้ว เปิดดูย้อนหลังได้ แต่ร่วมไม่ได้แล้ว`}</span>
             </div>
           )}
 
@@ -588,7 +597,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
             <div className="flex items-start gap-2 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900" role="status">
               <Check className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="text-sm font-bold">ร่วมชาเลนจ์นี้แล้ว</p>
+                <p className="text-sm font-bold">ร่วม{W}นี้แล้ว</p>
                 <p className="text-sm font-medium leading-relaxed">
                   {tracked ? `เริ่มได้เลย: ${EVIDENCE_HINTS[detail.minEvidence ?? 'marked']}` : 'เริ่มได้เลย ทำครบแต่ละครั้งแล้วกลับมากด "บันทึกเอง" ที่หน้านี้'}
                 </p>
@@ -620,7 +629,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           {/* Leaving is a small line under the row, not a pill beside the main button (same row on every detail page, 2026-11-14) */}
           {isDoing && (
             <button type="button" onClick={() => setIsLeaveOpen(true)} className="min-h-11 -mt-1 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-700 hover:underline cursor-pointer">
-              ยกเลิกการทำชาเลนจ์
+              ยกเลิกการทำ{W}
             </button>
           )}
         </div>
@@ -662,19 +671,27 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           ) : tracked ? (
             <div className="p-5 sm:p-6 rounded-3xl bg-[#F5F3FF] border border-slate-200 space-y-4">
               <h2 className="text-sm sm:text-base font-bold text-slate-900">รางวัลเมื่อทำครบ</h2>
+              {/* XP said once (2026-11-30: it was the first line, the second and the note under them) */}
               <ul className="space-y-3">
-                <li className="flex items-start gap-3">
-                  {isPartner ? <Ticket className="w-5 h-5 mt-0.5 text-[#7C3AED] shrink-0" aria-hidden="true" /> : <Gift className="w-5 h-5 mt-0.5 text-[#7C3AED] shrink-0" aria-hidden="true" />}
-                  <span className="min-w-0 space-y-0.5">
-                    <span className="block text-sm sm:text-base font-bold text-slate-900">{isPartner ? reward.title : 'นำ XP ไปแลกของรางวัลอะไรก็ได้'}</span>
-                    {isPartner && reward.exclusiveNotice && <span className="block text-xs sm:text-sm font-medium text-slate-600">{reward.exclusiveNotice}</span>}
-                  </span>
-                </li>
+                {isPartner && (
+                  <li className="flex items-start gap-3">
+                    <Ticket className="w-5 h-5 mt-0.5 text-[#7C3AED] shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block text-sm sm:text-base font-bold text-slate-900">{reward.title}</span>
+                      {reward.exclusiveNotice && <span className="block text-xs sm:text-sm font-medium text-slate-600">{reward.exclusiveNotice}</span>}
+                    </span>
+                  </li>
+                )}
                 {points > 0 && (
-                  <li className="flex items-center gap-3">
-                    <Zap className="w-5 h-5 text-[#7C3AED] shrink-0" aria-hidden="true" />
+                  <li className="flex items-start gap-3">
+                    <Zap className="w-5 h-5 mt-0.5 text-[#7C3AED] shrink-0" aria-hidden="true" />
                     <span className={BODY}>
                       <strong className="font-bold text-slate-900 tabular-nums">+{points.toLocaleString()} XP</strong> เข้าบัญชีทันที
+                      {!isPartner && (
+                        <>
+                          {' '}นำไป<Link href="/rewards" className="font-semibold text-[#2563EB] hover:underline">แลกของรางวัล</Link>ได้ตลอดเวลา
+                        </>
+                      )}
                     </span>
                   </li>
                 )}
@@ -685,14 +702,18 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
                   </span>
                 </li>
               </ul>
-              <p className="pt-3 border-t border-slate-200 text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
-                {isPartner ? 'ทำครบแล้วรหัสรับสิทธิ์ของคุณจะขึ้นในหน้านี้ ' : 'ทำครบแล้ว XP เข้าบัญชีของคุณเอง '}
-                {reward.terms}
-              </p>
+              {/* The note only when it adds something: the partner's code, or a challenge's own terms (not the generic
+                  "นำ XP ไปเลือกของรางวัล…", said in the XP line now) */}
+              {(isPartner || (reward.terms && reward.terms !== GENERIC_HUB_TERMS)) && (
+                <p className="pt-3 border-t border-slate-200 text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
+                  {isPartner ? 'ทำครบแล้วรหัสรับสิทธิ์ของคุณจะขึ้นในหน้านี้ ' : ''}
+                  {reward.terms}
+                </p>
+              )}
             </div>
           ) : (
             <div className="p-5 sm:p-6 rounded-3xl bg-slate-50 border border-slate-200 space-y-2">
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">ชาเลนจ์แบบบันทึกเอง</h2>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">{W}แบบบันทึกเอง</h2>
               <p className={BODY}>{SELF_NOTED_HINT}</p>
             </div>
           )}
@@ -706,7 +727,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           {memories.length > 0 && (
             <section className="space-y-4 order-1">
               <div className="space-y-1">
-                <h2 className={SECTION_TITLE}>ความทรงจำจากชาเลนจ์นี้</h2>
+                <h2 className={SECTION_TITLE}>ความทรงจำจาก{W}นี้</h2>
                 <p className="text-sm font-medium text-slate-600 leading-relaxed">ที่ที่คุณไปมาจนทำสำเร็จ เรียงตามวันที่ไป</p>
               </div>
               <ol className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -734,7 +755,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           {/* Done: one challenge to go on with */}
           {next && (
             <section className="space-y-4 order-1">
-              <h2 className={SECTION_TITLE}>ลองชาเลนจ์ถัดไปไหม</h2>
+              <h2 className={SECTION_TITLE}>ลอง{W}ถัดไปไหม</h2>
               <Link
                 href={`/challenges/${encodeURIComponent(next.id)}`}
                 className="group flex items-center gap-4 p-3 rounded-3xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition-colors duration-200 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#2563EB]"
@@ -756,7 +777,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           )}
 
           <section className="space-y-3 order-2">
-            <h2 className={SECTION_TITLE}>รายละเอียดชาเลนจ์</h2>
+            <h2 className={SECTION_TITLE}>รายละเอียด{W}</h2>
             <p className={`${BODY} max-w-prose`}>{about || quest.targetGoal || 'ชวนออกไปใช้ชีวิต ลองทำสิ่งใหม่ และเจอผู้คนที่ชอบอะไรคล้ายกัน'}</p>
           </section>
 
@@ -802,7 +823,8 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
             </div>
           )}
 
-          <div className="order-6">
+          {/* empty:hidden: with nobody on it yet both draw nothing, and the empty box kept a gap above the related row */}
+          <div className="order-6 empty:hidden">
             <QuestFriendsDoing questId={quest.id} refreshKey={joined} className="mb-4" />
             <EventAttendees
               src={`/api/quests/${encodeURIComponent(quest.id)}/members`}
@@ -815,10 +837,10 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
         </div>
       </div>
 
-      <RelatedChallengeTiles title="ชาเลนจ์อื่นที่น่าลอง" allHref="/challenges" titleClassName={SECTION_TITLE} quests={detail.related ?? []} />
+      <RelatedChallengeTiles title={`${W}อื่นที่น่าลอง`} allHref={isFun ? "/this-week" : "/challenges"} titleClassName={SECTION_TITLE} quests={detail.related ?? []} />
 
       {isLeaveOpen && (
-        <DialogShell onClose={() => setIsLeaveOpen(false)} size="sm" title="ยกเลิกชาเลนจ์นี้ใช่ไหม" subtitle={tracked ? 'ที่ที่คุณไปมาแล้วยังนับอยู่ กลับมาร่วมใหม่ได้ทุกเมื่อก่อนหมดเขต' : 'กลับมาร่วมใหม่ได้ทุกเมื่อก่อนหมดเขต'}>
+        <DialogShell onClose={() => setIsLeaveOpen(false)} size="sm" title={`ยกเลิก${W}นี้ใช่ไหม`} subtitle={tracked ? 'ที่ที่คุณไปมาแล้วยังนับอยู่ กลับมาร่วมใหม่ได้ทุกเมื่อก่อนหมดเขต' : 'กลับมาร่วมใหม่ได้ทุกเมื่อก่อนหมดเขต'}>
           {/* The reason is asked, never demanded: stopping must stay as easy as joining */}
           <fieldset className="mb-5">
             <legend className="text-sm font-bold text-slate-900">บอกเหตุผลสักนิดได้ไหม <span className="font-medium text-slate-500">(ไม่บังคับ)</span></legend>
@@ -847,7 +869,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           </fieldset>
           <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2">
             <button type="button" data-autofocus onClick={() => setIsLeaveOpen(false)} className={dialogButton.quiet}>
-              ทำชาเลนจ์ต่อ
+              ทำ{W}ต่อ
             </button>
             <button type="button" onClick={handleLeave} className={dialogButton.secondary}>
               ยืนยันยกเลิก

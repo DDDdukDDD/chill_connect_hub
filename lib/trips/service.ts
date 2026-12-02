@@ -10,6 +10,7 @@ import { roundCoord } from './geo';
 import {
   cleanDay,
   cleanLegs,
+  cleanPace,
   followedLegs,
   subTrip,
   cleanLocalTime,
@@ -102,7 +103,8 @@ const selectTrips = (db: Sql) => db`
     coalesce((select array_agg(m.legacy_id) from app.members m where m.id = any(t.tagged_ids)), '{}') as tagged
   from app.trips t join app.members a on a.id = t.author_id`;
 
-function toItem(r: Record<string, unknown>, owner: boolean): TripItemView {
+/** `hideTime`: the author hid times, so a reader gets only the day; the order stays the server's (sorted by real time) */
+function toItem(r: Record<string, unknown>, owner: boolean, hideTime = false): TripItemView {
   return {
     id: r.id as string,
     kind: r.kind as 'photo' | 'video',
@@ -110,7 +112,7 @@ function toItem(r: Record<string, unknown>, owner: boolean): TripItemView {
     ...(r.poster_url ? { posterUrl: r.poster_url as string } : {}),
     ...(typeof r.ratio === 'number' ? { ratio: r.ratio } : {}),
     caption: r.caption as string,
-    takenLocal: r.taken as string,
+    takenLocal: hideTime ? `${(r.taken as string).slice(0, 10)}T00:00` : (r.taken as string),
     ...(r.city ? { city: r.city as string } : {}),
     ...(r.country ? { country: r.country as string } : {}),
     ...(r.country_code ? { countryCode: r.country_code as string } : {}),
@@ -175,7 +177,10 @@ export async function getTrip(id: string, viewer: Member | null): Promise<TripVi
     liked: social.liked,
     commentCount: social.comments,
     ...(findTrack(row.music_id as string | null) ? { musicId: row.music_id as string } : {}),
-    items: items.map((r) => toItem(r, owner)),
+    pace: cleanPace(row.pace),
+    hideTimes: Boolean(row.hide_times),
+    // Cut on the server, not only hidden on screen: the times never reach a reader's browser
+    items: items.map((r) => toItem(r, owner, Boolean(row.hide_times) && !owner)),
     ...(row.published_at ? { publishedAt: iso(row.published_at) } : {}),
     createdAt: iso(row.created_at)!,
     isOwner: owner,
@@ -193,7 +198,7 @@ export async function publishedTripFor(id: string, viewer: Member | null): Promi
   return { id: row.id as string, title: row.title as string, authorId: row.author as string, authorBlocked: new Set(author?.blockedIds ?? []) };
 }
 
-async function ownTrip(member: Member, id: string): Promise<Record<string, unknown>> {
+export async function ownTrip(member: Member, id: string): Promise<Record<string, unknown>> {
   requireDatabase();
   const row = await tripRow(id);
   if (!row || row.author !== member.id || row.status === 'removed') throw new TripError('ไม่พบทริปนี้', 404);
@@ -258,6 +263,8 @@ export async function updateTrip(member: Member, id: string, input: Record<strin
     if (input.musicId !== null && !findTrack(input.musicId as string)) throw new TripError('ไม่พบเพลงนี้');
     set.music_id = input.musicId;
   }
+  if ('pace' in input) set.pace = cleanPace(input.pace);
+  if ('hideTimes' in input) set.hide_times = input.hideTimes === true;
   if ('coverItemId' in input) {
     const cover = typeof input.coverItemId === 'string' && UUID.test(input.coverItemId) ? input.coverItemId : null;
     if (cover && !(await db`select 1 from app.trip_items where id = ${cover} and trip_id = ${id}`).length) throw new TripError('ไม่พบรูปนี้ในทริป');
@@ -362,12 +369,16 @@ export async function updateTripItem(member: Member, id: string, itemId: string,
   if (taken === null) throw new TripError('เวลาไม่ถูกต้อง');
   if (!Object.keys(set).length && !taken) return;
   const db = sql();
-  const changes = Object.keys(set).length ? db`${db(set as Record<string, string>, Object.keys(set))}` : null;
+  // The column helper must sit right after "set" in this template: postgres.js picks its form from the text before it, and
+  // inside a nested fragment it saw none and wrote broken SQL, so every caption and hide failed (owner 2026-11-28)
+  const columns = Object.keys(set);
   // Wall-clock time: cast as text so the server's time zone never shifts it
   const time = taken ? db`taken_local = ${taken.replace('T', ' ')}::text::timestamp` : null;
-  const done = await db`
-    update app.trip_items set ${changes && time ? db`${changes}, ${time}` : (changes ?? time!)}
-    where id = ${itemId} and trip_id = ${id} returning id`;
+  const done = columns.length
+    ? await db`
+        update app.trip_items set ${db(set as Record<string, string>, columns)}${time ? db`, ${time}` : db``}
+        where id = ${itemId} and trip_id = ${id} returning id`
+    : await db`update app.trip_items set ${time!} where id = ${itemId} and trip_id = ${id} returning id`;
   if (!done.length) throw new TripError('ไม่พบรูปนี้', 404);
 }
 
@@ -463,20 +474,57 @@ export async function tripsOf(authorId: string, viewer: Member | null): Promise<
   return summaries(rows, viewer);
 }
 
-/** Newest published trips the viewer may see, for the feed */
-export async function recentTrips(viewer: Member | null, limit = 10): Promise<TripSummary[]> {
+/** Newest published trips the viewer may see, for the feed (`days`: how far back; the Home ความทรงจำ tab looks back a year) */
+export async function recentTrips(viewer: Member | null, limit = 10, days = 60): Promise<TripSummary[]> {
   if (!TRIPS_ENABLED) return [];
   const db = sql();
   const rows = await db`
     select t.*, t.starts_on::text as starts, t.ends_on::text as ends, a.legacy_id as author,
       coalesce((select array_agg(m.legacy_id) from app.members m where m.id = any(t.tagged_ids)), '{}') as tagged, ${summaryColumns(db)}
     from app.trips t join app.members a on a.id = t.author_id
-    where t.status = 'published' and t.visibility <> 'private' and t.published_at > now() - interval '60 days'
-    order by t.published_at desc limit ${Math.min(45, limit * 3)}`;
+    where t.status = 'published' and t.visibility <> 'private' and t.published_at > now() - make_interval(days => ${days})
+    order by t.published_at desc limit ${Math.min(90, limit * 3)}`;
   // People the viewer follows first, then everyone, each newest first (owner 2026-11-27)
   const following = new Set(viewer?.followingIds ?? []);
   const list = await summaries(rows, viewer);
   return [...list.filter((t) => following.has(t.author.id)), ...list.filter((t) => !following.has(t.author.id))].slice(0, limit);
+}
+
+/**
+ * Memories just published by people the viewer follows, for Circles (owner 2026-11-28): within `days`, newest first,
+ * at most `limit`. Visibility is checked as anywhere else (mayView), so a private or held one never shows.
+ */
+export async function friendTripsForCircles(viewer: Member, followingIds: string[], days = 3, limit = 2): Promise<TripSummary[]> {
+  if (!TRIPS_ENABLED || followingIds.length === 0) return [];
+  const db = sql();
+  const rows = await db`
+    select t.*, t.starts_on::text as starts, t.ends_on::text as ends, a.legacy_id as author,
+      coalesce((select array_agg(m.legacy_id) from app.members m where m.id = any(t.tagged_ids)), '{}') as tagged, ${summaryColumns(db)}
+    from app.trips t join app.members a on a.id = t.author_id
+    where t.status = 'published' and t.visibility <> 'private' and a.legacy_id = any(${followingIds})
+      and t.published_at > now() - make_interval(days => ${days})
+    order by t.published_at desc limit ${limit * 3}`;
+  return (await summaries(rows, viewer)).slice(0, limit);
+}
+
+export interface TripSocialCounts {
+  likeCount: number;
+  liked: boolean;
+  commentCount: number;
+}
+
+/** Hearts and comments for several trips in one query, counted as getTrip does (the feed's memory posts, owner 2026-11-30) */
+export async function tripSocialCounts(ids: string[], viewer: Member | null): Promise<Map<string, TripSocialCounts>> {
+  const valid = ids.filter((id) => UUID.test(id));
+  if (!TRIPS_ENABLED || valid.length === 0) return new Map();
+  const db = sql();
+  const rows = await db<{ id: string; likes: number; comments: number; liked: boolean }[]>`
+    select t.id::text as id,
+      (select count(*)::int from app.trip_likes l where l.trip_id = t.id) as likes,
+      (select count(*)::int from app.trip_comments c where c.trip_id = t.id) as comments,
+      ${viewer ? db`exists (select 1 from app.trip_likes l where l.trip_id = t.id and l.member_id = ${memberRow(db, viewer.id)})` : db`false`} as liked
+    from app.trips t where t.id = any(${valid}::uuid[])`;
+  return new Map(rows.map((row) => [row.id, { likeCount: row.likes, liked: row.liked, commentCount: row.comments }]));
 }
 
 /** Staff: hide or bring back a trip */

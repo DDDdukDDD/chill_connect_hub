@@ -7,6 +7,17 @@ import { DayOfWeek, EventItem } from '@/data/mockData';
 // From masterHub, not spotsData: importing spotsData ships its ~400 KB of sample places to the browser
 import { MASTER_77_PROVINCES as ALL_THAI_PROVINCES } from '@/data/masterHub';
 import { formatThaiDateBE, isValidTimeRange } from '@/lib/dateUtils';
+import {
+  ALL_CHALLENGE_COVER_URLS,
+  ALL_COMMUNITY_COVER_URLS,
+  CHALLENGE_CATEGORY_COVERS,
+  COMMUNITY_CATEGORY_COVERS,
+  DEFAULT_CHALLENGE_COVER,
+  DEFAULT_COMMUNITY_COVERS,
+  challengeCategoryCover,
+  communityCategoryCover,
+  communityCategoryCovers,
+} from '@/lib/eventImageResolver';
 import { compressImage } from '@/lib/media/compressor';
 import { photoUploadForm } from '@/lib/media/uploadPhoto';
 import { SPOT_CATEGORY_OPTIONS } from '@/lib/spotCategories';
@@ -21,7 +32,7 @@ import { LocationPinPicker, Pin } from './LocationPinPicker';
 import { SUBMISSION_SENT_EVENT } from './MySubmissions';
 import { CreateStepGuide } from './CreateStepGuide';
 import { CoverPreview } from './CoverPreview';
-import type { TeeIdea } from '@/data/teeIdeas';
+import { teeIdeaCover, teeIdeaDescription, type TeeIdea } from '@/data/teeIdeas';
 import { CHALLENGE_IDEAS, type ChallengeIdea } from '@/data/challengeIdeas';
 import { CategoryIconComponent, fairCategoryIcon, meetupCategoryIcon, placeTypeIcon } from './icons/CategoryIcons';
 import { RichTextEditor, renderDescriptionContent, stripHtmlToPlainText } from './RichTextEditor';
@@ -68,12 +79,16 @@ const CANCEL_OPTIONS = [
 ] as const;
 
 const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=800&q=80`;
-/** Which community sample photo fits each mood (index into PRESET_IMAGES.community) */
-const MOOD_PRESET: Record<string, number> = { chill: 0, move: 1, heal: 2, learn: 3 };
+const COMMUNITY_PRESET_URL_SET = new Set<string>(ALL_COMMUNITY_COVER_URLS);
+const CHALLENGE_PRESET_URL_SET = new Set<string>(ALL_CHALLENGE_COVER_URLS);
 const PRESET_IMAGES: Record<CreationEntityType, Array<{ label: string; url: string }>> = {
   community: [
-    { label: 'คาเฟ่', url: photo('1554118811-1e0d58224f24') }, { label: 'วิ่ง', url: photo('1476480862126-209bfaa8edc8') },
-    { label: 'ธรรมชาติ', url: photo('1464822759023-fed622ff2c3b') }, { label: 'เวิร์กช็อป', url: photo('1513364776144-60967b0f800f') },
+    { label: 'คาเฟ่', url: COMMUNITY_CATEGORY_COVERS.cafe_social },
+    { label: 'ตะลุยกิน', url: COMMUNITY_CATEGORY_COVERS.food_hunt },
+    { label: 'วิ่ง', url: COMMUNITY_CATEGORY_COVERS.running_fitness },
+    { label: 'ท่องเที่ยว', url: COMMUNITY_CATEGORY_COVERS.travel_outdoor },
+    { label: 'เวิร์กช็อป', url: COMMUNITY_CATEGORY_COVERS.arts_crafts },
+    { label: 'ปิกนิกในสวน', url: DEFAULT_COMMUNITY_COVERS[1] },
   ],
   fair: [
     { label: 'งานเอ็กซ์โป', url: photo('1540575467063-178a50c2df87') }, { label: 'งานศิลปะ', url: photo('1531058020387-3be344556be6') },
@@ -84,8 +99,12 @@ const PRESET_IMAGES: Record<CreationEntityType, Array<{ label: string; url: stri
     { label: 'ศิลปะ', url: photo('1499856871958-5b9627545d1a') }, { label: 'ริมน้ำ', url: photo('1507525428034-b723cf961d3e') },
   ],
   challenge: [
-    { label: 'สำรวจเมือง', url: photo('1476480862126-209bfaa8edc8') }, { label: 'ธรรมชาติ', url: photo('1464822759023-fed622ff2c3b') },
-    { label: 'คาเฟ่', url: photo('1554118811-1e0d58224f24') }, { label: 'ออกกำลังกาย', url: photo('1517838277536-f5f99be501cd') },
+    { label: 'ออกไปใช้ชีวิต', url: DEFAULT_CHALLENGE_COVER },
+    { label: 'ชวนวิ่ง', url: CHALLENGE_CATEGORY_COVERS.running_fitness },
+    { label: 'ท่องเที่ยว', url: CHALLENGE_CATEGORY_COVERS.travel_outdoor },
+    { label: 'คาเฟ่', url: CHALLENGE_CATEGORY_COVERS.cafe_social },
+    { label: 'ฮีลใจ', url: CHALLENGE_CATEGORY_COVERS.wellness_mind },
+    { label: 'งานคราฟต์', url: CHALLENGE_CATEGORY_COVERS.arts_crafts },
   ],
 };
 
@@ -118,14 +137,20 @@ type Seed = { title?: string; location?: string; category?: Category; image?: st
 const initialForm = (type: CreationEntityType, seed: Seed) => ({
   title: seed.title ?? seed.idea?.title ?? '',
   category: seed.category ?? seed.idea?.mood ?? ('chill' as Category),
-  image: seed.image || (seed.idea && PRESET_IMAGES[type][MOOD_PRESET[seed.idea.mood] ?? 0]?.url) || PRESET_IMAGES[type][0].url,
-  description: seed.idea?.description ?? '',
+  image:
+    seed.image ||
+    (type === 'community'
+      ? seed.idea ? teeIdeaCover(seed.idea) : communityCategoryCover(undefined, seed.category)
+      : type === 'challenge'
+        ? challengeCategoryCover(seed.category)
+        : PRESET_IMAGES[type][0].url),
+  description: seed.idea ? teeIdeaDescription(seed.idea) : '',
   province: seed.place?.province && ALL_THAI_PROVINCES.includes(seed.place.province) ? seed.place.province : seed.province && ALL_THAI_PROVINCES.includes(seed.province) ? seed.province : 'กรุงเทพฯ',
   district: seed.place?.district ?? '',
   locationName: seed.location ?? seed.place?.name ?? '',
-  priceMode: 'free' as 'free' | 'paid',
-  priceText: '',
-  itinerary: seed.itinerary ?? ([] as Array<{ time: string; title: string }>),
+  priceMode: (seed.idea?.priceText ? 'paid' : 'free') as 'free' | 'paid',
+  priceText: seed.idea?.priceText ?? '',
+  itinerary: seed.itinerary ?? seed.idea?.itinerary.map((row) => ({ ...row })) ?? ([] as Array<{ time: string; title: string }>),
   // community
   scheduleType: 'single' as 'single' | 'recurring',
   // A day picked on สัปดาห์นี้ ("ตั้งตี้วันนั้น", BE-450), as YYYY-MM-DD
@@ -135,11 +160,11 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   frequency: 'weekly' as 'weekly' | 'biweekly' | 'monthly',
   days: [] as DayOfWeek[],
   repeatUntil: '',
-  locationType: 'physical' as 'physical' | 'online',
+  locationType: (seed.idea?.online ? 'online' : 'physical') as 'physical' | 'online',
   meetingPoint: '',
   // A place picked from the suggestions (our catalog); typing the name again unlinks it
   placeId: seed.place?.placeId ?? '',
-  onlinePlatform: 'zoom',
+  onlinePlatform: (seed.idea?.online ?? 'zoom') as string,
   onlineJoinUrl: '',
   maxParticipants: seed.idea?.maxParticipants ?? 8,
   targetGender: 'all' as 'all' | 'female_only' | 'male_only',
@@ -148,12 +173,12 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   transportation: '',
   isSoloFriendly: true,
   isBeginnerFriendly: seed.idea?.beginnerFriendly ?? true,
-  isPetFriendly: false,
-  isIntrovertFriendly: false,
+  isPetFriendly: seed.idea?.petFriendly ?? false,
+  isIntrovertFriendly: seed.idea?.introvertFriendly ?? false,
   canBringFriend: false,
   isEnglishFriendly: false,
   isKidFriendly: false,
-  cancellationPolicy: 'free_24h' as (typeof CANCEL_OPTIONS)[number]['id'],
+  cancellationPolicy: (seed.idea?.cancellationPolicy ?? 'free_24h') as (typeof CANCEL_OPTIONS)[number]['id'],
   // fair
   organizer: '',
   // The group on the ค้นพบ tabs: a meetup category (its mood follows) or a fair group
@@ -323,7 +348,6 @@ export function DateInput({ id, value, min, bad, onChange }: { id: string; value
   // What is being typed, until it is a whole date; otherwise the box shows the value (also one set by the picker or a draft)
   const [typed, setTyped] = useState<string | null>(null);
   const text = typed ?? isoToDmy(value);
-  const pickerRef = useRef<HTMLInputElement>(null);
   const type = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 8);
     const next = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join('/');
@@ -334,20 +358,30 @@ export function DateInput({ id, value, min, bad, onChange }: { id: string; value
   return (
     <div className="relative">
       <input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="วว/ดด/ปปปป (ค.ศ.)" value={text} onChange={(e) => type(e.target.value)} className={`${inputClass(bad)} pr-12 tabular-nums`} />
-      <input ref={pickerRef} type="date" tabIndex={-1} aria-hidden="true" min={min} value={value} onChange={(e) => { setTyped(null); onChange(e.target.value); }} className="absolute right-3 bottom-0 w-8 h-0 opacity-0 pointer-events-none" />
-      <button
-        type="button"
+      {/* The calendar icon is the browser's own date box made see-through and laid over the icon (2026-11-29): iPhone
+          Safari ignored a hidden box opened from code, so the finger has to land on the real one. A tap there opens the
+          phone's picker; computers open it through showPicker. 16 px text so iPhone does not zoom the page on focus */}
+      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-xl text-slate-600" aria-hidden="true">
+        <Calendar className="w-5 h-5" />
+      </span>
+      <input
+        type="date"
         aria-label="เลือกจากปฏิทิน"
-        onClick={() => {
-          const picker = pickerRef.current;
-          if (!picker) return;
-          if (typeof picker.showPicker === 'function') picker.showPicker();
-          else picker.click();
+        min={min}
+        value={value}
+        onChange={(e) => {
+          setTyped(null);
+          onChange(e.target.value);
         }}
-        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
-      >
-        <Calendar className="w-5 h-5" aria-hidden="true" />
-      </button>
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {
+            // Already open, or the browser opens it by itself on the tap
+          }
+        }}
+        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 cursor-pointer rounded-xl text-base opacity-0"
+      />
     </div>
   );
 }
@@ -918,7 +952,12 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
 
   const questCategoryField = (
     <Field label="หมวด">
-      {categoryTiles(questCategories, form.category as string, meetupCategoryIcon, (item) => set('category', item.id as Category))}
+      {categoryTiles(questCategories, form.category as string, meetupCategoryIcon, (item) => {
+        set('category', item.id as Category);
+        if (CHALLENGE_PRESET_URL_SET.has(form.image)) {
+          set('image', challengeCategoryCover(item.id));
+        }
+      })}
     </Field>
   );
   const spotCategoryField = (
@@ -934,9 +973,10 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
       {categoryTiles(questCategories, form.lifestyleCategory, meetupCategoryIcon, (item) => {
         set('lifestyleCategory', item.id);
         set('category', item.coreMood);
-        // While the cover is still the first sample, show one that fits the mood (a run gets the running photo)
-        const fitting = PRESET_IMAGES.community[MOOD_PRESET[item.coreMood] ?? 0];
-        if (form.image === PRESET_IMAGES.community[0].url && fitting) set('image', fitting.url);
+        // While the cover is still a system default, switch it to match the chosen meetup category
+        if (COMMUNITY_PRESET_URL_SET.has(form.image)) {
+          set('image', communityCategoryCover(item.id, item.coreMood));
+        }
       })}
     </Field>
   );
@@ -945,6 +985,25 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
       {categoryTiles(fairCategories, form.fairCategory, fairCategoryIcon, (item) => set('fairCategory', item.id))}
     </Field>
   );
+
+  const visiblePresets = (() => {
+    if (!type) return [];
+    const base = PRESET_IMAGES[type];
+    if (type === 'challenge') {
+      const catId = form.category as string;
+      const catUrl = CHALLENGE_CATEGORY_COVERS[catId];
+      if (!catUrl) return base;
+      const catName = questCategories.find((item) => item.id === catId)?.name ?? 'ประจำหมวด';
+      const extras = base.filter((p) => p.url !== catUrl);
+      return [{ label: catName, url: catUrl }, ...extras].slice(0, 6);
+    }
+    if (type !== 'community' || !form.lifestyleCategory) return base;
+    const catUrls = communityCategoryCovers(form.lifestyleCategory);
+    const catName = questCategories.find((item) => item.id === form.lifestyleCategory)?.name ?? 'ประจำหมวด';
+    const catItems = catUrls.map((url, idx) => ({ label: idx === 0 ? catName : `${catName} (แบบที่ ${idx + 1})`, url }));
+    const extras = base.filter((p) => !catUrls.includes(p.url));
+    return [...catItems, ...extras].slice(0, 6);
+  })();
 
   const imageField = type && (
     <Field label="รูปปก" error={uploadError ?? undefined}>
@@ -956,7 +1015,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
             {isUploading ? 'กำลังอัปโหลด…' : 'อัปโหลดรูป'}
             <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" disabled={isUploading} onChange={handleUpload} />
           </label>
-          {PRESET_IMAGES[type].map((preset) => (
+          {visiblePresets.map((preset) => (
             <button key={preset.url} type="button" aria-pressed={form.image === preset.url} aria-label={`ใช้รูป${preset.label}`} onClick={() => set('image', preset.url)}
               className={`w-12 aspect-square rounded-xl overflow-hidden border-2 cursor-pointer ${form.image === preset.url ? 'border-[#2563EB]' : 'border-transparent hover:border-slate-300'}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1067,6 +1126,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
       ...prev,
       title: idea.title,
       category: idea.category as Category,
+      image: CHALLENGE_PRESET_URL_SET.has(prev.image) ? challengeCategoryCover(idea.category) : prev.image,
       objective: idea.objective,
       steps: [...idea.steps],
       total: idea.total,

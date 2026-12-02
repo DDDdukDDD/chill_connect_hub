@@ -3,7 +3,7 @@
  *
  * Only songs we may hand to every member to post: never popular songs, which TikTok and Instagram can offer only
  * through paid label deals. Each entry says where it came from and under what terms, so a song can be pulled if a
- * question comes up. 45 are CC0 songs (11 travel songs since 2026-11-27, listed first) (public domain, no credit needed, though the artist is shown on every clip); three
+ * question comes up. 65 are CC0 songs (31 travel & memory songs since 2026-11-27/29, listed first) (public domain, no credit needed, though the artist is shown on every clip); three
  * are samples made by scripts/make-sample-music.mjs. More come from the owner (docs/LAUNCH_CHECKLIST.md). The files live
  * in public/music/.
  */
@@ -76,6 +76,34 @@ const CC0_TRAVEL_SONGS: [string, string, string, string, number, string][] = [
   ['komiku-chill-out-theme', 'Chill Out Theme', 'Komiku', 'ชิล', 60, 'https://freemusicarchive.org/music/Komiku/Its_time_for_adventure__vol_2/Komiku_-_Its_time_for_adventure_vol_2_-_02_Chill_Out_Theme/'],
 ];
 
+/**
+ * 20 CC0 easy-listening travel & memory tracks added 2026-11-29 (HoliznaCC0, Monplaisir, Komiku, Soft and Furious,
+ * Loyalty Freak Music on Free Music Archive). Each track page was verified CC0 1.0 on 2026-11-29.
+ * First 60 s (A Good Start is 54 s), -16 LUFS, 2 s fade-out, 128 kbps AAC.
+ */
+const CC0_MEMORY_SONGS: [string, string, string, string, number, string][] = [
+  ['holizna-morning-coffee', 'Morning Coffee', 'HoliznaCC0', 'อบอุ่น', 60, 'https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/morning-coffee/'],
+  ['holizna-autumn', 'Autumn', 'HoliznaCC0', 'อบอุ่น', 60, 'https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/autumn/'],
+  ['holizna-august-never-lasts', 'August Never Lasts', 'HoliznaCC0', 'ชิล', 60, 'https://freemusicarchive.org/music/holiznacc0/summer-air-lo-fi/august-never-lasts/'],
+  ['holizna-seasons-change', 'Seasons Change', 'HoliznaCC0', 'ชิล', 60, 'https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/seasons-change/'],
+  ['holizna-clouds', 'Clouds', 'HoliznaCC0', 'ชิล', 60, 'https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/clouds-6/'],
+  ['holizna-something-in-the-air', 'Something In the Air', 'HoliznaCC0', 'โลไฟ', 60, 'https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/something-in-the-air/'],
+  ['holizna-first-snow', 'First Snow', 'HoliznaCC0', 'อบอุ่น', 60, 'https://freemusicarchive.org/music/holiznacc0/winter-lofi/first-snowmp3/'],
+  ['holizna-snow-drift', 'Snow Drift', 'HoliznaCC0', 'ชิล', 60, 'https://freemusicarchive.org/music/holiznacc0/winter-lofi/snow-drift/'],
+  ['holizna-spring-in-sight', 'Spring In Sight', 'HoliznaCC0', 'ฟีลกู๊ด', 60, 'https://freemusicarchive.org/music/holiznacc0/spring-woke-me-up/spring-in-sight/'],
+  ['holizna-kitsune', 'Kitsune', 'HoliznaCC0', 'โลไฟ', 60, 'https://freemusicarchive.org/music/holiznacc0/nature-spirit/kitsune/'],
+  ['monplaisir-four-years', 'Four Years', 'Monplaisir', 'อบอุ่น', 60, 'https://freemusicarchive.org/music/Monplaisir/American_Dreams_Soundtrack/Monplaisir_-_American_Dreams_Original_Soundtrack_-_01_Four_Years/'],
+  ['monplaisir-a-good-start', 'A Good Start', 'Monplaisir', 'ฟีลกู๊ด', 54, 'https://freemusicarchive.org/music/Monplaisir/American_Dreams_Soundtrack/Monplaisir_-_American_Dreams_Original_Soundtrack_-_12_A_Good_Start/'],
+  ['monplaisir-aimer', "Aimer, c'est ce qu'il y a de plus beau", 'Monplaisir', 'ฟีลกู๊ด', 60, 'https://freemusicarchive.org/music/Monplaisir/GOOD/Monplaisir_-_GOOD_-_04_Aimer_cest_ce_quil_y_a_de_plus_beau/'],
+  ['komiku-road-we-used-to-travel', 'The road we use to travel', 'Komiku', 'ผจญภัย', 60, 'https://freemusicarchive.org/music/Komiku/Tale_on_the_Late/Komiku_-_Tale_on_the_Late_-_03_The_road_we_use_to_travel_when_we_were_kids/'],
+  ['komiku-friends-2018', 'Friends, 2018', 'Komiku', 'ฟีลกู๊ด', 60, 'https://freemusicarchive.org/music/Komiku/Tale_on_the_Late/Komiku_-_Tale_on_the_Late_-_04_Friends_2018/'],
+  ['komiku-the-wind', 'The Wind', 'Komiku', 'ชิล', 60, 'https://freemusicarchive.org/music/Komiku/Tale_on_the_Late/Komiku_-_Tale_on_the_Late_-_13_The_Wind/'],
+  ['komiku-end-of-the-trip', 'End of the trip', 'Komiku', 'อบอุ่น', 60, 'https://freemusicarchive.org/music/Komiku/Tale_on_the_Late/Komiku_-_Tale_on_the_Late_-_16_End_of_the_trip/'],
+  ['saf-horizon-ending', 'Horizon Ending', 'Soft and Furious', 'ชิล', 60, 'https://freemusicarchive.org/music/Soft_and_Furious/You_know_where_to_find_me/Soft_and_Furious_-_You_know_where_to_find_me_-_09_Horizon_Ending/'],
+  ['lfm-sweet-you', 'Sweet You', 'Loyalty Freak Music', 'ฟีลกู๊ด', 60, 'https://freemusicarchive.org/music/Loyalty_Freak_Music/MELODIES_WITH_A_BEAT/Loyalty_Freak_Music_-_MELODIES_WITH_A_BEAT_-_01_Sweet_You/'],
+  ['lfm-shoepop', 'Shoepop', 'Loyalty Freak Music', 'ชิล', 60, 'https://freemusicarchive.org/music/Loyalty_Freak_Music/MELODIES_WITH_A_BEAT/Loyalty_Freak_Music_-_MELODIES_WITH_A_BEAT_-_09_Shoepop/'],
+];
+
 export const MUSIC_TRACKS: MusicTrack[] = [
   ...CC0_TRAVEL_SONGS.map(([id, title, artist, mood, durationS, page]) => ({
     id,
@@ -85,6 +113,15 @@ export const MUSIC_TRACKS: MusicTrack[] = [
     src: `/music/${id}.m4a`,
     durationS,
     license: `CC0 1.0, ${page} (downloaded 2026-11-27)`,
+  })),
+  ...CC0_MEMORY_SONGS.map(([id, title, artist, mood, durationS, page]) => ({
+    id,
+    title,
+    artist,
+    mood,
+    src: `/music/${id}.m4a`,
+    durationS,
+    license: `CC0 1.0, ${page} (downloaded 2026-11-29)`,
   })),
   ...CC0_SONGS.map(([id, title, artist, mood, durationS, page]) => ({
     id,

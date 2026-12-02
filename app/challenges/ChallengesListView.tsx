@@ -9,7 +9,7 @@ import { Navbar } from '@/components/Navbar';
 import { SiteFooter } from '@/components/SiteFooter';
 import { MobileNav } from '@/components/MobileNav';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
-import { getQuestBrandReward } from '@/lib/questDisplay';
+import { getQuestBrandReward, isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { matchesQuery, questSearchText } from '@/lib/discoverMatch';
 import { ChallengeTile, prizeReasons } from '@/components/ChallengeTile';
 import { SponsoredBadge } from '@/components/SponsoredBadge';
@@ -76,11 +76,13 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
   const [rewardFilter, setRewardFilter] = useState<'all' | 'partner' | 'hub'>('all');
   const [mineOnly, setMineOnly] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  // A dated list by default (like the schedule in My Hub); the cards stay one tap away and the choice is remembered
+  // Phones: a dated list by default (like the schedule in My Hub). Wide screens: cards (2026-11-30: the list's rows
+  // were mostly empty space at desktop width). The choice is remembered either way
   const [viewMode, setViewMode] = useState<'list' | 'cards'>('list');
   useEffect(() => {
     try {
-      if (localStorage.getItem('cch_challenges_view') === 'cards') setViewMode('cards');
+      const saved = localStorage.getItem('cch_challenges_view');
+      if (saved === 'cards' || (saved !== 'list' && window.matchMedia('(min-width: 768px)').matches)) setViewMode('cards');
     } catch {}
   }, []);
   // The top bar box (computers) and the box on the page (phones) both search challenges here
@@ -113,7 +115,10 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
   // Points and the progress of challenges that count visits come from the account (GET /api/rewards)
   const myRewards = useMyRewards(isLoggedIn);
   const userXp = myRewards.balance;
-  const questList = useMemo(() => withRealProgress(storedQuestList, myRewards.quests), [storedQuestList, myRewards.quests]);
+  const allQuests = useMemo(() => withRealProgress(storedQuestList, myRewards.quests), [storedQuestList, myRewards.quests]);
+  // Only real challenges here (owner 2026-11-29): กิจกรรมสนุกๆ live on กิจกรรม (/this-week), first steps in onboarding
+  // and My Hub. "ที่ฉันทำอยู่" still shows everything the member joined.
+  const questList = useMemo(() => (mineOnly ? allQuests : allQuests.filter((quest) => !isFunActivity(quest) && !isFirstStep(quest))), [allQuests, mineOnly]);
 
   useEffect(() => {
     if (initialQuests) return;
@@ -139,6 +144,8 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
     if (quest && ((quest.startsInDays ?? 0) > 0 || quest.status === 'ended' || quest.daysRemaining <= 0)) return false;
     return !myRewards.quests.some((progress) => progress.questId === id && progress.completed);
   }).length;
+  // Joined, running and not finished, for the card view's order
+  const doingIds = useMemo(() => new Set(storedQuestList.filter((quest) => joinedQuestIds.includes(quest.id) && whenOf(quest) === 'running' && !myRewards.quests.some((p) => p.questId === quest.id && p.completed)).map((quest) => quest.id)), [storedQuestList, joinedQuestIds, myRewards.quests]);
   // "ที่ฉันทำอยู่" only when the member joined something (or the filter is on), so it never leads to an empty list
   const hasMine = isLoggedIn && (joinedQuestIds.length > 0 || mineOnly);
   const toggleMine = () => {
@@ -202,6 +209,10 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
         return matchesQuery(questSearchText(quest), searchQuery);
       })
       .sort((a, b) => {
+        // What the member is doing now comes first, as the list view's "ที่คุณทำอยู่" (2026-11-30)
+        const da = Number(doingIds.has(a.id));
+        const db = Number(doingIds.has(b.id));
+        if (da !== db) return db - da;
         const wa = WHEN_ORDER[whenOf(a)];
         const wb = WHEN_ORDER[whenOf(b)];
         if (wa !== wb) return wa - wb;
@@ -209,7 +220,8 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
         if (wa === 1) return (a.startsInDays ?? 0) - (b.startsInDays ?? 0);
         return 0;
       });
-  }, [relevantQuests, selectedCategory, searchQuery]);
+  }, [relevantQuests, selectedCategory, searchQuery, doingIds]);
+  const filterCount = [whenFilter !== 'open', byFilter !== 'all', rewardFilter !== 'all'].filter(Boolean).length;
   const clearFilters = () => {
     setWhenFilter('open');
     setByFilter('all');
@@ -299,18 +311,29 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
           <div className="space-y-3">
             {/* Searches challenges in place; computers have the same box in the top bar */}
             {/* Below md the view switch sits beside the box, so it does not take a row of its own (owner 2026-10-27) */}
+            {/* Phones (UX walk 2026-12-02): ตัวกรอง sits in this row too, so the first challenge is two rows down, not three */}
             <div className="flex items-center gap-2 md:hidden">
               <ChallengeSearch idPrefix="challenge-phone" query={searchQuery} onQueryChange={changeSearch} className="flex-1 min-w-0" />
+              <FilterButton kind="challenges" count={filterCount} onClick={() => setIsFilterOpen(true)} />
               <ViewModeToggle viewMode={viewMode === 'cards' ? 'grid' : 'list'} onChange={(mode) => chooseView(mode === 'grid' ? 'cards' : 'list')} />
             </div>
             {/* ตัวกรอง, the filters people use most, then a chip for each filter set in the sheet (owner 2026-11-07); one row that scrolls on phones */}
-            <div className="flex items-center gap-2 max-sm:overflow-x-auto no-scrollbar max-sm:-mx-4 max-sm:px-4 sm:flex-wrap">
-              <FilterButton kind="challenges" count={[whenFilter !== 'open', byFilter !== 'all', rewardFilter !== 'all'].filter(Boolean).length} onClick={() => setIsFilterOpen(true)} />
-              <QuickChip kind="challenges" on={whenFilter === 'running'} onToggle={() => { setWhenFilter(whenFilter === 'running' ? 'open' : 'running'); setCurrentPage(1); }}>ทำได้เลยตอนนี้</QuickChip>
-              <QuickChip kind="challenges" on={rewardFilter === 'partner'} onToggle={() => { setRewardFilter(rewardFilter === 'partner' ? 'all' : 'partner'); setCurrentPage(1); }}>ของรางวัลแบรนด์</QuickChip>
+            {/* On phones this row shows only while a filter is on (its chips clear it); "ทำได้เลยตอนนี้" is the list's first
+                group now, so it left the quick chips (UX walk 2026-12-02) and stays in the sheet */}
+            <div className={`items-center gap-2 max-sm:overflow-x-auto no-scrollbar max-sm:-mx-4 max-sm:px-4 sm:flex-wrap ${filterCount || mineOnly ? 'flex' : 'hidden md:flex'}`}>
+              <span className="hidden md:contents">
+                <FilterButton kind="challenges" count={filterCount} onClick={() => setIsFilterOpen(true)} />
+              </span>
+              <span className={rewardFilter === 'partner' ? 'contents' : 'hidden md:contents'}>
+                <QuickChip kind="challenges" on={rewardFilter === 'partner'} onToggle={() => { setRewardFilter(rewardFilter === 'partner' ? 'all' : 'partner'); setCurrentPage(1); }}>ของรางวัลแบรนด์</QuickChip>
+              </span>
               {/* What I am doing, only when there is something of mine to show */}
-              {hasMine && <QuickChip kind="challenges" on={mineOnly} onToggle={toggleMine}>ที่ฉันทำอยู่</QuickChip>}
-              {whenFilter !== 'open' && whenFilter !== 'running' && <ActiveChip kind="challenges" label={WHEN_LABELS[whenFilter]} onClear={() => { setWhenFilter('open'); setCurrentPage(1); }} />}
+              {hasMine && (
+                <span className={mineOnly ? 'contents' : 'hidden md:contents'}>
+                  <QuickChip kind="challenges" on={mineOnly} onToggle={toggleMine}>ที่ฉันทำอยู่</QuickChip>
+                </span>
+              )}
+              {whenFilter !== 'open' && <ActiveChip kind="challenges" label={WHEN_LABELS[whenFilter]} onClear={() => { setWhenFilter('open'); setCurrentPage(1); }} />}
               {byFilter !== 'all' && <ActiveChip kind="challenges" label={BY_LABELS[byFilter]} onClear={() => { setByFilter('all'); setCurrentPage(1); }} />}
               {rewardFilter === 'hub' && <ActiveChip kind="challenges" label="XP และเหรียญจาก Hub" onClear={() => { setRewardFilter('all'); setCurrentPage(1); }} />}
               <div className="hidden md:flex ml-auto">
@@ -385,6 +408,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
                     // A new choice starts again from the first rows
                     key={`${whenFilter}|${byFilter}|${rewardFilter}|${mineOnly}|${selectedCategory}|${searchQuery}`}
                     pageSize={10}
+                    mineFirst
                     quests={filteredQuests}
                     joinedIds={joinedQuestIds}
                     progress={myRewards.quests}
@@ -397,7 +421,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
                 ) : (
                 <>
                   {/* The landing's tiles at the landing's widths, so moving between the pages feels the same (owner 2026-10-27) */}
-                  <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-4">
+                  <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-4">
                   {shownQuests.map((quest, i) => {
                     const isJoined = joinedQuestIds.includes(quest.id);
                     const mine = isJoined ? myRewards.quests.find((progress) => progress.questId === quest.id) : undefined;

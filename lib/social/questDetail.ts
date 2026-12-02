@@ -4,7 +4,7 @@ import { getMasterData } from '@/lib/masterDataStore';
 import { finishedAtOf, settleFinishes } from '@/lib/social/questFinishes';
 import { memoriesOfQuest, minEvidenceOf, progressOf, targetsOfQuest } from '@/lib/social/questProgress';
 import { voucherOf } from '@/lib/social/questVouchers';
-import { questDateRange } from '@/lib/questDisplay';
+import { isFirstStep, isFunActivity, questDateRange } from '@/lib/questDisplay';
 import type { ChallengeQuest } from '@/data/mockData';
 import type { getSessionMember } from '@/lib/members/session';
 
@@ -61,7 +61,9 @@ export async function buildQuestDetail(quest: ChallengeQuest, member: Member) {
   const joinedIds = new Set(member ? await joinedQuestIdsOf(member.id) : []);
   const { items: openQuests } = await db.findQuests({ page: 1, limit: 200, status: 'active' });
   const related = openQuests
+    // The same kind only (a กิจกรรมสนุกๆ leads to others like it, BE-505) and never a new member's first step
     .filter((entry) => entry.id !== quest.id && !joinedIds.has(entry.id) && entry.status !== 'ended' && (entry.daysRemaining ?? 1) > 0)
+    .filter((entry) => isFunActivity(entry) === isFunActivity(quest) && !isFirstStep(entry))
     .map((entry) => ({ entry, people: (entry.participantsCount ?? 0) + (joins.get(entry.id) ?? 0) }))
     .sort((a, b) => Number(b.entry.category === quest.category) - Number(a.entry.category === quest.category) || b.people - a.people)
     .slice(0, 6)

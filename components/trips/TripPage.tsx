@@ -3,25 +3,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Footprints, Lock, MapPin, Pencil, Play, Share2, Users } from 'lucide-react';
+import { ArrowLeft, Footprints, Lock, MapPin, Pencil, Play, Share2, Users } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { TripCardButton, TripComments, TripCommentsLink, TripLikeButton } from '@/components/trips/TripSocial';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
 import { TripPlayer } from '@/components/trips/TripPlayer';
+import { shareTrip } from '@/lib/trips/share';
 import { FollowTripDialog } from '@/components/trips/FollowTripDialog';
 import { TripPublishedDialog } from '@/components/trips/TripPublishedDialog';
 import { optimizedImage } from '@/lib/optimizedImage';
 import { daysBetween, itemPicture, subTrip, thaiDateRange, thaiShortDate, timeOf, tripCover, tripParts, tripPlaces, tripTag, visibleItems, type TripChapter, type TripView } from '@/lib/trips/story';
-
-/** Shares the trip's link: the phone's share sheet, else copied */
-export async function shareTrip(trip: Pick<TripView, 'id' | 'title'>, showToast: (message: string) => void, legId?: string) {
-  const url = `${window.location.origin}/trips/${trip.id}${legId ? `?leg=${encodeURIComponent(legId)}` : ''}`;
-  if (navigator.share) {
-    await navigator.share({ title: trip.title, url }).catch(() => undefined);
-    return;
-  }
-  const copied = await navigator.clipboard?.writeText(url).then(() => true).catch(() => false);
-  showToast(copied ? 'คัดลอกลิงก์แล้ว' : url);
-}
 
 /** /trips/[id]: the trip told as a page (in the server HTML, for search) with the full-screen story one tap away */
 /** `legId`: one sub-trip on its own (its link, ?leg=) */
@@ -41,6 +32,8 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
   const { cities } = tripPlaces(trip);
   const count = visibleItems(trip).length;
   const draft = trip.status !== 'published';
+  // One heart for the page and the story's end screen
+  const [likes, setLikes] = useState({ liked: fullTrip.liked, likeCount: fullTrip.likeCount });
   const [published, setPublished] = useState(justPublished && fullTrip.isOwner && !draft);
   // A reload or a copied link must not open the dialog again
   useEffect(() => {
@@ -56,7 +49,8 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
           else setFollowing({ legId: legIdToFollow });
         };
         return (
-        <main className="mx-auto max-w-3xl px-4 pb-32 pt-6 sm:pt-10">
+        <main className="mx-auto max-w-3xl px-4 pb-32 pt-4 sm:pt-8">
+          <TripBackLink />
           {leg && (
             <p className="mb-4 text-sm text-slate-500">
               ทริปย่อยใน{' '}
@@ -165,7 +159,7 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
           </div>
           {!draft && (
             <div className="mt-3 flex flex-wrap gap-2">
-              <TripLikeButton trip={fullTrip} chrome={{ isLoggedIn, requireLogin, showToast }} />
+              <TripLikeButton key={`${likes.liked}-${likes.likeCount}`} trip={{ ...fullTrip, ...likes }} chrome={{ isLoggedIn, requireLogin, showToast }} onChange={(liked, likeCount) => setLikes({ liked, likeCount })} />
               <TripCommentsLink count={fullTrip.commentCount} />
               {!leg && <TripCardButton trip={fullTrip} onToast={showToast} />}
             </div>
@@ -190,19 +184,29 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
                     )}
                   </div>
                   {part.chapters.map((chapter) => (
-                    <DaySection key={chapter.day} chapter={chapter} level="h3" onOpen={(id) => setPlaying({ startItemId: id })} />
+                    <DaySection key={chapter.day} chapter={chapter} hideTimes={trip.hideTimes} level="h3" onOpen={(id) => setPlaying({ startItemId: id })} />
                   ))}
                 </section>
               ))
             : parts.flatMap((part) => part.chapters).map((chapter) => (
-                <DaySection key={chapter.day} chapter={chapter} level="h2" onOpen={(id) => setPlaying({ startItemId: id })} />
+                <DaySection key={chapter.day} chapter={chapter} hideTimes={trip.hideTimes} level="h2" onOpen={(id) => setPlaying({ startItemId: id })} />
               ))}
 
           {!draft && <TripOnward trip={trip} canFollow={canFollow} onFollow={() => startFollow(legId)} />}
           {!draft && <TripComments trip={fullTrip} chrome={{ isLoggedIn, requireLogin, showToast }} />}
 
           {playing && count > 0 && (
-            <TripPlayer trip={playTrip} startItemId={playing.startItemId} onClose={close} actions={draft ? {} : { onShare: () => shareTrip(fullTrip, showToast, playing.partId ?? legId), ...(canFollow ? { onFollow: () => startFollow(playing.partId ?? legId) } : {}) }} />
+            <TripPlayer
+              trip={{ ...playTrip, ...likes }}
+              startItemId={playing.startItemId}
+              onClose={close}
+              actions={draft ? {} : {
+                onShare: () => shareTrip(fullTrip, showToast, playing.partId ?? legId),
+                ...(canFollow ? { onFollow: () => startFollow(playing.partId ?? legId) } : {}),
+                // The heart is the whole trip's, also when one sub-trip played; signing in closes the story first
+                like: { isLoggedIn, requireLogin: (reason) => { setPlaying(null); requireLogin(reason); }, onChange: (liked, likeCount) => setLikes({ liked, likeCount }) },
+              }}
+            />
           )}
           {published && <TripPublishedDialog trip={fullTrip} onPlay={() => setPlaying({})} onToast={showToast} onClose={() => setPublished(false)} />}
           {following && followPlan && (
@@ -254,7 +258,7 @@ function TripOnward({ trip, canFollow, onFollow }: { trip: TripView; canFollow: 
 }
 
 /** One day: its heading and its photos, a tap opens the story at that photo */
-function DaySection({ chapter, level, onOpen }: { chapter: TripChapter; level: 'h2' | 'h3'; onOpen: (itemId: string) => void }) {
+function DaySection({ chapter, hideTimes, level, onOpen }: { chapter: TripChapter; hideTimes: boolean; level: 'h2' | 'h3'; onOpen: (itemId: string) => void }) {
   const Heading = level;
   return (
     <section className={level === 'h2' ? 'mt-12' : 'mt-8'}>
@@ -268,7 +272,7 @@ function DaySection({ chapter, level, onOpen }: { chapter: TripChapter; level: '
           <li key={item.id}>
             <button type="button" onClick={() => onOpen(item.id)} className="group block w-full cursor-pointer text-left">
               <span className="relative block aspect-[4/5] overflow-hidden rounded-2xl bg-slate-100">
-                <img src={optimizedImage(itemPicture(item), 480)} alt={item.caption || `${chapter.title} ${timeOf(item.takenLocal)}`} loading="lazy" className="size-full object-cover transition duration-300 group-hover:scale-105" />
+                <img src={optimizedImage(itemPicture(item), 480)} alt={item.caption || (hideTimes ? chapter.title : `${chapter.title} ${timeOf(item.takenLocal)}`)} loading="lazy" className="size-full object-cover transition duration-300 group-hover:scale-105" />
                 {item.kind === 'video' && (
                   <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-black/55 text-white">
                     <Play className="size-3.5 translate-x-px fill-current" aria-hidden />
@@ -276,11 +280,45 @@ function DaySection({ chapter, level, onOpen }: { chapter: TripChapter; level: '
                 )}
               </span>
               {item.caption && <span className="mt-1.5 line-clamp-2 block text-sm leading-relaxed text-slate-700">{item.caption}</span>}
-              <span className="mt-0.5 block text-xs tabular-nums text-slate-500">{timeOf(item.takenLocal)}</span>
+              {!hideTimes && <span className="mt-0.5 block text-xs tabular-nums text-slate-500">{timeOf(item.takenLocal)}</span>}
             </button>
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * Back from a memory (owner 2026-11-29: there was no way back on phones and in the app, which have no browser back
+ * button). Opened from inside Chillwaa (Home's ความทรงจำ tab, a profile, the feed) it returns to that page as it was;
+ * opened from outside (a shared link, a QR) it goes to Home.
+ */
+function TripBackLink() {
+  const router = useRouter();
+  return (
+    <Link
+      href="/"
+      onClick={(event) => {
+        // Inside: reached by a tap within the site (this page is not the one the browser first loaded), or loaded from
+        // one of our own pages. document.referrer alone misses taps within the site, which do not reload the page
+        let inside = false;
+        try {
+          const first = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.name;
+          const movedWithin = Boolean(first) && new URL(first as string).pathname !== window.location.pathname;
+          const fromOurPage = Boolean(document.referrer) && new URL(document.referrer).origin === window.location.origin;
+          inside = movedWithin || fromOurPage;
+        } catch {
+          inside = false;
+        }
+        if (!inside || window.history.length < 2) return;
+        event.preventDefault();
+        router.back();
+      }}
+      className="mb-3 -ml-1 inline-flex min-h-10 cursor-pointer items-center gap-1.5 px-1 text-sm font-bold text-slate-600 hover:text-slate-900"
+    >
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      ย้อนกลับ
+    </Link>
   );
 }

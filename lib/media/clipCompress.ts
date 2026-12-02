@@ -46,8 +46,18 @@ function fitShortSide(width: number, height: number, shortSide: number) {
   return { width: even(width), height: even(height) };
 }
 
-export async function compressClip(file: File, startS: number, endS: number, onProgress?: (share: number) => void, edits: ClipEdits = {}): Promise<CompressedClip | null> {
+/**
+ * How big and how sharp the result is. Posts keep the small default (720 px, medium); a memory's clips are watched full
+ * screen and kept, so they use 1080 px at high quality (owner 2026-11-29: run clips broke up next to the original).
+ * Storage is R2, which charges no download fee, so the bigger file costs little.
+ */
+export type ClipSize = { shortSide?: number; quality?: 'medium' | 'high' };
+export const MEMORY_CLIP_SIZE: ClipSize = { shortSide: 1080, quality: 'high' };
+
+export async function compressClip(file: File, startS: number, endS: number, onProgress?: (share: number) => void, edits: ClipEdits = {}, size: ClipSize = {}): Promise<CompressedClip | null> {
   if (!canShrinkClips()) return null;
+  const shortSide = size.shortSide ?? SHORT_SIDE;
+  const quality = size.quality ?? 'medium';
   const texts = edits.texts?.filter((t) => t.text.trim()) ?? [];
   const stickers = edits.stickers ?? [];
   const filter = edits.filter && edits.filter !== 'none' ? edits.filter : '';
@@ -67,12 +77,12 @@ export async function compressClip(file: File, startS: number, endS: number, onP
       output,
       trim: { start: startS, end },
       video: async (track) => {
-        const size = fitShortSide(await track.getDisplayWidth(), await track.getDisplayHeight(), SHORT_SIDE);
+        const size = fitShortSide(await track.getDisplayWidth(), await track.getDisplayHeight(), shortSide);
         return {
           ...size,
           fit: 'fill' as const,
           codec: 'avc' as const,
-          quality: new mb.Quality('medium'),
+          quality: new mb.Quality(quality),
           frameRate: MAX_FRAME_RATE,
           forceTranscode: true,
           ...(drawn ? { process: editedFrames(size.width, size.height, { texts, stickers }, filter) } : {}),

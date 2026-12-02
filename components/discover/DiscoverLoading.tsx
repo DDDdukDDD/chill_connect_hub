@@ -59,7 +59,7 @@ export function DiscoverLoading({ kind }: { kind: DiscoverKind }) {
         </div>
 
         {/* The ตี้, อีเวนต์ and place tiles: a square photo and two short lines, in the 2 / 3 / 4 / 6 grid */}
-        <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-8 pt-1">
+        <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-1">
           {Array.from({ length: 12 }).map((_, i) => (
             <li key={i}>
               <div className="aspect-square rounded-3xl bg-slate-100 animate-pulse" />

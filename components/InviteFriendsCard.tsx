@@ -1,31 +1,55 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+/* eslint-disable @next/next/no-img-element -- the poster preview is a local blob, member avatars come from storage */
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Check, Copy, Share2, Ticket } from 'lucide-react';
+import { Check, Copy, Download, Link2, Loader2, Share2 } from 'lucide-react';
 import { avatarImage } from '@/lib/optimizedImage';
+import { dialogButton } from '@/components/auth/DialogShell';
+import { usePoster, type PosterPerson, type PosterSpec } from '@/components/invites/storyPoster';
 
 type Invitee = { id: string; displayName: string; avatarUrl?: string; joinedAt: string; wentTogether: boolean };
 
 /**
- * "ตั๋วเพื่อนซี้" (owner 2026-10-25): the member's invite link and the friends who signed up with it.
- * Its one job: get a friend to sign up and go to a ตี้ together. The reward comes from the challenge
- * (friend-ticket), once both are checked in at the same ตี้, never from the sign-up alone.
+ * "ตั๋วเพื่อนซี้" (owner 2026-10-25): the member's invitation and the friends who signed up with it. Its one job: get a
+ * friend to sign up and go to a ตี้ together. The reward comes from the challenge (friend-ticket), once both are
+ * checked in at the same ตี้, never from the sign-up alone.
+ * Since 2026-11-29 (owner) it leads with a story poster: the member's face on their own moments, and a QR that signs a
+ * friend up with their code, for IG Story, Facebook and TikTok; the link stays one tap away.
  */
-export function InviteFriendsCard({ questHref = '/challenges/friend-ticket', className = '' }: { questHref?: string; className?: string }) {
-  const [data, setData] = useState<{ url: string; invitees: Invitee[] } | null>(null);
+/** `heading`: shown on a page (the challenge), where no dialog title says what this is */
+export function InviteFriendsCard({ questHref = '/challenges/friend-ticket', className = '', heading = false }: { questHref?: string; className?: string; heading?: boolean }) {
+  const [data, setData] = useState<{ url: string; me?: PosterPerson; invitees: Invitee[] } | null>(null);
+  // undefined: still asking; '' : no photo of theirs (the brand background)
+  const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [copied, setCopied] = useState(false);
+  const [note, setNote] = useState('');
 
   useEffect(() => {
     let alive = true;
     fetch('/api/auth/member/invite', { cache: 'no-store' })
       .then((res) => res.json())
-      .then((json) => alive && json.success && setData({ url: json.url, invitees: json.invitees }))
+      .then((json) => alive && json.success && setData({ url: json.url, me: json.me, invitees: json.invitees }))
       .catch(() => {});
+    // The member's own latest photo, behind their face on the poster
+    fetch('/api/moments?tab=mine&page=1&limit=8', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((json) => alive && setPhoto(((json.moments ?? []) as { images?: string[] }[]).map((m) => m.images?.[0]).find(Boolean) ?? ''))
+      .catch(() => alive && setPhoto(''));
     return () => {
       alive = false;
     };
   }, []);
+
+  const toast = useCallback((message: string) => {
+    setNote(message);
+    window.setTimeout(() => setNote(''), 3000);
+  }, []);
+  const spec = useMemo<PosterSpec | null>(
+    () => (data?.me && photo !== undefined ? { kind: 'friend', ...(photo ? { photo } : {}), by: data.me, url: data.url } : null),
+    [data, photo]
+  );
+  const poster = usePoster(spec, 'chillwaa-invite.jpg', toast);
 
   if (!data) return null;
   const message = 'มาออกไปใช้ชีวิตด้วยกัน สมัคร Chillwaa ผ่านลิงก์นี้ แล้วไปตี้แรกด้วยกันนะ';
@@ -39,61 +63,76 @@ export function InviteFriendsCard({ questHref = '/challenges/friend-ticket', cla
       window.prompt('คัดลอกลิงก์นี้', data.url);
     }
   };
-  const share = async () => {
+  const shareLink = async () => {
     if (navigator.share) {
-      try {
-        await navigator.share({ title: 'ชวนเพื่อนมา Chillwaa', text: message, url: data.url });
-        return;
-      } catch {
-        return;
-      }
+      await navigator.share({ title: 'ชวนเพื่อนมา Chillwaa', text: message, url: data.url }).catch(() => undefined);
+      return;
     }
     void copy();
   };
+  const quick = 'flex flex-col items-center gap-1.5 text-[13px] font-semibold text-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:text-slate-400 focus-visible:outline-hidden';
+  const round = 'w-12 h-12 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center transition-colors';
 
   return (
-    <div className={`rounded-3xl bg-[#FFF4C7] p-5 sm:p-6 ${className}`}>
-      <div className="flex items-start gap-3">
-        <span className="w-11 h-11 rounded-2xl bg-[#FFD84D] flex items-center justify-center shrink-0">
-          <Ticket className="w-6 h-6 text-slate-900" aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">ตั๋วเพื่อนซี้</h2>
-          <p className="mt-0.5 text-sm text-slate-700 leading-relaxed">
-            ชวนเพื่อนสมัครผ่านลิงก์ของคุณ แล้วไปตี้เดียวกัน ได้ XP ทั้งคู่{' '}
-            <Link href={questHref} className="font-bold text-[#2563EB] hover:underline whitespace-nowrap">ดูกติกา</Link>
-          </p>
+    <div className={className}>
+      {heading && <h2 className="mb-4 text-center text-lg font-bold text-slate-900">ตั๋วเพื่อนซี้</h2>}
+      {/* The poster itself, as it will look in a story */}
+      <div className="flex justify-center">
+        <div className="relative h-[min(42dvh,360px)] aspect-[9/16] overflow-hidden rounded-2xl bg-slate-900 shadow-xl ring-1 ring-black/5">
+          {poster.preview ? (
+            <img src={poster.preview} alt="ตัวอย่างรูปชวนเพื่อนสำหรับลงสตอรี่ มีคิวอาร์โค้ดให้สแกนสมัคร" className="size-full object-cover animate-fade-in" />
+          ) : (
+            <div className="size-full animate-pulse bg-gradient-to-br from-[#0B3B2E] via-[#123F4A] to-[#EA5A1A] opacity-80" aria-hidden="true" />
+          )}
         </div>
       </div>
 
-      <div className="mt-4 flex flex-col sm:flex-row gap-2">
-        <input readOnly value={data.url} aria-label="ลิงก์ชวนเพื่อนของคุณ" onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 h-11 rounded-full border border-amber-200 bg-white px-4 text-sm text-slate-700" />
-        <div className="flex gap-2">
-          <button type="button" onClick={() => void copy()} className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-full bg-white hover:bg-amber-50 border border-amber-200 text-sm font-bold text-slate-800 cursor-pointer">
-            {copied ? <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
-            {copied ? 'คัดลอกแล้ว' : 'คัดลอก'}
-          </button>
-          <button type="button" onClick={() => void share()} className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-5 rounded-full bg-[#F26430] hover:bg-[#E2551F] text-white text-sm font-bold cursor-pointer">
-            <Share2 className="w-4 h-4" aria-hidden="true" />
-            ส่งให้เพื่อน
-          </button>
-        </div>
+      {/* Two set lines, so Thai never breaks mid-word (ทั้ง|คู่) */}
+      <p className="mt-4 text-center text-sm text-slate-600 leading-relaxed">
+        <span className="block">ลงสตอรี่ให้เพื่อนสแกนสมัคร แล้วไปตี้เดียวกัน</span>
+        <span className="block">
+          ได้ XP ทั้งคู่ ·{' '}
+          <Link href={questHref} className="font-bold text-[#2563EB] hover:underline whitespace-nowrap">ดูกติกา</Link>
+        </span>
+      </p>
+
+      <button type="button" onClick={() => void poster.share()} disabled={!poster.ready} className={`${dialogButton.primary} mt-4 w-full`}>
+        {poster.ready ? <Share2 className="w-5 h-5" aria-hidden="true" /> : <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />}
+        แชร์ลงสตอรี่
+      </button>
+      <p className="mt-1.5 text-center text-xs text-slate-500">IG · Facebook · TikTok · LINE</p>
+
+      <div className="mt-4 flex justify-center gap-8">
+        <button type="button" onClick={() => void shareLink()} className={quick}>
+          <span className={round}><Link2 className="w-5 h-5" aria-hidden="true" /></span>
+          ส่งลิงก์
+        </button>
+        <button type="button" onClick={() => void copy()} className={quick}>
+          <span className={round}>{copied ? <Check className="w-5 h-5 text-emerald-600" aria-hidden="true" /> : <Copy className="w-5 h-5" aria-hidden="true" />}</span>
+          {copied ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}
+        </button>
+        <button type="button" onClick={poster.save} disabled={!poster.ready} className={quick}>
+          <span className={round}><Download className="w-5 h-5" aria-hidden="true" /></span>
+          บันทึกรูป
+        </button>
       </div>
+      {(note || poster.failed) && (
+        <p className="mt-3 text-center text-sm font-medium text-slate-600" role="status">{note || 'ทำรูปไม่สำเร็จ ส่งลิงก์แทนได้เลย'}</p>
+      )}
 
       {data.invitees.length > 0 && (
-        <div className="mt-5">
+        <div className="mt-6 border-t border-slate-100 pt-4">
           <p className="text-sm font-bold text-slate-800">เพื่อนที่สมัครผ่านลิงก์ของคุณ {data.invitees.length} คน</p>
           <ul className="mt-2 space-y-2">
             {data.invitees.map((friend) => (
               <li key={friend.id} className="flex items-center gap-3">
                 {friend.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- member avatars from storage
                   <img src={avatarImage(friend.avatarUrl)} alt="" className="w-9 h-9 rounded-full object-cover" />
                 ) : (
-                  <span className="w-9 h-9 rounded-full bg-white flex items-center justify-center text-sm font-bold text-slate-600">{friend.displayName.slice(0, 1)}</span>
+                  <span className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-600">{friend.displayName.slice(0, 1)}</span>
                 )}
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{friend.displayName}</span>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${friend.wentTogether ? 'bg-emerald-100 text-emerald-800' : 'bg-white text-slate-600'}`}>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${friend.wentTogether ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
                   {friend.wentTogether ? 'ไปตี้ด้วยกันแล้ว' : 'ยังไม่ได้ไปตี้ด้วยกัน'}
                 </span>
               </li>

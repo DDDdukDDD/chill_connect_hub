@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Loader2, MessageCircle } from 'lucide-react';
 import { MomentAvatar } from '@/components/moments/CommentThread';
 import type { InviteInfo } from '@/lib/social/friendPlans';
-import { POST_PLACE_FALLBACK } from '@/lib/social/socialRules';
+import { POST_PLACE_FALLBACK, goTo } from '@/lib/social/socialRules';
 import { offerInstall } from '@/lib/installOffer';
 
 // Only a guest who taps "ไปกัน" needs it (it brings the sign-up buttons)
@@ -114,6 +114,11 @@ export function InviteBanner({
       .catch(() => ({ ok: false, json: null }));
     setIsBusy(false);
     if (!result.ok || !result.json?.planId) return onMessage(result.json?.message || 'ตอบไม่สำเร็จ ลองอีกครั้งนะ');
+    // A forwarded link (owner 2026-12-02): the host lets them in first, so the line says they are waiting
+    if (result.json.waiting) {
+      setInfo({ ...inv, isWaiting: true, planId: result.json.planId });
+      return onMessage('ส่งคำขอแล้ว รอเจ้าของแผนรับนะ');
+    }
     // Stay on the page (owner 2026-11-12): they came to look at the place; the line turns into "คุณไปกับ … แล้ว · คุยในแชต"
     setInfo({ ...inv, isIn: true, planId: result.json.planId, goingCount: inv.isIn ? inv.goingCount : inv.goingCount + 1 });
     // A challenge is joined with the plan (lib/social/friendPlans.ts answerInvite), so the toast says so (2026-11-16)
@@ -137,7 +142,7 @@ export function InviteBanner({
     if (!autoAnswer.current || !info || !token || !isLoggedIn || isOwn) return;
     autoAnswer.current = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the answer is a request; its busy state is set once
-    if (!info.isIn) void answer(info, token);
+    if (!info.isIn && !info.isWaiting) void answer(info, token);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the invitation and the session are both in
   }, [info, token, isLoggedIn, isOwn]);
 
@@ -155,8 +160,10 @@ export function InviteBanner({
   // Warmer, not louder (owner 2026-11-12): the friend's face leads, the day sits in the first line, and whoever already
   // said yes shows as faces under it. No new colour: rose reads as "no" and is the Moments pillar's.
   const isChallenge = info.kind === 'plan' && onChallenge(info);
-  const where = onPost ? `ไป${info.title}` : 'ไปด้วยกัน';
-  const title = info.isIn
+  const where = onPost ? goTo(info.title) : 'ไปด้วยกัน';
+  const title = info.isWaiting
+    ? 'ขอไปด้วยแล้ว รอเจ้าของแผนรับนะ'
+    : info.isIn
     ? isChallenge
       ? `คุณทำชาเลนจ์นี้กับ ${info.host.name} แล้ว`
       : `คุณไปกับ ${info.host.name} แล้ว`
@@ -188,7 +195,7 @@ export function InviteBanner({
           </p>
         )}
       </div>
-      {info.isIn && info.planId ? (
+      {info.isWaiting ? null : info.isIn && info.planId ? (
         // Going: the plan's chat is where the day gets settled (owner 2026-11-12: our chat leads)
         <Link href={`/myhub?plan=${encodeURIComponent(info.planId)}&chat=1`} onClick={forget} className="h-9 px-4 inline-flex items-center gap-1.5 rounded-full bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
           <MessageCircle className="w-4 h-4" aria-hidden="true" />

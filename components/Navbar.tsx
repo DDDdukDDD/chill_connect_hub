@@ -49,6 +49,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
+  activeTab,
   setActiveTab,
   isLoggedIn,
   setIsLoggedIn,
@@ -171,7 +172,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <nav aria-label="เมนูหลัก" className="hidden xl:flex items-center gap-1 shrink-0">
             {topLinks.map((link) => {
-              const on = isOn(link.match);
+              // A page under /challenges that belongs to กิจกรรม (a กิจกรรมสนุกๆ, BE-505) says so with activeTab 'explore'
+              const borrowed = activeTab === 'explore' && pathname.startsWith('/challenges/');
+              const on = borrowed ? link.href === '/this-week' : isOn(link.match);
               return (
                 <Link
                   key={link.href}

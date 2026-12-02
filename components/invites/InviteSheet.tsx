@@ -8,7 +8,8 @@ import { MomentAvatar } from '@/components/moments/CommentThread';
 import type { TagFriend } from '@/components/moments/FriendTagPicker';
 import { openLineShare } from '@/components/moments/lineInvite';
 import { APPS_INVITE_HINT, appsInviteCopied, useAppsInvite } from './useAppsInvite';
-import { POST_PLACE_FALLBACK } from '@/lib/social/socialRules';
+import { POST_PLACE_FALLBACK, goTo } from '@/lib/social/socialRules';
+import { TeeStoryRow, type TeePoster } from '@/components/invites/TeeStoryRow';
 
 /** Friends one plan can hold besides the one who asks (lib/social/socialRules.ts INVITE_MAX_FRIENDS) */
 export const MAX_INVITES = 15;
@@ -40,7 +41,10 @@ export function useMomentInvited(onCount: (id: string, count: number) => void) {
   }, []);
 }
 
-type SendResult = { ok: boolean; message?: string; invited?: number; link?: string; dateLabel?: string };
+type SendResult = { ok: boolean; message?: string; invited?: number; link?: string; dateLabel?: string; roomId?: string };
+
+/** A friend in the ชวนไป list (GET /api/members/friends?rank=1): suggested ones first, each with why */
+type RankedFriend = TagFriend & { reason?: string; suggested?: boolean };
 
 /** POST /api/invites: friends picked get a notice; the link is the same invitation for LINE */
 export async function sendInvites(target: InviteTarget, to: string[] = [], day?: string, time?: string): Promise<SendResult> {
@@ -51,7 +55,7 @@ export async function sendInvites(target: InviteTarget, to: string[] = [], day?:
     if (target.type === 'moment' && typeof json?.momentInvites === 'number') {
       window.dispatchEvent(new CustomEvent(MOMENT_INVITED_EVENT, { detail: { id: target.id, count: json.momentInvites } }));
     }
-    return { ok: res.ok && json?.success !== false, message: json?.message, invited: json?.invited, link: json?.share || json?.link, dateLabel: json?.dateLabel };
+    return { ok: res.ok && json?.success !== false, message: json?.message, invited: json?.invited, link: json?.share || json?.link, dateLabel: json?.dateLabel, roomId: json?.roomId };
   } catch {
     return { ok: false, message: 'เชื่อมต่อไม่ได้ ลองอีกครั้งนะ' };
   }
@@ -65,7 +69,7 @@ export async function sendInvites(target: InviteTarget, to: string[] = [], day?:
 /** One verb per section, the same as the page and the notice (2026-11-16): ตี้ ลงทะเบียน, challenge ทำด้วยกัน, else ไปกัน */
 export function inviteWords(place: string, type: InviteTargetType, dateLabel?: string): string {
   const name = place === POST_PLACE_FALLBACK ? '' : place;
-  const ask = !name ? 'ไปด้วยกันไหม?' : type === 'community' ? `ไปตี้ "${name}" ด้วยกันไหม?` : type === 'quest' ? `ทำชาเลนจ์ "${name}" ด้วยกันไหม?` : `ไป${name}กันไหม?`;
+  const ask = !name ? 'ไปด้วยกันไหม?' : type === 'community' ? `ไปตี้ "${name}" ด้วยกันไหม?` : type === 'quest' ? `ทำชาเลนจ์ "${name}" ด้วยกันไหม?` : `${goTo(name)}${/[A-Za-z0-9]$/.test(name) ? ' ' : ''}กันไหม?`;
   return `${dateLabel ? `${dateLabel} ` : ''}${ask} กดดูแล้วตอบได้เลย`;
 }
 export const inviteLineText = (place: string, link: string, type: InviteTargetType, dateLabel?: string) => `${inviteWords(place, type, dateLabel)}
@@ -90,8 +94,8 @@ function weekendDays(): { sat: string; sun: string } {
  * to pick, several at once; LINE reaches the ones not on Chillwaa yet. Everyone who answers "ไปกัน" lands in one group
  * plan and its chat; a ตี้ invitation leads to the ตี้'s own sign-up instead.
  */
-export function InviteSheet({ target, place, onClose, onDone, exceptPlanId }: { target: InviteTarget; place: string; onClose: () => void; onDone: (message: string) => void; exceptPlanId?: string }) {
-  const [friends, setFriends] = useState<TagFriend[] | null>(null);
+export function InviteSheet({ target, place, onClose, onDone, exceptPlanId, poster }: { target: InviteTarget; place: string; onClose: () => void; onDone: (message: string) => void; exceptPlanId?: string; /** A ตี้'s story poster, on top of the sheet */ poster?: TeePoster }) {
+  const [friends, setFriends] = useState<RankedFriend[] | null>(null);
   // "คุณมีนัดที่นี่แล้ว" (owner 2026-11-12): plans the member is already going on here lead back to their chat
   const [plans, setPlans] = useState<{ id: string; title: string; dateLabel?: string; people: number; inPlan?: string[]; going?: string[] }[]>([]);
   // Who is where already (2026-11-16): the plan invitations join, friends with a plan here of their own, and for a ตี้
@@ -138,21 +142,26 @@ export function InviteSheet({ target, place, onClose, onDone, exceptPlanId }: { 
   const [time, setTime] = useState('');
   const pickedTime = day ? time || undefined : undefined;
 
+  // Ranked (friend chat, owner 2026-12-01): the friends they talked with lately, went to ตี้ with or who saved this
+  // place come first with why, then everyone from ก to ฮ
   useEffect(() => {
     let active = true;
-    fetch('/api/members/friends', { cache: 'no-store' })
+    const about = ['spot', 'fair', 'community'].includes(target.type) ? `&type=${encodeURIComponent(target.type)}&id=${encodeURIComponent(target.id)}` : '';
+    fetch(`/api/members/friends?rank=1${about}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((json) => active && setFriends(json?.success && Array.isArray(json.friends) ? json.friends : []))
       .catch(() => active && setFriends([]));
     return () => {
       active = false;
     };
-  }, []);
+  }, [target.type, target.id]);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (friends ?? []).filter((friend) => !q || friend.name.toLowerCase().includes(q));
-  }, [friends, query]);
+  const q = query.trim().toLowerCase();
+  const shown = useMemo(() => (friends ?? []).filter((friend) => !q || friend.name.toLowerCase().includes(q)), [friends, q]);
+  // Searching shows one list; otherwise "แนะนำ" (with why) above "เพื่อนทั้งหมด"
+  const suggestedShown = q ? [] : shown.filter((f) => f.suggested);
+  const restShown = q ? shown : shown.filter((f) => !f.suggested);
+  const pickedFriends = (friends ?? []).filter((f) => picked.includes(f.id));
 
   const toggle = (id: string) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : list.length < MAX_INVITES ? [...list, id] : list));
 
@@ -163,7 +172,9 @@ export function InviteSheet({ target, place, onClose, onDone, exceptPlanId }: { 
     const result = await sendInvites(target, picked, day || undefined, pickedTime);
     setIsSending(false);
     if (!result.ok) return setError(result.message || 'ส่งคำชวนไม่สำเร็จ ลองอีกครั้งนะ');
-    onDone(picked.length === 1 ? 'ส่งคำชวนให้เพื่อนแล้ว' : `ส่งคำชวนให้เพื่อน ${picked.length} คนแล้ว`);
+    // One friend: the invitation is a card in their two-person chat, to talk over before "ไปด้วย" (owner 2026-12-01)
+    const one = picked.length === 1 ? friends?.find((f) => f.id === picked[0]) : undefined;
+    onDone(one && result.invited === 1 && result.roomId?.startsWith('pair~') ? `ส่งคำชวนเข้าแชตกับ${one.name}แล้ว คุยกันต่อได้เลย` : picked.length === 1 ? 'ส่งคำชวนให้เพื่อนแล้ว' : `ส่งคำชวนให้เพื่อน ${picked.length} คนแล้ว`);
   };
 
   const apps = useAppsInvite(target, place, (how) => (how === 'copied' ? onDone(appsInviteCopied) : onClose()), setError, day || undefined, pickedTime);
@@ -177,6 +188,7 @@ export function InviteSheet({ target, place, onClose, onDone, exceptPlanId }: { 
 
   return (
     <DialogShell onClose={onClose} title="ชวนไป" subtitle={place ? (isTee ? `ชวนเพื่อนมาตี้ ${place}` : `ชวนเพื่อนไป ${place} ด้วยกัน`) : 'ชวนเพื่อนไปด้วยกัน'} size="sm">
+      {poster && target.type === 'community' && <TeeStoryRow teeId={target.id} poster={poster} />}
       {planned.length > 0 && (
         <div className="mb-4 rounded-2xl bg-blue-50 px-3 py-2.5">
           <p className="text-[13px] font-semibold text-[#1D4ED8]">คุณมีนัดที่นี่แล้ว</p>
@@ -295,39 +307,68 @@ export function InviteSheet({ target, place, onClose, onDone, exceptPlanId }: { 
               />
             </label>
           )}
-          <ul className="max-h-[45dvh] overflow-y-auto -mx-2 mb-4" aria-label="เพื่อนที่ชวนได้">
-            {shown.map((friend) => {
-              const isPicked = picked.includes(friend.id);
-              const joinedTee = inTee.has(friend.id);
-              const isIn = joinedTee || alreadyIn.has(friend.id);
-              const isFull = !isPicked && picked.length >= MAX_INVITES;
-              return (
-                <li key={friend.id}>
-                  <button
-                    type="button"
-                    onClick={() => toggle(friend.id)}
-                    aria-pressed={isPicked}
-                    disabled={isFull || isIn}
-                    className={`w-full flex items-center gap-3 px-2 py-2 rounded-2xl text-left cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${isIn ? '' : 'hover:bg-slate-50 disabled:opacity-40'}`}
-                  >
-                    <MomentAvatar name={friend.name} src={friend.avatar} className="w-10 h-10 text-sm" />
-                    <span className="flex-1 min-w-0">
-                      <span className="block truncate text-sm font-semibold text-slate-900">{friend.name}</span>
-                      {/* Still pickable: they may well want to go with this group too */}
-                      {!isIn && elsewhere.has(friend.id) && <span className="block text-xs text-slate-500">มีนัดที่นี่แล้ว</span>}
-                    </span>
-                    {isIn ? (
-                      <span className="shrink-0 text-xs text-slate-500">{joinedTee ? 'อยู่ในตี้แล้ว' : goingWithMe.has(friend.id) ? 'อยู่ในนัดแล้ว' : 'ชวนแล้ว'}</span>
-                    ) : (
-                      <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${isPicked ? 'bg-slate-900 text-white' : 'border-2 border-slate-300'}`} aria-hidden="true">
-                        {isPicked && <Check className="w-4 h-4" />}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {/* Who is picked so far, kept in view while searching; a tap takes one off */}
+          {pickedFriends.length > 0 && (
+            <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto no-scrollbar px-1" aria-label="เพื่อนที่เลือกแล้ว">
+              {pickedFriends.map((f) => (
+                <button key={f.id} type="button" onClick={() => toggle(f.id)} aria-label={`เอา ${f.name} ออก`} className="shrink-0 h-8 pl-1 pr-2.5 rounded-full border border-[#BFDBFE] bg-blue-50 text-[13px] font-semibold text-[#1D4ED8] inline-flex items-center gap-1.5 cursor-pointer">
+                  <MomentAvatar name={f.name} src={f.avatar} className="w-6 h-6 text-[11px]" />
+                  {f.name}
+                  <span aria-hidden="true">×</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="max-h-[45dvh] overflow-y-auto -mx-2 mb-4">
+            {[
+              { key: 'suggested', label: 'แนะนำ', list: suggestedShown },
+              { key: 'rest', label: q ? 'ผลการค้นหา' : suggestedShown.length ? 'เพื่อนทั้งหมด' : '', list: restShown },
+            ].map((group) =>
+              group.list.length === 0 ? null : (
+                <section key={group.key} aria-label={group.label || 'เพื่อนที่ชวนได้'}>
+                  {group.label && <p className="px-2 pt-1 pb-0.5 text-xs font-bold text-slate-500">{group.label}</p>}
+                  <ul>
+                    {group.list.map((friend) => {
+                      const isPicked = picked.includes(friend.id);
+                      const joinedTee = inTee.has(friend.id);
+                      const isIn = joinedTee || alreadyIn.has(friend.id);
+                      const isFull = !isPicked && picked.length >= MAX_INVITES;
+                      return (
+                        <li key={friend.id}>
+                          <button
+                            type="button"
+                            onClick={() => toggle(friend.id)}
+                            aria-pressed={isPicked}
+                            disabled={isFull || isIn}
+                            className={`w-full flex items-center gap-3 px-2 py-2 rounded-2xl text-left cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${isIn ? '' : 'hover:bg-slate-50 disabled:opacity-40'}`}
+                          >
+                            <MomentAvatar name={friend.name} src={friend.avatar} className="w-10 h-10 text-sm" />
+                            <span className="flex-1 min-w-0">
+                              <span className="block truncate text-sm font-semibold text-slate-900">{friend.name}</span>
+                              {/* Still pickable: they may well want to go with this group too */}
+                              {!isIn && elsewhere.has(friend.id) ? (
+                                <span className="block text-xs text-slate-500">มีนัดที่นี่แล้ว</span>
+                              ) : (
+                                !isIn && friend.reason && !q && <span className="block text-xs text-slate-500">{friend.reason}</span>
+                              )}
+                            </span>
+                            {isIn ? (
+                              <span className="shrink-0 text-xs text-slate-500">{joinedTee ? 'อยู่ในตี้แล้ว' : goingWithMe.has(friend.id) ? 'อยู่ในนัดแล้ว' : 'ชวนแล้ว'}</span>
+                            ) : (
+                              <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${isPicked ? 'bg-[#2563EB] text-white' : 'border-2 border-slate-300'}`} aria-hidden="true">
+                                {isPicked && <Check className="w-4 h-4" />}
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ),
+            )}
+            {q && shown.length === 0 && <p className="px-2 py-3 text-sm text-slate-600">ไม่พบเพื่อนชื่อนี้ ถ้ายังไม่อยู่ใน Chillwaa ชวนทาง LINE ด้านล่างได้</p>}
+          </div>
           <button type="button" onClick={send} disabled={picked.length === 0 || isSending} className={`${dialogButton.primary} w-full`}>
             {isSending ? 'กำลังส่ง…' : picked.length ? `ชวน ${picked.length} คน` : 'เลือกเพื่อนที่จะชวน'}
           </button>

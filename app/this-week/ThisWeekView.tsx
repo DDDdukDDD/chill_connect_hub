@@ -11,6 +11,7 @@ import { Toast } from '@/components/Toast';
 import { MeetupTile } from '@/components/MeetupTile';
 import { FairTile } from '@/components/FairTile';
 import { ChallengeTile } from '@/components/ChallengeTile';
+import { isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { SpotTile } from '@/components/SpotTile';
 import { InviteSheet } from '@/components/invites/InviteSheet';
 import { ScrollRow } from '@/components/ScrollRow';
@@ -19,7 +20,7 @@ import { DiscoverSearch } from '@/components/discover/DiscoverSearch';
 import { useAuth } from '@/lib/useAuth';
 import { useMyRewards } from '@/lib/useMyRewards';
 import { activityActions, useMyActivity } from '@/lib/useMyActivity';
-import { ALL_PROVINCES, discoverHref, eventInProvince } from '@/lib/discoverMatch';
+import { ALL_PROVINCES, eventInProvince } from '@/lib/discoverMatch';
 import { avatarImage } from '@/lib/optimizedImage';
 import { parseEventDateToTimestamp } from '@/lib/dateUtils';
 import { nameInitial } from '@/lib/displayName';
@@ -44,7 +45,7 @@ const WEEKDAYS_SHORT = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', '�
 /**
  * สัปดาห์นี้ (owner 2026-11-19): the next 7 days as a schedule. The job: "I have a free day: what is on, and who is
  * going" answered at a glance. Friends first (the strongest reason to go), a day strip to jump to the free day, then
- * one row per day mixing ตี้ and อีเวนต์ in time order; days in a row with nothing fold into one "ยังไม่มีกิจกรรม" line.
+ * one row per day mixing ตี้ and อีเวนต์ in time order; days in a row with nothing fold into one "ยังไม่มีตี้หรืออีเวนต์" line.
  * อีเวนต์ already running sit once in "กำลังจัดอยู่", challenges (no date) close the page as something for any free day.
  * Since BE-449 (owner 2026-11-21) this page is what is on and My Hub is what the member is doing: the member's own
  * challenges and plans moved out, and what they joined, run or saved is only marked on the tiles and the day strip.
@@ -68,7 +69,13 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
   const rewards = useMyRewards(isLoggedIn);
   const progress = useMemo(() => new Map(rewards.quests.filter((q) => q.joined && !q.completed).map((q) => [q.questId, q])), [rewards.quests]);
   const myQuests = useMemo(() => quests.filter((quest) => progress.has(quest.id)), [quests, progress]);
-  const popularQuests = useMemo(() => quests.filter((quest) => !progress.has(quest.id)).slice(0, WEEK_QUESTS), [quests, progress]);
+  // Real challenges only; กิจกรรมสนุกๆ have their own row here (their home since BE-505), first steps stay in My Hub
+  const popularQuests = useMemo(
+    () => quests.filter((quest) => !progress.has(quest.id) && !isFunActivity(quest) && !isFirstStep(quest)).slice(0, WEEK_QUESTS),
+    [quests, progress]
+  );
+  // กิจกรรมสนุกๆ (owner 2026-11-29): one outing and one post, done alone on any free day; all of them, they are few
+  const funActivities = useMemo(() => quests.filter(isFunActivity), [quests]);
   const [inviteFor, setInviteFor] = useState<LifestyleSpotItem | null>(null);
   const [activeNavTab, setActiveNavTab] = useState('explore');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -108,7 +115,8 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
   const [query, setQuery] = useState('');
   // The schedule has no word filter: a search opens the ตี้ list with the word and province
   const search = () => {
-    if (query.trim()) router.push(discoverHref('meetups', query, province));
+    // Mixes ตี้, อีเวนต์ and places, so a word opens the site search, not the ตี้ list alone
+    if (query.trim()) router.push(`/search?q=${encodeURIComponent(query.trim())}`);
   };
   // "ที่น่าไปวันว่าง": the server's six for all of Thailand, asked again for a picked province (same list as /spots)
   const [provincePlaces, setProvincePlaces] = useState<{ province: string; items: LifestyleSpotItem[] } | null>(null);
@@ -127,7 +135,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
   const inviteTo = (spot: LifestyleSpotItem) => (isLoggedIn ? setInviteFor(spot) : setIsAuthModalOpen(true));
 
   const searchBox = (idPrefix: string, compact: boolean, className = '') => (
-    <DiscoverSearch idPrefix={idPrefix} kind="meetups" query={query} onQueryChange={setQuery} province={province} onProvinceChange={pickProvince} onSubmit={search} compact={compact} className={className} />
+    <DiscoverSearch idPrefix={idPrefix} kind="meetups" query={query} onQueryChange={setQuery} province={province} onProvinceChange={pickProvince} onSubmit={search} compact={compact} placeholder="ค้นหาตี้ อีเวนต์ ที่เที่ยว" className={className} />
   );
   const pickProvince = (value: string) => {
     setPickedProvince(value);
@@ -257,6 +265,19 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
       </ScrollRow>
     </section>
   );
+  const funSection = funActivities.length > 0 && (
+    <section aria-labelledby="this-week-fun" className="space-y-1">
+      <h2 id="this-week-fun" className="text-lg sm:text-xl font-bold text-slate-900">กิจกรรมสนุกๆ</h2>
+      <p className="text-sm text-slate-500">วันว่างไม่มีนัด ลองอันนี้ ไปคนเดียวก็ได้ โพสต์โมเมนต์ก็ได้ XP</p>
+      <ScrollRow as="ul" className={QUEST_ROW} label="กิจกรรมสนุกๆ">
+        {funActivities.map((quest, index) => (
+          <li key={quest.id} className={TILE}>
+            <ChallengeTile quest={quest} index={index} isJoined={progress.has(quest.id)} />
+          </li>
+        ))}
+      </ScrollRow>
+    </section>
+  );
   const laterSection = shownLater.length > 0 && (
     <section aria-labelledby="this-week-later" className="space-y-3">
       <SectionHead id="this-week-later" title="เร็วๆ นี้" href="/community" more="ดูตี้ทั้งหมด" />
@@ -312,8 +333,10 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
           <p className="mt-1 text-sm sm:text-base text-slate-600">{label}</p>
         </div>
 
-        {/* The day strip: tap a free day to jump to it; it stays under the top bar while the schedule scrolls. Left out
-            on a thin week, where a row of "ยังไม่มี" was the emptiest thing on the page (BE-450) */}
+        {/* The day strip: tap a free day to jump to it; it stays under the top bar while the days scroll, and no further:
+            this wrapper ends with the last day (UX walk 2026-12-02: it hung over places, กิจกรรมสนุกๆ and ชาเลนจ์, which
+            it does not filter). Left out on a thin week, where a row of "ยังไม่มี" was the emptiest thing (BE-450) */}
+        <div>
         {!thin && (
         <nav
           aria-label="เลือกวัน"
@@ -326,8 +349,9 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               const label = (
                 <>
                   <span className={`text-[13px] font-semibold leading-tight ${day.weekend ? 'text-[#C2410C]' : count ? 'text-slate-900' : ''}`}>{day.short}</span>
-                  {/* "ว่าง" read as "you are free"; the day simply has nothing yet (owner 2026-11-21) */}
-                  <span className="text-[11px] leading-tight text-slate-500 tabular-nums">{count ? `${count} อย่าง` : 'ยังไม่มี'}</span>
+                  {/* "ว่าง" read as "you are free"; the day simply has nothing yet (owner 2026-11-21). "อย่าง", not
+                      "กิจกรรม": that word is the page's name and the กิจกรรมสนุกๆ row's (2026-11-30) */}
+                  <span className="text-[11px] leading-tight text-slate-500 tabular-nums">{count ? dayCount(shownByDay[day.iso]).short : 'ยังไม่มี'}</span>
                   {/* A day the member already goes to something (BE-449) */}
                   {going && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F26430]" aria-hidden="true" />}
                 </>
@@ -336,7 +360,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               return (
                 <li key={day.iso} className="shrink-0">
                   {count ? (
-                    <a href={`#day-${day.iso}`} aria-label={going ? `${day.short} ${count} อย่าง มีที่คุณไปด้วย` : undefined} className={`${box} border-slate-200 bg-white hover:border-slate-400 transition-colors`}>
+                    <a href={`#day-${day.iso}`} aria-label={going ? `${day.short} ${dayCount(shownByDay[day.iso]).short} มีที่คุณไปด้วย` : undefined} className={`${box} border-slate-200 bg-white hover:border-slate-400 transition-colors`}>
                       {label}
                     </a>
                   ) : (
@@ -397,6 +421,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               {ongoingSection}
               {laterSection}
               {placesSection}
+              {funSection}
               {questsSection}
               {nearbySection}
             </>
@@ -410,7 +435,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               return (
                 <section key={block.days[0].iso} aria-labelledby={`h-${block.days[0].iso}`} className="flex flex-wrap items-baseline gap-x-2">
                   <h2 id={`h-${block.days[0].iso}`} className="text-base font-semibold text-slate-500">{range}</h2>
-                  <p className="text-sm text-slate-500">ยังไม่มีกิจกรรม</p>
+                  <p className="text-sm text-slate-500">ยังไม่มีตี้หรืออีเวนต์</p>
                   <Link href={createHref(block.days[0].iso)} className="text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">
                     {block.days.length === 1 ? 'ตั้งตี้วันนั้น' : `ตั้งตี้${/^(วันนี้|พรุ่งนี้)$/.test(block.days[0].name) ? block.days[0].name : `วัน${block.days[0].name}`}`}
                   </Link>
@@ -419,15 +444,13 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
             }
             const day = block.days[0];
             const items = shownByDay[day.iso];
-            const tees = items.filter((item) => item.kind === 'tee').length;
-            const fairs = items.length - tees;
             return (
               <section key={day.iso} id={`day-${day.iso}`} aria-labelledby={`h-${day.iso}`} className="scroll-mt-40 space-y-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 id={`h-${day.iso}`} className={`text-lg sm:text-xl font-bold ${day.weekend ? 'text-[#C2410C]' : 'text-slate-900'}`}>{day.heading}</h2>
                   {items.length > 0 && (
                     <span className="shrink-0 text-sm text-slate-500">
-                      {[tees ? `${tees} ตี้` : '', fairs ? `${fairs} อีเวนต์` : ''].filter(Boolean).join(' · ')}
+                      {dayCount(items).long}
                     </span>
                   )}
                 </div>
@@ -437,12 +460,20 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               </section>
             );
           })}
+            </>
+          )}
+        </div>
+        </div>
+
+        <div className="mt-10 space-y-10">
+          {!thin && (
+            <>
               {ongoingSection}
               {placesSection}
+              {funSection}
               {questsSection}
             </>
           )}
-
           <CreateNudge />
         </div>
       </main>
@@ -479,6 +510,20 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
       <Toast message={toast} />
     </div>
   );
+}
+
+/**
+ * A day's count in the same words on its chip and its heading (UX walk 2026-12-02: the chip said "4 อย่าง" while the
+ * heading said "4 อีเวนต์"): one kind names it ("2 ตี้", "4 อีเวนต์"), a mix is "อย่าง" with the split in the heading.
+ */
+function dayCount(items: { kind: string }[]): { short: string; long: string } {
+  const tees = items.filter((item) => item.kind === 'tee').length;
+  const fairs = items.length - tees;
+  if (!tees || !fairs) {
+    const one = tees ? `${tees} ตี้` : `${fairs} อีเวนต์`;
+    return { short: one, long: one };
+  }
+  return { short: `${items.length} อย่าง`, long: `${items.length} อย่าง · ${tees} ตี้ · ${fairs} อีเวนต์` };
 }
 
 function SectionHead({ id, title, href, more }: { id: string; title: string; href: string; more: string }) {

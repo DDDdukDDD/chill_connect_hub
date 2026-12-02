@@ -1,5 +1,6 @@
 'use client';
 
+import { questWord } from '@/lib/questDisplay';
 import React, { useState } from 'react';
 import { BADGE_HOT, RING_FRIENDS, RING_HOT } from '@/components/home/circleLook';
 import ImgOr from '@/components/ImgOr';
@@ -19,9 +20,9 @@ import { nameInitial } from '@/lib/displayName';
 const shortName = (name: string) => name.replace(/\s*\(.*$/, '') || name;
 
 export function challengeMeaning(item: ChallengeCircle) {
-  if (item.suggested) return `ชาเลนจ์กำลังฮิต ${item.quest.title} · ${item.suggested.total.toLocaleString()} คนกำลังทำ`;
+  if (item.suggested) return `${questWord(item.quest)}กำลังฮิต ${item.quest.title} · ${item.suggested.total.toLocaleString()} คนกำลังทำ`;
   const first = shortName(item.people[0].person.name);
-  return `${first} และเพื่อนอีก ${item.people.length - 1} คน ทำชาเลนจ์ ${item.quest.title} · ${item.timeAgo}`;
+  return `${first} และเพื่อนอีก ${item.people.length - 1} คน ทำ${questWord(item.quest)} ${item.quest.title} · ${item.timeAgo}`;
 }
 
 export function ChallengeRowCircle({ item, onOpen, seen = false }: { item: ChallengeCircle; onOpen: () => void; seen?: boolean }) {
@@ -137,11 +138,11 @@ export function ChallengeCircleBody({ item, detail, onDetail, onRetry, onClose, 
   const main = !ready
     ? null
     : !ready.open
-      ? 'ชาเลนจ์นี้จบแล้ว'
+      ? `${questWord(item.quest)}นี้จบแล้ว`
       : ready.finished
-        ? 'คุณทำชาเลนจ์นี้ครบแล้ว'
+        ? `คุณทำ${questWord(item.quest)}นี้ครบแล้ว`
         : ready.joined
-          ? 'คุณทำชาเลนจ์นี้อยู่ด้วย'
+          ? `คุณทำ${questWord(item.quest)}นี้อยู่ด้วย`
           : null;
   const coverFallback = (
     <span className="w-full h-full flex items-center justify-center bg-linear-to-br from-blue-50 to-violet-50">
@@ -156,7 +157,7 @@ export function ChallengeCircleBody({ item, detail, onDetail, onRetry, onClose, 
           {item.people.slice(0, 3).map((circle) => <Face key={circle.id} circle={circle} size="w-9 h-9 text-xs" />)}
         </span>
         <span className="flex-1 min-w-0">
-          <span className="block text-sm font-bold text-slate-900 truncate">{hot ? 'ชาเลนจ์กำลังฮิต' : `เพื่อน ${item.people.length} คน`}</span>
+          <span className="block text-sm font-bold text-slate-900 truncate">{hot ? `${questWord(item.quest)}กำลังฮิต` : `เพื่อน ${item.people.length} คน`}</span>
           <span className="block text-xs text-slate-500">{hot ? `${hot.total.toLocaleString()} คนกำลังทำ` : item.timeAgo}</span>
         </span>
         <button type="button" onClick={onClose} aria-label="ปิด" className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
@@ -179,8 +180,8 @@ export function ChallengeCircleBody({ item, detail, onDetail, onRetry, onClose, 
           <p className="text-lg font-bold text-slate-900 leading-snug">{item.quest.title}</p>
           <p className="mt-1 text-sm text-slate-600">
             {hot
-              ? `คนที่ทำชาเลนจ์นี้ล่าสุด ติดตามไว้ แล้วจะเห็นเขาใน Circles ของคุณ`
-              : `เพื่อน ${item.people.length} คนทำชาเลนจ์นี้${item.finished > 0 ? ` ครบแล้ว ${item.finished} คน` : ''}`}
+              ? `คนที่ทำ${questWord(item.quest)}นี้ล่าสุด ติดตามไว้ แล้วจะเห็นเขาใน Circles ของคุณ`
+              : `เพื่อน ${item.people.length} คนทำ${questWord(item.quest)}นี้${item.finished > 0 ? ` ครบแล้ว ${item.finished} คน` : ''}`}
           </p>
         </div>
 
@@ -258,7 +259,7 @@ export function ChallengeCircleBody({ item, detail, onDetail, onRetry, onClose, 
                 ลองทำบ้าง
               </button>
             )}
-            <Link href={item.href} className="self-center py-1 text-sm font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">ดูชาเลนจ์</Link>
+            <Link href={item.href} className="self-center py-1 text-sm font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">ดู{questWord(item.quest)}</Link>
           </div>
         )}
       </div>

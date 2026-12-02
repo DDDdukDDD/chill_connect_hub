@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Footprints, Music, RotateCcw, Share2, Volume2, VolumeX, X } from 'lucide-react';
 import { DEFAULT_MUSIC_VOLUME, findTrack } from '@/lib/media/musicLibrary';
+import { TripLikeButton } from '@/components/trips/TripSocial';
 import { optimizedImage, safeImageSrc } from '@/lib/optimizedImage';
 import {
   itemPicture,
@@ -17,7 +18,9 @@ import {
   tripPlaces,
   tripStops,
   tripTag,
+  TRIP_PACES,
   visibleItems,
+  type TripPace,
   type TripChapter,
   type TripPart,
   type TripItemView,
@@ -46,23 +49,28 @@ const STAGE_SIZES = 1080;
 const FADE_MS = 400;
 
 /**
- * How long a photo stays (owner 2026-11-27): a bare photo moves on in 3.5 s, a caption adds time to read it, up to 6.5 s
- * for a long one, so nobody has to hold the screen to finish a line
+ * How long a photo stays (owner 2026-11-28, was 3.5 s): at the normal pace a bare photo moves on in 2 s so a long trip
+ * keeps going; a caption adds time to read it, up to the pace's most, so nobody has to hold the screen to finish a line
  */
-export function photoMs(caption: string): number {
+export function photoMs(caption: string, pace: TripPace = 'normal'): number {
+  const { bareMs, maxMs } = TRIP_PACES[pace];
   const length = caption.trim().length;
-  if (!length) return 3500;
-  return Math.min(6500, Math.max(4500, 3500 + length * 25));
+  if (!length) return bareMs;
+  return Math.min(maxMs, Math.max(bareMs + 1000, bareMs + length * 30));
 }
 
-/** Wider than tall: shown whole on its own blurred copy, not cropped to the tall screen */
-const isWide = (ratio: number | undefined) => typeof ratio === 'number' && ratio > 1.05;
+/**
+ * Not close to the tall screen's shape: shown whole on its own blurred copy, not cropped to fill it. Since 2026-11-29
+ * that is anything wider than about 2:3 (was: wider than tall). A 3:4 phone photo filling a 9:16 screen lost a quarter of
+ * its width, so words in the photo ("บางแสน วันธรรมดา") ran off both edges. 9:16 and 2:3 photos still fill the screen.
+ */
+const isWide = (ratio: number | undefined) => typeof ratio === 'number' && ratio > 0.7;
 
 /**
  * cover → route → each sub-trip's opening (when there are several) → each day's opening (when its sub-trip, or the
  * trip, has several days) → the day's photos and clips → end
  */
-function buildFrames(stops: TripStop[], parts: TripPart[]): Frame[] {
+function buildFrames(stops: TripStop[], parts: TripPart[], coverId?: string): Frame[] {
   const frames: Frame[] = [{ kind: 'cover' }];
   if (stops.length >= 2) frames.push({ kind: 'route' });
   const days = parts.reduce((n, p) => n + p.chapters.length, 0);
@@ -70,7 +78,8 @@ function buildFrames(stops: TripStop[], parts: TripPart[]): Frame[] {
     if (parts.length > 1) frames.push({ kind: 'part', part, of: parts.length });
     for (const chapter of part.chapters) {
       if (parts.length > 1 ? part.chapters.length > 1 : days > 1) frames.push({ kind: 'chapter', chapter, inPart: parts.length > 1 });
-      for (const item of chapter.items) frames.push({ kind: 'item', item, chapter });
+      // The cover photo already opened the story, so it is not shown again inside (owner 2026-11-28); a cover clip still plays
+      for (const item of chapter.items) if (item.id !== coverId) frames.push({ kind: 'item', item, chapter });
     }
   }
   frames.push({ kind: 'end' });
@@ -113,13 +122,22 @@ export interface TripPlayerActions {
   onShare?: () => void;
   /** The owner's draft preview: publish from the end screen, where the choice is made */
   onPublish?: () => void;
+  /** The example story (components/trips/ExampleTrip.tsx): on to making one's own */
+  onStart?: () => void;
+  /** A heart on the end screen of a published trip (2026-11-29): readers who just watched could not answer it */
+  like?: { isLoggedIn: boolean; requireLogin: (reason: string) => void; onChange?: (liked: boolean, count: number) => void };
 }
 
 export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip: TripView; onClose: () => void; actions?: TripPlayerActions; /** Open at this photo instead of the cover */ startItemId?: string }) {
   const parts = useMemo(() => tripParts(trip), [trip]);
   const stops = useMemo(() => tripStops(trip), [trip]);
-  const frames = useMemo(() => buildFrames(stops, parts), [stops, parts]);
   const cover = tripCover(trip);
+  // Left out only when it is a photo and others remain to tell the story
+  const frames = useMemo(() => {
+    const first = tripCover(trip);
+    const others = parts.some((p) => p.chapters.some((c) => c.items.some((i) => i.id !== first?.id)));
+    return buildFrames(stops, parts, first && first.kind !== 'video' && others ? first.id : undefined);
+  }, [trip, stops, parts]);
   const coverSrc = cover ? itemPicture(cover) : '';
 
   const [index, setIndex] = useState(() => (startItemId ? Math.max(0, frames.findIndex((f) => f.kind === 'item' && f.item.id === startItemId)) : 0));
@@ -132,6 +150,8 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   const track = findTrack(trip.musicId);
   const [musicOn, setMusicOn] = useState(true);
   const audioRef = useRef<HTMLAudioElement>(null);
+  // Sound refused without a fresh tap (iPhone, opened after a fetch): the next tap on the story starts it
+  const musicBlocked = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const holdTimer = useRef<number | null>(null);
@@ -146,7 +166,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
     : frame.kind === 'part' && frame.part.note
       ? 5000
       : frame.kind === 'item'
-        ? photoMs(frame.item.caption)
+        ? photoMs(frame.item.caption, trip.pace)
         : DURATION[frame.kind];
   const paused = held || hidden || duration === 0;
   const chapterOf = frame.kind === 'item' || frame.kind === 'chapter' ? frame.chapter : null;
@@ -195,7 +215,11 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
     if (!audio) return;
     audio.volume = isClip && !muted ? 0.15 : DEFAULT_MUSIC_VOLUME;
     if (held || hidden || !musicOn) audio.pause();
-    else audio.play().catch(() => setMusicOn(false));
+    else audio.play().catch((error: unknown) => {
+      // Opened after a fetch (a Circle), iPhone Safari may refuse sound without a fresh tap: the next tap on the story starts it
+      if (error instanceof DOMException && error.name === 'NotAllowedError') musicBlocked.current = true;
+      setMusicOn(false);
+    });
   }, [held, hidden, musicOn, isClip, muted]);
 
   useEffect(() => {
@@ -222,6 +246,10 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   }, [go, onClose]);
 
   const onPointerDown = () => {
+    if (musicBlocked.current && audioRef.current) {
+      musicBlocked.current = false;
+      void audioRef.current.play().then(() => setMusicOn(true)).catch(() => undefined);
+    }
     wasHold.current = false;
     holdTimer.current = window.setTimeout(() => {
       wasHold.current = true;
@@ -257,7 +285,9 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   const nextPicture = pictureOf(frames[index + 1]);
   // Photos saved without a size are measured when they load
   const [measured, setMeasured] = useState<Record<string, number>>({});
-  const ratioOf = (f: Frame | undefined, src: string) => (f?.kind === 'item' ? (f.item.ratio ?? measured[src]) : undefined);
+  // By picture, not by frame: the cover and the day openings show an item's photo too, and were always cropped
+  const savedRatio = useMemo(() => new Map(trip.items.flatMap((i) => (i.ratio ? [[itemPicture(i), i.ratio] as const] : []))), [trip.items]);
+  const ratioOf = (_f: Frame | undefined, src: string) => savedRatio.get(src) ?? measured[src];
   const wide = isWide(ratioOf(frame, picture));
 
   // Crossfade: the frame that was showing stays underneath while the new one fades in over it
@@ -283,6 +313,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
       {track && <audio ref={audioRef} src={track.src} loop preload="auto" />}
       <style>{`
         @keyframes trip-zoom { from { transform: scale(1) } to { transform: scale(1.08) } }
+        @keyframes trip-settle { from { transform: scale(0.95) } to { transform: scale(1) } }
         @keyframes trip-rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
         @keyframes trip-draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
         @keyframes trip-fade { from { opacity: 0 } to { opacity: 1 } }
@@ -337,6 +368,24 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
           <img src={optimizedImage(nextPicture, STAGE_SIZES)} alt="" aria-hidden className="pointer-events-none absolute size-px opacity-0" />
         )}
 
+        {/* Before the top bar, so the bar and its X stay on top: the end screen covered the X (2026-11-29) */}
+        {frame.kind === 'end' && (
+          <EndActions
+            trip={trip}
+            actions={actions}
+            onReplay={() => {
+              setIndex(0);
+              elapsedRef.current = 0;
+              setElapsed(0);
+            }}
+            onJump={(itemId) => {
+              setIndex(Math.max(0, frames.findIndex((f) => f.kind === 'item' && f.item.id === itemId)));
+              elapsedRef.current = 0;
+              setElapsed(0);
+            }}
+          />
+        )}
+
         <div className="pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/60 to-transparent px-3 pb-8 pt-[max(12px,env(safe-area-inset-top))]">
           <div className="flex gap-1">
             {frames.map((_, i) => (
@@ -389,23 +438,6 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
             </button>
           </div>
         </div>
-
-        {frame.kind === 'end' && (
-          <EndActions
-            trip={trip}
-            actions={actions}
-            onReplay={() => {
-              setIndex(0);
-              elapsedRef.current = 0;
-              setElapsed(0);
-            }}
-            onJump={(itemId) => {
-              setIndex(Math.max(0, frames.findIndex((f) => f.kind === 'item' && f.item.id === itemId)));
-              elapsedRef.current = 0;
-              setElapsed(0);
-            }}
-          />
-        )}
       </div>
 
       <button
@@ -529,7 +561,8 @@ function FrameView({
     );
   }
 
-  const zoom: React.CSSProperties = { animation: `trip-zoom ${duration + 600}ms ease-out both`, ...playState };
+  // A photo shown whole drifts in from a little smaller, so it never grows past the screen's edges as a filled one does
+  const zoom: React.CSSProperties = { animation: `${wide ? 'trip-settle' : 'trip-zoom'} ${duration + 600}ms ease-out both`, ...playState };
   const item = frame.kind === 'item' ? frame.item : null;
 
   return (
@@ -548,7 +581,7 @@ function FrameView({
           onError={onClipEnd}
         />
       ) : (
-        picture && <Picture src={picture} wide={wide} alt={item?.caption || trip.title} onMeasure={item ? onMeasure : undefined} motion={zoom} />
+        picture && <Picture src={picture} wide={wide} alt={item?.caption || trip.title} onMeasure={onMeasure} motion={zoom} />
       )}
 
       {frame.kind === 'cover' && (
@@ -607,7 +640,7 @@ function FrameView({
           )}
           {frame.item.caption && <p className="trip-motion mt-3 line-clamp-4 max-w-prose text-base leading-relaxed" style={rise(80)}>{frame.item.caption}</p>}
           <p className="trip-motion mt-1.5 text-xs tabular-nums text-white/75" style={rise(140)}>
-            {frame.chapter.label} · {timeOf(frame.item.takenLocal)}
+            {trip.hideTimes ? frame.chapter.label : `${frame.chapter.label} · ${timeOf(frame.item.takenLocal)}`}
           </p>
         </div>
       )}
@@ -635,6 +668,8 @@ function EndActions({ trip, actions, onReplay, onJump }: { trip: TripView; actio
   const shown = items.length <= MOSAIC_MAX ? items : Array.from({ length: MOSAIC_MAX }, (_, i) => items[Math.round((i * (items.length - 1)) / (MOSAIC_MAX - 1))]);
   const more = items.length - shown.length;
   const columns = shown.length <= 4 ? 2 : shown.length <= 9 ? 3 : shown.length <= 16 ? 4 : 5;
+  const like = trip.status === 'published' ? actions.like : undefined;
+  const [note, setNote] = useState<string | null>(null);
 
   return (
     <div className="absolute inset-0 flex flex-col px-5 pb-[max(28px,env(safe-area-inset-bottom))] pt-24 text-white" {...stop}>
@@ -642,14 +677,14 @@ function EndActions({ trip, actions, onReplay, onJump }: { trip: TripView; actio
         {shown.map((item, i) => (
           <li key={item.id} className="trip-motion" style={{ animation: `trip-fade 300ms ease-out ${Math.min(i * 40, 1200)}ms both` }}>
             <button type="button" onClick={() => onJump(item.id)} aria-label={`ดูรูป${item.caption ? ` ${item.caption}` : ''}`} className="relative block aspect-square w-full cursor-pointer overflow-hidden rounded-lg bg-white/10">
-              <img src={optimizedImage(itemPicture(item), 240)} alt="" className="size-full object-cover transition duration-300 hover:scale-105" />
+              <img src={optimizedImage(itemPicture(item), 256)} alt="" className="size-full object-cover transition duration-300 hover:scale-105" />
               {more > 0 && i === shown.length - 1 && <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-sm font-semibold tabular-nums">+{more}</span>}
             </button>
           </li>
         ))}
       </ul>
 
-      <p className="trip-motion mt-5 text-sm text-white/75" style={anim(200)}>{days > 1 ? 'จบทริปนี้แล้ว' : 'จบเรื่องนี้แล้ว'}</p>
+      <p className="trip-motion mt-5 text-sm text-white/75" style={anim(200)}>{days > 1 ? 'จบเรื่องนี้แล้ว' : 'จบเรื่องนี้แล้ว'}</p>
       <h2 className="trip-motion mt-1 text-2xl font-bold leading-tight" style={anim(260)}>{trip.title}</h2>
 
       <dl className="trip-motion mt-3 flex flex-wrap gap-x-5 gap-y-1" style={anim(320)}>
@@ -687,13 +722,32 @@ function EndActions({ trip, actions, onReplay, onJump }: { trip: TripView; actio
           {days > 1 ? 'ไปตามรอยทริปนี้' : 'ชวนเพื่อนไปแบบนี้บ้าง'}
         </button>
       )}
-      <div className={`grid gap-3 ${actions.onShare ? 'grid-cols-2' : 'grid-cols-1'} ${actions.onFollow || actions.onPublish ? 'mt-3' : 'mt-5'}`}>
+      {actions.onStart && (
+        <button
+          type="button"
+          onClick={actions.onStart}
+          className="trip-motion mt-5 w-full cursor-pointer whitespace-nowrap rounded-full bg-[#2563EB] py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-[#1D4ED8] active:scale-[0.98]"
+          style={anim(440)}
+        >
+          เล่าความทรงจำของฉัน
+        </button>
+      )}
+      {note && <p className="mt-3 text-center text-sm text-white/85" role="status">{note}</p>}
+      <div className={`flex gap-3 ${actions.onFollow || actions.onPublish || actions.onStart ? 'mt-3' : 'mt-5'}`}>
+        {like && (
+          <TripLikeButton
+            trip={trip}
+            dark
+            onChange={like.onChange}
+            chrome={{ isLoggedIn: like.isLoggedIn, requireLogin: like.requireLogin, showToast: setNote }}
+          />
+        )}
         {actions.onShare && (
-          <button type="button" onClick={actions.onShare} className="flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
+          <button type="button" onClick={actions.onShare} className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
             <Share2 className="size-4" aria-hidden /> แชร์เรื่องนี้
           </button>
         )}
-        <button type="button" onClick={onReplay} className="flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
+        <button type="button" onClick={onReplay} className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
           <RotateCcw className="size-4" aria-hidden /> ดูอีกครั้ง
         </button>
       </div>

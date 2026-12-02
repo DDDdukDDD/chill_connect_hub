@@ -1,5 +1,6 @@
 'use client';
 
+import { groupWord, questWord } from '@/lib/questDisplay';
 import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -150,7 +151,7 @@ function MyHubContent() {
         // Not started yet is not under way: it waits in the schedule on its first day
         const isRunning = quest && !quest.startsInDays && quest.status !== 'ended' && (quest.daysRemaining === undefined || quest.daysRemaining > 0);
         // A challenge done by plan counts stamps, on the member's own weeks, so it has no days left to show here
-        return progress.joined && !progress.completed && isRunning ? [{ ...progress, isPlan: Boolean(quest.plan), daysRemaining: quest.plan ? undefined : quest.daysRemaining }] : [];
+        return progress.joined && !progress.completed && isRunning ? [{ ...progress, isPlan: Boolean(quest.plan), daysRemaining: quest.plan ? undefined : quest.daysRemaining, kind: quest.kind }] : [];
       }),
     [myRewards.quests, questCatalog]
   );
@@ -165,7 +166,10 @@ function MyHubContent() {
       .then((quests) => {
         if (isActive) setQuestCatalog(quests);
       })
-      .catch((error) => console.warn('Could not load challenges:', error));
+      .catch((error) => {
+        console.warn('Could not load challenges:', error);
+        if (isActive) setQuestCatalog([]);
+      });
     return () => {
       isActive = false;
     };
@@ -174,6 +178,8 @@ function MyHubContent() {
     if (!isLoggedIn) setMyChallenges([]);
     else if (myRewards.isLoaded && questCatalog) setMyChallenges(syncMyChallenges(myRewards.joinedQuestIds, questCatalog));
   }, [isLoggedIn, myRewards.isLoaded, myRewards.joinedQuestIds, questCatalog]);
+  // The joined challenges count as plans: until they arrive, an empty schedule is not yet "nothing" (walk 2026-11-29)
+  const challengesReady = !isLoggedIn || (myRewards.isLoaded && (questCatalog !== null || myRewards.joinedQuestIds.length === 0));
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   // "แชร์โมเมนต์" on an attended event opens the share form here, tied to that event
   const [shareInitial, setShareInitial] = useState<MomentComposerInitial | null>(null);
@@ -202,6 +208,7 @@ function MyHubContent() {
   // User Created Events (Host)
   const [userCreatedEvents, setUserCreatedEvents] = useState<EventItem[]>([]);
   // Master Calendar Category Layer Filter
+  const [tripCount, setTripCount] = useState(0);
   const [calendarCategoryFilter, setCalendarCategoryFilter] = useState<'all' | 'community' | 'fairs' | 'spots' | 'quests'>('all');
   // Past Events Tracking Lists: cancelled, missed, reviewed
   const [cancelledEventIds, setCancelledEventIds] = useState<string[]>([]);
@@ -470,11 +477,12 @@ function MyHubContent() {
           id: questId,
           title: q.title || 'ชาเลนจ์กิจกรรม',
           category: q.category || 'chill',
-          tag: q.badgeLabel || 'ชาเลนจ์',
+          tag: q.badgeLabel || questWord(q),
+          funActivity: questWord(q) === 'กิจกรรม',
           date: questRangeDate,
           time: 'ตลอดวัน (ชาเลนจ์ต่อเนื่อง)',
           location: q.targetGoal || 'เช็คอินตามพิกัดเป้าหมาย',
-          image: q.badgeCoverImg || 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
+          image: q.badgeCoverImg || q.image || 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
           price: `+${q.rewardPoints} XP`,
           description: q.objective || q.targetGoal || 'รายละเอียดชาเลนจ์ประจำเดือน',
           hostName: 'ระบบชาเลนจ์ทางการ',
@@ -730,7 +738,7 @@ function MyHubContent() {
     if ((ev as any).eventType === 'challenge' || ev.id.startsWith('quest-')) {
       return {
         pillar: 'quests' as const,
-        label: 'ชาเลนจ์',
+        label: (ev as any).funActivity ? 'กิจกรรม' : 'ชาเลนจ์',
         dotColor: 'bg-[#7C3AED]',
         badgeBg: 'bg-purple-50',
         badgeText: 'text-purple-700',
@@ -879,9 +887,10 @@ function MyHubContent() {
   // The one thing at the top of the page: the next event the member goes to
   const nextEvent = guestEvents.filter((ev) => !isQuestEntry(ev) && isUpcomingItem(ev)).sort((a, b) => scheduleTs(a) - scheduleTs(b))[0];
   // The list leaves out what is already shown above it: the next event (in "ถัดไปของคุณ"), and a challenge under way
-  // (in "กำลังทำอยู่") until its last 7 days, when it comes back as a reminder. The month view still shows everything
-  const isQuestFarOff = (ev: EventItem) => isQuestEntry(ev) && !isQuestNotStarted(ev) && scheduleTs(ev) - openedAt > 7 * 24 * 60 * 60 * 1000;
-  const listItems = guestEvents.filter((ev) => !isQuestFarOff(ev) && ev.id !== nextEvent?.id);
+  // (in "กำลังทำอยู่", which says its days left; UX walk 2026-12-02: the last-7-days reminder showed it twice on one
+  // screen). A challenge not started yet waits here on its first day. The month view still shows everything
+  const isQuestUnderWay = (ev: EventItem) => isQuestEntry(ev) && !isQuestNotStarted(ev);
+  const listItems = guestEvents.filter((ev) => !isQuestUnderWay(ev) && ev.id !== nextEvent?.id);
   const upcomingTotal = listItems.filter(isUpcomingItem).length;
   const whenCounts = { upcoming: upcomingTotal, past: listItems.length - upcomingTotal };
   // Opens on the first tab that has something (owner 2026-11-16: it always opened on an empty "กำลังจะมาถึง"):
@@ -908,6 +917,13 @@ function MyHubContent() {
   const countIn = (pool: EventItem[], group: string) => pool.filter((ev) => calGroupOf(ev) === group).length;
   const countsOf = (pool: EventItem[]) => ({ all: pool.length, community: countIn(pool, 'community'), fairs: countIn(pool, 'fairs'), spots: countIn(pool, 'spots'), quests: countIn(pool, 'quests') });
   const chipCounts = scheduleView === 'month' ? masterCategoryCounts : countsOf(listPool);
+  // ชาเลนจ์ and กิจกรรมสนุกๆ share the purple chip: it says the word they agree on, both when they mix (BE-511)
+  const questChipWord =
+    groupWord(
+      (scheduleView === 'month' ? scopedCalendarEvents : listPool)
+        .filter((ev) => calGroupOf(ev) === 'quests')
+        .map((ev) => ({ fun: Boolean((ev as { funActivity?: boolean }).funActivity) }))
+    ) || 'ชาเลนจ์ · กิจกรรม';
   // The type chips show only when there is a choice: with one type ("ทั้งหมด (2)" next to "ตี้ (2)") they said it twice
   const chipGroups = [chipCounts.community, chipCounts.fairs, chipCounts.spots].filter((n) => n > 0).length + (chipCounts.quests > 0 ? 1 : 0);
 
@@ -1031,7 +1047,7 @@ function MyHubContent() {
                 <span className="min-w-0 flex-1 space-y-1.5">
                   <span className="block text-[11px] font-bold text-[#6D28D9]">
                     <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#7C3AED] mr-1.5 align-middle" aria-hidden="true" />
-                    ชาเลนจ์
+                    {questWord(challenge)}
                   </span>
                   <span className="block text-sm font-bold text-slate-900 truncate group-hover:underline">{challenge.title}</span>
                   <span className="flex items-center gap-3">
@@ -1071,6 +1087,16 @@ function MyHubContent() {
     );
 
   const renderFirstSteps = (underTabs = false) => {
+    // A member with plans already has something here (UX walk 2026-12-02: four big cards took the page under them):
+    // one quiet line to find more
+    if (hasFriendPlans) {
+      return (
+        <p className={`${underTabs ? '' : scheduleDivider} text-sm text-slate-600`}>
+          อยากไปที่อื่นอีก?{' '}
+          <Link href="/this-week" className="font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">ดูกิจกรรมสัปดาห์นี้</Link>
+        </p>
+      );
+    }
     const steps = [
       { href: '/community', Icon: Users, tint: 'bg-[#EBF3ED] text-[#2D5A3C]', title: 'ไปตี้กับเพื่อนใหม่', text: 'วิ่ง บอร์ดเกม เวิร์กช็อป หรือจิบกาแฟ กลุ่มเล็กๆ ไม่กดดัน', cta: 'หาตี้' },
       { href: '/events', Icon: Calendar, tint: 'bg-[#EEF4FA] text-[#2B527A]', title: 'ปักหมุดอีเวนต์', text: 'งานหนังสือ งานกาแฟ นิทรรศการที่กำลังจะมา', cta: 'ดูอีเวนต์' },
@@ -1079,7 +1105,7 @@ function MyHubContent() {
     return (
       <section aria-label="เริ่มที่ไหนดี" className={underTabs ? undefined : scheduleDivider}>
         <h2 className="text-base sm:text-lg font-bold text-slate-900">เริ่มที่ไหนดี</h2>
-        <p className="mt-1 text-sm font-medium text-slate-600">{hasFriendPlans ? 'อยากไปที่อื่นอีก เลือกตี้หรืออีเวนต์ที่อยากลอง แล้วนัดจะมารออยู่ตรงนี้' : 'มายฮับของคุณยังว่างอยู่ เลือกสักอย่างที่อยากลอง แล้วนัดจะมารออยู่ตรงนี้'}</p>
+        <p className="mt-1 text-sm font-medium text-slate-600">มายฮับของคุณยังว่างอยู่ เลือกสักอย่างที่อยากลอง แล้วนัดจะมารออยู่ตรงนี้</p>
 
         {renderWeekLink()}
 
@@ -1218,7 +1244,7 @@ function MyHubContent() {
 
   const renderMasterCalendarView = () => {
     // Before the account has answered, an empty schedule means nothing yet, not a new member
-    if (!activity.isLoaded) return <ScheduleLoading />;
+    if (!activity.isLoaded || !challengesReady) return <ScheduleLoading />;
     const savedCount = savedNotJoined.length + savedSpotsList.length;
     // Nothing anywhere yet: the first steps alone, no tabs full of zeros. A link to the saved tab still opens it
     // Goes by the account's saved ids: this page's own copies and the details of what was saved arrive a moment later
@@ -1434,7 +1460,7 @@ function MyHubContent() {
                   }`}
                 >
                   <span className="w-2 h-2 rounded-full bg-[#7C3AED]" />
-                  <span>ชาเลนจ์ ({chipCounts.quests})</span>
+                  <span>{questChipWord} ({chipCounts.quests})</span>
                 </button>
                 )}
             </div>
@@ -1768,7 +1794,7 @@ function MyHubContent() {
                           {isQuest ? (
                             /* A challenge sits here on its last day; what it is about is on the card on the left */
                             <p className="text-xs font-semibold text-[#6D28D9] truncate tabular-nums mt-0.5">
-                              {(isQuestNotStarted(ev) ? ['วันเริ่มชาเลนจ์', 'ไปตั้งแต่วันนี้ถึงจะนับ'] : ['วันสุดท้ายของชาเลนจ์', questRowProgress(ev)]).filter(Boolean).join(' · ')}
+                              {(isQuestNotStarted(ev) ? [`วันเริ่ม${meta.label}`, 'นับตั้งแต่วันนี้'] : [`วันสุดท้ายของ${meta.label}`, questRowProgress(ev)]).filter(Boolean).join(' · ')}
                             </p>
                           ) : (
                             <p className="text-xs font-medium text-slate-600 truncate tabular-nums mt-0.5" title={placeLabel(ev.location)}>
@@ -2132,10 +2158,19 @@ function MyHubContent() {
                 </div>
 
                 </div>
-                {/* What "ตี้ · ที่เที่ยว" on the home page opens: the month behind the numbers */}
+                {/* Trips start here (owner 2026-11-26, docs/TRIPS_PLAN.md): the one going on or coming up, drafts, a new one.
+                    Left column on a wide screen; on a phone near the top once there is a trip, under the schedule while it is
+                    only the example (BE-511: the example pushed "กำลังทำอยู่" down) */}
+                {isLoggedIn && hubMainMode === 'calendar' && (
+                  <div className={`${tripCount ? 'order-2' : 'order-5'} lg:order-none`}>
+                    <MyTrips onCount={setTripCount} />
+                  </div>
+                )}
+                {/* What "ตี้ · ที่เที่ยว" on the home page opens: the month behind the numbers. Its empty "หาตี้" line stays
+                    away while "เริ่มที่ไหนดี" shows (an empty schedule), which already offers the ตี้ (BE-511) */}
                 {isLoggedIn && (
                   <div className="order-4 lg:order-none empty:hidden border-t border-slate-200/70 pt-5">
-                    <MyMonthSection isLoggedIn={isLoggedIn} onToast={showToast} showEmptyInvite={activity.isLoaded && !nextEvent} />
+                    <MyMonthSection isLoggedIn={isLoggedIn} onToast={showToast} showEmptyInvite={activity.isLoaded && !nextEvent && guestEvents.length > 0} />
                   </div>
                 )}
                 <div className="order-6 lg:order-none">
@@ -2188,8 +2223,6 @@ function MyHubContent() {
                     )}
                     {/* Challenges done by plan: today's task and its stamp, first thing in the schedule (owner 2026-11-07) */}
                     {hubMainMode === 'calendar' && isLoggedIn && <TodayPlans onToast={showToast} />}
-                    {/* Trips start here (owner 2026-11-26, docs/TRIPS_PLAN.md): the one going on or coming up, drafts, a new one */}
-                    {hubMainMode === 'calendar' && isLoggedIn && <MyTrips />}
                     {hubMainMode === 'calendar' && renderDoingNow()}
                     {hubMainMode === 'calendar' && nextEvent && (() => {
                       const when = new Date(scheduleTs(nextEvent));

@@ -9,7 +9,8 @@ import { createJsonStore } from './jsonStore';
 
 export type PlanTargetType = 'spot' | 'community' | 'fair' | 'quest' | 'general';
 export type PlanStatus = 'planning' | 'set' | 'cancelled';
-export type PlanMemberState = 'invited' | 'going';
+/** 'waiting': answered through a forwarded link, until the host lets them in (0076) */
+export type PlanMemberState = 'invited' | 'waiting' | 'going';
 
 export interface PlanMember {
   memberId: string;

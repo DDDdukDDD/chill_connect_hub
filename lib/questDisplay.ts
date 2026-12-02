@@ -6,6 +6,22 @@ const shortYear = (d: Date) => String((d.getFullYear() + 543) % 100).padStart(2,
 const dayMonth = (d: Date) => `${d.getDate()} ${THAI_MONTHS_SHORT[d.getMonth()]}`;
 
 /** "1 พ.ย. – 6 ธ.ค. 69", or "1 พ.ย. 69 – 31 ม.ค. 70" across a new year; empty without both dates */
+/** A กิจกรรมสนุกๆ: one outing and one post, not a challenge (owner 2026-11-29) */
+export const isFunActivity = (quest: Pick<ChallengeQuest, 'kind'>): boolean => quest.kind === 'fun';
+
+/** The word for one item: กิจกรรม for a กิจกรรมสนุกๆ (a Circle's quest carries `fun`), else ชาเลนจ์ */
+export const questWord = (quest: { kind?: string; fun?: boolean } | null | undefined): 'กิจกรรม' | 'ชาเลนจ์' =>
+  quest?.fun || quest?.kind === 'fun' ? 'กิจกรรม' : 'ชาเลนจ์';
+
+/** For a group of items: one word when they agree, none when they mix (ชาเลนจ์ + กิจกรรม) */
+export const groupWord = (quests: { kind?: string; fun?: boolean }[]): string => {
+  const words = new Set(quests.map(questWord));
+  return words.size === 1 ? [...words][0] : '';
+};
+
+/** A new member's first step (like, follow, save, join): shown in onboarding and My Hub, not in the challenge list */
+export const isFirstStep = (quest: Pick<ChallengeQuest, 'rule'>): boolean => Boolean(quest.rule?.actions);
+
 export function questDateRange(quest: Pick<ChallengeQuest, 'startDate' | 'endDate'>): string {
   const from = parseQuestDate(quest.startDate, false);
   const to = parseQuestDate(quest.endDate, true);
@@ -16,7 +32,8 @@ export function questDateRange(quest: Pick<ChallengeQuest, 'startDate' | 'endDat
   if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) {
     return a.getDate() === b.getDate() ? `${dayMonth(b)} ${shortYear(b)}` : `${a.getDate()}–${dayMonth(b)} ${shortYear(b)}`;
   }
-  return a.getFullYear() === b.getFullYear() ? `${dayMonth(a)} –${dayMonth(b)} ${shortYear(b)}` : `${dayMonth(a)} ${shortYear(a)} – ${dayMonth(b)} ${shortYear(b)}`;
+  // A dash between two dates with spaces in them gets a space on both sides ("16 พ.ย. – 31 ธ.ค. 69"), as across years
+  return a.getFullYear() === b.getFullYear() ? `${dayMonth(a)} – ${dayMonth(b)} ${shortYear(b)}` : `${dayMonth(a)} ${shortYear(a)} – ${dayMonth(b)} ${shortYear(b)}`;
 }
 
 /** One challenge date as "28 ก.พ. 70", whichever way it was stored; the stored text when it cannot be read */
@@ -60,9 +77,14 @@ export function prizeLabelLength(text: string): number {
 export function questPrizeLabel(quest: Pick<ChallengeQuest, 'brandReward'>): string {
   const reward = quest.brandReward;
   if (!reward) return '';
-  const label = reward.shortTitle?.trim() || reward.title.replace(/\s*\(มูลค่า[^)]*\)/g, '').replace(/\s*\+\s*[\d,]+\s*XP\s*$/i, '').trim();
+  // A short label that only repeats the XP ("+400 XP", which the XP sticker says) gives way to the title
+  const short = reward.shortTitle?.trim();
+  const label = (short && !/^\+?\s*[\d,]+\s*XP$/i.test(short) ? short : '') || reward.title.replace(/\s*\(มูลค่า[^)]*\)/g, '').replace(/\s*\+\s*[\d,]+\s*XP\s*$/i, '').trim();
   return label.startsWith('สะสม XP') ? '' : label;
 }
+
+/** The terms of a challenge that names no reward; the challenge page leaves this note out (it says the same) */
+export const GENERIC_HUB_TERMS = 'นำ XP ไปเลือกของรางวัลที่ต้องการได้ตลอดเวลา';
 
 export function getQuestBrandReward(quest: Pick<ChallengeQuest, 'brandReward'> | null | undefined): QuestRewardProfile {
   if (quest?.brandReward) return quest.brandReward as QuestRewardProfile;
@@ -73,7 +95,7 @@ export function getQuestBrandReward(quest: Pick<ChallengeQuest, 'brandReward'> |
     title: 'สะสม XP แลกของรางวัลที่ชอบ',
     partnerName: 'Chillwaa',
     hubRewardNote: 'ชาเลนจ์กิจกรรมกลางของระบบ รับแต้มสะสมอิสระเพื่อนำไปเลือกแลกของรางวัลในหน้า /rewards',
-    terms: 'นำ XP ไปเลือกของรางวัลที่ต้องการได้ตลอดเวลา',
+    terms: GENERIC_HUB_TERMS,
   };
 }
 
@@ -153,6 +175,8 @@ export interface QuestRulesText {
   scope: string;
   /** How one visit is confirmed */
   proof: string;
+  /** false: the go step already says how it counts, so the join steps leave the proof line out (it stays in the rules) */
+  proofIsStep?: boolean;
   /** Why going to the same one twice adds nothing */
   onceEach: string;
   /** The step that says where to go and how many, with {n} for the number */
@@ -195,6 +219,7 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
       unit: words.unit,
       scope: words.scope,
       proof: 'ทำในแอปแล้วนับทันที',
+      proofIsStep: false,
       onceEach: 'ทำสำเร็จได้ครั้งเดียว',
       goStep: words.goStep,
       eligible: rule.newMemberDays ? `สมาชิกใหม่ ภายใน ${rule.newMemberDays} วันแรกหลังสมัคร` : undefined,
@@ -206,7 +231,8 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
     return {
       unit: 'โพสต์',
       scope: rule.posts.withPlace ? 'โมเมนต์ที่โพสต์จากหน้าชาเลนจ์นี้ และใส่ชื่อสถานที่' : 'โมเมนต์ที่โพสต์จากหน้าชาเลนจ์นี้',
-      proof: 'กด "โพสต์โมเมนต์" ในหน้าชาเลนจ์นี้ โพสต์อื่นในฟีดไม่นับ',
+      proof: 'นับทันทีที่โพสต์ เฉพาะโพสต์ที่เปิดจากปุ่ม "โพสต์โมเมนต์" ในหน้านี้ ระบบจะติดชื่อชาเลนจ์ไว้ที่โพสต์ให้',
+      proofIsStep: false,
       onceEach: 'ทำสำเร็จได้ครั้งเดียว',
       goStep: rule.posts.withPlace ? 'กด "โพสต์โมเมนต์" ในหน้าชาเลนจ์นี้ แล้วใส่ชื่อสถานที่ ให้ครบ {n} โพสต์' : 'กด "โพสต์โมเมนต์" ในหน้าชาเลนจ์นี้ ให้ครบ {n} โพสต์',
       eligible,
@@ -217,6 +243,7 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
       unit: 'โพสต์',
       scope: rule.posts.withPlace ? 'โมเมนต์ที่ใส่ชื่อสถานที่' : 'โมเมนต์จากรูปในเครื่อง',
       proof: 'โพสต์แล้วนับทันที ไม่ต้องอยู่ที่นั่นตอนโพสต์',
+      proofIsStep: false,
       onceEach: 'ทำสำเร็จได้ครั้งเดียว',
       goStep: rule.posts.withPlace ? 'โพสต์ร้านหรือมุมโปรดของคุณ แล้วใส่ชื่อสถานที่ ให้ครบ {n} โพสต์' : 'เลือกรูปที่ทำให้คุณยิ้มได้ แล้วโพสต์ ให้ครบ {n} โพสต์',
       eligible,
@@ -255,7 +282,10 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
     scope = `${kind.noun} ${rule.targetIds.length} ${kind.unit}ที่ระบุไว้ในหน้านี้`;
   } else {
     const what = categories.length ? (isEvent ? `${kind.noun}${categories.join(' หรือ')}` : categories.join(' หรือ')) : kind.noun;
-    const named = rule.keywords?.length ? `ที่ชื่อมีคำว่า ${rule.keywords.map((word) => `"${word}"`).join(' หรือ ')}` : 'ที่อยู่ในระบบ';
+    // A name word the kind already says ("ตลาด" for markets) is left out: "ตลาดที่ชื่อมีคำว่า "ตลาด"" read as the
+    // system's rule, not a sentence (UX walk 2026-12-02); a word that narrows it (HYROX) still shows
+    const words = (rule.keywords ?? []).filter((word) => !what.includes(word));
+    const named = words.length ? `ที่ชื่อมีคำว่า ${words.map((word) => `"${word}"`).join(' หรือ ')}` : rule.keywords?.length ? '' : 'ที่อยู่ในระบบ';
     const where = rule.provinces?.length ? ` ในจังหวัด${rule.provinces.join(' หรือ ')}` : '';
     scope = `${what}${named}${where}`;
   }
