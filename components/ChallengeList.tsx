@@ -52,11 +52,14 @@ function ChallengeRow({ quest, on, isJoined, mine }: RowProps) {
         className={`w-[72px] h-[72px] sm:w-44 sm:h-[99px] rounded-xl sm:rounded-2xl object-cover bg-slate-100 shrink-0 ${isEnded ? 'opacity-70' : ''}`}
       />
       <div className="min-w-0 flex-1 basis-[150px] sm:basis-48">
-        <p className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-slate-600 min-w-0">
-          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isEnded ? 'bg-slate-400' : isPartner ? 'bg-amber-500' : 'bg-[#7C3AED]'}`} aria-hidden="true" />
-          <span className="truncate">{isPartner ? reward.partnerName : 'Chillwaa'}</span>
-        </p>
-        <h3 className="mt-0.5 text-sm sm:text-base font-bold text-slate-900 leading-snug line-clamp-2 sm:line-clamp-1 group-hover:underline" title={quest.title}>{quest.title}</h3>
+        {/* Only a partner's name: "Chillwaa" on every row said nothing (UX walk 2026-12-02) */}
+        {isPartner && (
+          <p className="mb-0.5 flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-slate-600 min-w-0">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isEnded ? 'bg-slate-400' : 'bg-amber-500'}`} aria-hidden="true" />
+            <span className="truncate">{reward.partnerName}</span>
+          </p>
+        )}
+        <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug line-clamp-2 sm:line-clamp-1 group-hover:underline" title={quest.title}>{quest.title}</h3>
         <p className="text-xs text-slate-600 truncate" title={quest.targetGoal}>{quest.targetGoal}</p>
         <p className="mt-1 flex items-center gap-1.5 text-xs min-w-0">
           {quest.rule ? (
@@ -126,9 +129,9 @@ function MonthRows({ quests, on, monthWord, joinedIds, progress }: { quests: Cha
 }
 
 /**
- * Challenges as a dated list, like the schedule in My Hub. Those starting soon come first as rows, the nearest three
- * while others can be done now, so a new challenge is seen before its start (a strip of cards here made the switch from
- * the card view look like nothing happened, TR-004); then "ทำได้เลยตอนนี้", by closing day (soonest first). Empty groups are left out.
+ * Challenges as a dated list, like the schedule in My Hub. What can be done now comes first, by closing day (soonest
+ * first); then those starting soon, the nearest three while others can be done now (UX walk 2026-12-02: leading with
+ * challenges nobody could start yet put the doable ones below the fold). Empty groups are left out.
  * Ended challenges are one group, latest first. Open layout like the ค้นพบ lists (EventDateList): headings and rows, no boxes.
  * Used on /challenges and in My Hub ("ชาเลนจ์ของฉัน").
  */
@@ -155,8 +158,8 @@ export function ChallengeList({ quests, joinedIds, progress, onBrowseAllSoon, pa
   const soonShown = others.length > 0 ? upcoming.slice(0, SOON_ROWS) : upcoming;
   const groups = [
     { key: 'mine', title: 'ที่คุณทำอยู่', note: 'เรียงตามวันปิด อันที่ใกล้ปิดอยู่บนสุด', count: doing.length, items: doing, on: () => 'end' as const, monthWord: 'ปิด' },
-    { key: 'upcoming', title: 'เริ่มเร็วๆ นี้', note: 'ร่วมล่วงหน้าได้ แต่จะนับตั้งแต่วันเริ่ม', count: upcoming.length, items: soonShown, on: () => 'start' as const, monthWord: 'เริ่ม' },
     { key: 'running', title: 'ทำได้เลยตอนนี้', note: 'เรียงตามวันปิด อันที่ใกล้ปิดอยู่บนสุด', count: others.length, items: others, on: () => 'end' as const, monthWord: 'ปิด' },
+    { key: 'upcoming', title: 'เริ่มเร็วๆ นี้', note: 'ร่วมล่วงหน้าได้ แต่จะนับตั้งแต่วันเริ่ม', count: upcoming.length, items: soonShown, on: () => 'start' as const, monthWord: 'เริ่ม' },
     { key: 'ended', title: 'จบไปแล้ว', note: 'ล่าสุดอยู่บนสุด', count: ended.length, items: ended, on: () => 'end' as const, monthWord: 'จบ' },
   ].filter((group) => group.items.length > 0);
   // Each group shows what is left of the budget, like the ค้นพบ lists

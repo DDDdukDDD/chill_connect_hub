@@ -127,7 +127,7 @@ export function SwipeToChat() {
           aria-modal={open ? true : undefined}
           aria-label="แชต"
           style={{ transform: `translateX(${offset})` }}
-          className={`lg:hidden fixed inset-0 z-[55] bg-white flex flex-col ${drag !== null ? '' : 'transition-transform duration-200 ease-out'} ${open ? '' : 'pointer-events-none'}`}
+          className={`lg:hidden fixed inset-0 z-[55] bg-white flex flex-col pt-[env(safe-area-inset-top)] ${drag !== null ? '' : 'transition-transform duration-200 ease-out'} ${open ? '' : 'pointer-events-none'}`}
         >
           {room ? (
             <ChatRoomView key={room.roomId} roomId={room.roomId} variant="page" title={room.title} onBack={() => window.history.back()} backLabel="กลับรายการแชต" />

@@ -31,7 +31,7 @@ export function AppSettingsCard() {
     setFailed(false);
     try {
       if (push === 'on') {
-        await turnPushOff();
+        await turnPushOff(true);
         setPush('off');
       } else {
         setPush(await turnPushOn());

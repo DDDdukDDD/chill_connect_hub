@@ -4,8 +4,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Bell, BellOff, CalendarDays, ChevronLeft, ChevronRight, Copy, Flag, ImagePlus, Loader2, Minus, Plus, Reply, Send, Undo2, X } from 'lucide-react';
-import { DialogShell } from '@/components/auth/DialogShell';
+import { ArrowLeft, Bell, BellOff, CalendarDays, ChevronLeft, ChevronRight, Copy, Flag, ImagePlus, Loader2, Minus, Plus, Reply, Send, Smile, Undo2, X } from 'lucide-react';
+import { STICKER_PACKS, packTabSrc, stickerLine, stickerSrc } from '@/lib/chat/stickers';
+import { DialogShell, useDialogBehavior } from '@/components/auth/DialogShell';
 import { ReportSafetyModal } from '@/components/ReportSafetyModal';
 import { nameInitial } from '@/lib/displayName';
 import { avatarImage, optimizedImage } from '@/lib/optimizedImage';
@@ -22,7 +23,7 @@ import type { PublicMember } from '@/lib/members/types';
  */
 
 export interface ChatCardView {
-  type: 'plan' | 'spot' | 'fair' | 'community';
+  type: 'plan' | 'spot' | 'fair' | 'community' | 'sticker';
   planId?: string;
   id?: string;
   title: string;
@@ -191,7 +192,7 @@ function Face({ name, avatar, size = 32 }: { name: string; avatar?: string; size
   );
 }
 
-const CARD_KIND: Record<ChatCardView['type'], { label: string; tint: string }> = {
+const CARD_KIND: Record<Exclude<ChatCardView['type'], 'sticker'>, { label: string; tint: string }> = {
   plan: { label: 'ชวนไป', tint: 'text-[#1D4ED8]' },
   community: { label: 'ตี้', tint: 'text-[#2D5A3C]' },
   fair: { label: 'อีเวนต์', tint: 'text-[#2B527A]' },
@@ -200,7 +201,7 @@ const CARD_KIND: Record<ChatCardView['type'], { label: string; tint: string }> =
 
 /** A card in the chat: white with a thin border, apart from the bubbles (owner review 2026-12-01) */
 function CardBubble({ card, mine, onAccept, busy }: { card: ChatCardView; mine: boolean; onAccept: () => void; busy: boolean }) {
-  const kind = CARD_KIND[card.type];
+  const kind = CARD_KIND[card.type as keyof typeof CARD_KIND];
   const planHref = card.planId ? `/myhub?plan=${encodeURIComponent(card.planId)}` : undefined;
   return (
     <div className="w-60 max-w-full rounded-2xl border border-slate-200 bg-white overflow-hidden text-left">
@@ -319,6 +320,44 @@ function InvitePicker({ friendId, friendName, onClose, onSent }: { friendId: str
   );
 }
 
+/**
+ * The sticker panel (lib/chat/stickers.ts): one tab per pack along the top, the pack's 16 stickers in a 4-column grid.
+ * A tap sends the sticker straight away, as in LINE.
+ */
+function StickerPanel({ onPick, disabled }: { onPick: (id: string) => void; disabled: boolean }) {
+  const [packId, setPackId] = useState(STICKER_PACKS[0].id);
+  const pack = STICKER_PACKS.find((p) => p.id === packId) ?? STICKER_PACKS[0];
+  return (
+    <div className="shrink-0 bg-white border-t border-slate-200" aria-label="สติกเกอร์">
+      <div role="tablist" aria-label="ชุดสติกเกอร์" className="flex gap-1 px-2 pt-2 overflow-x-auto no-scrollbar">
+        {STICKER_PACKS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={p.id === pack.id}
+            aria-label={p.name}
+            onClick={() => setPackId(p.id)}
+            className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center cursor-pointer ${p.id === pack.id ? 'bg-blue-50 ring-2 ring-[#2563EB]/40' : 'hover:bg-slate-100'}`}
+          >
+            <img src={packTabSrc(p.id)} alt="" className="w-8 h-8" />
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" aria-label={pack.name} className="grid grid-cols-4 gap-1 p-2 h-56 overflow-y-auto">
+        {pack.stickers.map((st) => {
+          const id = `${pack.id}/${st.file}`;
+          return (
+            <button key={id} type="button" disabled={disabled} onClick={() => onPick(id)} aria-label={`ส่งสติกเกอร์ ${st.word}`} className="aspect-square rounded-xl hover:bg-slate-100 p-1 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
+              <img src={stickerSrc(id)} alt="" loading="lazy" className="w-full h-full object-contain" />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, header, emptyText, draft, onBack, backLabel, onClose, onMinimize, titleId }: ChatRoomViewProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [info, setInfo] = useState<RoomInfo | null>(null);
@@ -335,7 +374,11 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
   const [accepting, setAccepting] = useState('');
   const [toast, setToast] = useState('');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [stickersOpen, setStickersOpen] = useState(false);
   const [viewer, setViewer] = useState<{ urls: string[]; index: number; message: ChatMessage } | null>(null);
+  // The photo viewer is a dialog of its own on top: Esc closes the photo, not the chat window behind it
+  const viewerRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(viewerRef, () => setViewer(null), { active: Boolean(viewer), focusField: false });
   const fileRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -398,7 +441,8 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
         quietPolls.current = 0;
         markInboxRoomRead(roomId);
         lastSeen.current = fresh[fresh.length - 1].createdAt;
-        setMessages((prev) => [...prev, ...fresh.filter((m) => !prev.some((p) => p.id === m.id))]);
+        // In time order: a friend's message written while one's own was sending arrives after it but sits before it
+        setMessages((prev) => [...prev, ...fresh.filter((m) => !prev.some((p) => p.id === m.id))].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)));
       } else {
         quietPolls.current += 1;
       }
@@ -515,7 +559,33 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
       ...(images.length ? { images } : {}),
       ...(answering ? { replyTo: { id: answering.id, authorName: answering.isMine ? 'คุณ' : answering.authorName, text: answering.text.slice(0, 120) || 'รูป' } } : {}),
     };
-    lastSeen.current = mine.createdAt;
+    // lastSeen stays where the last poll left it, so a message someone wrote while this one was sending is still fetched
+    setMessages((prev) => [...prev, mine]);
+    wake.current();
+  };
+
+  const sendSticker = async (id: string) => {
+    if (isSending) return;
+    const st = STICKER_PACKS.flatMap((p) => p.stickers.map((x) => ({ id: `${p.id}/${x.file}`, word: x.word }))).find((x) => x.id === id);
+    if (!st) return;
+    setIsSending(true);
+    setNotice('');
+    const answering = replyTo;
+    const result = await post({ sticker: id, ...(answering ? { replyTo: answering.id } : {}) });
+    setIsSending(false);
+    if (!result.ok) return setNotice(result.message);
+    setReplyTo(null);
+    const mine: ChatMessage = {
+      id: result.json.message.id,
+      authorId: memberId ?? 'me',
+      authorName: 'คุณ',
+      authorAvatar: '',
+      text: stickerLine(st.word),
+      createdAt: result.json.message.createdAt,
+      isMine: true,
+      card: { type: 'sticker', id, title: st.word, image: stickerSrc(id), sub: '' },
+      ...(answering ? { replyTo: { id: answering.id, authorName: answering.isMine ? 'คุณ' : answering.authorName, text: answering.text.slice(0, 120) || 'รูป' } } : {}),
+    };
     setMessages((prev) => [...prev, mine]);
     wake.current();
   };
@@ -675,7 +745,13 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
               {m.text}
             </button>
           );
-          const card = m.card && <CardBubble card={m.card} mine={m.isMine} busy={accepting === m.id} onAccept={() => void accept(m)} />;
+          // A sticker has no bubble: the picture on its own, a tap opens the message menu (reply, unsend, report)
+          const card = m.card?.type === 'sticker' ? (
+            <button type="button" onClick={() => setMenuFor(m)} aria-haspopup="dialog" aria-label={`สติกเกอร์ ${m.card.title}${m.isMine ? ' ของคุณ' : ` จาก ${m.authorName}`} แตะเพื่อดูตัวเลือก`} className={`cursor-pointer ${m.isMine ? 'text-right' : 'text-left'}`}>
+              {quote && <span className={`block mb-1 px-3 py-2 rounded-2xl ${m.isMine ? 'bg-[#2563EB]' : 'bg-white'}`}>{quote}</span>}
+              <img src={m.card.image} alt={m.card.title} className="w-[120px] h-[120px] object-contain inline-block" />
+            </button>
+          ) : m.card && <CardBubble card={m.card} mine={m.isMine} busy={accepting === m.id} onAccept={() => void accept(m)} />;
           return (
             <React.Fragment key={m.id}>
               {dayChip}
@@ -755,6 +831,8 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
         </div>
       )}
 
+      {stickersOpen && state !== 'denied' && !cannotWrite && <StickerPanel disabled={isSending} onPick={(id) => void sendSticker(id)} />}
+
       {state !== 'denied' && !cannotWrite && (
         <form onSubmit={send} className={`shrink-0 flex items-center gap-1.5 px-2 py-2 bg-white ${photos.length ? '' : 'border-t border-slate-200'} ${variant === 'dock' ? '' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))]'}`}>
           {isPair && info?.otherId && (
@@ -770,12 +848,20 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
             aria-label="ส่งรูป" title="ส่งรูป" className="w-10 h-10 shrink-0 rounded-full hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
             <ImagePlus className="w-5 h-5" aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            onClick={() => setStickersOpen((v) => !v)}
+            aria-expanded={stickersOpen}
+            aria-label={stickersOpen ? 'ปิดสติกเกอร์' : 'สติกเกอร์'} title="สติกเกอร์" className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center cursor-pointer ${stickersOpen ? 'bg-blue-50 text-[#2563EB]' : 'hover:bg-slate-100 text-slate-700'}`}>
+            <Smile className="w-5 h-5" aria-hidden="true" />
+          </button>
           <label htmlFor={`chat-input-${roomId}`} className="sr-only">ข้อความ</label>
           <input
             id={`chat-input-${roomId}`}
             ref={inputRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onFocus={() => setStickersOpen(false)}
             maxLength={500}
             autoComplete="off"
             enterKeyHint="send"
@@ -835,7 +921,7 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
 
       {/* A photo full size; the message's own actions are here, since a photo has no bubble to tap */}
       {viewer && createPortal(
-        <div role="dialog" aria-modal="true" aria-label="รูปในแชต" className="fixed inset-0 z-[100005] bg-black/90 flex flex-col" onKeyDown={(e) => e.key === 'Escape' && setViewer(null)}>
+        <div ref={viewerRef} data-dialog-shell tabIndex={-1} role="dialog" aria-modal="true" aria-label="รูปในแชต" className="fixed inset-0 z-[100005] bg-black/90 flex flex-col focus:outline-hidden">
           <div className="shrink-0 flex items-center justify-between px-3 h-14 text-white">
             <span className="text-sm font-semibold">{viewer.message.isMine ? 'คุณ' : viewer.message.authorName} · {viewer.index + 1}/{viewer.urls.length}</span>
             <button type="button" onClick={() => setViewer(null)} aria-label="ปิดรูป" autoFocus className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center cursor-pointer">

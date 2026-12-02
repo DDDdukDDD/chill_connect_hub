@@ -333,8 +333,10 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
           <p className="mt-1 text-sm sm:text-base text-slate-600">{label}</p>
         </div>
 
-        {/* The day strip: tap a free day to jump to it; it stays under the top bar while the schedule scrolls. Left out
-            on a thin week, where a row of "ยังไม่มี" was the emptiest thing on the page (BE-450) */}
+        {/* The day strip: tap a free day to jump to it; it stays under the top bar while the days scroll, and no further:
+            this wrapper ends with the last day (UX walk 2026-12-02: it hung over places, กิจกรรมสนุกๆ and ชาเลนจ์, which
+            it does not filter). Left out on a thin week, where a row of "ยังไม่มี" was the emptiest thing (BE-450) */}
+        <div>
         {!thin && (
         <nav
           aria-label="เลือกวัน"
@@ -349,7 +351,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
                   <span className={`text-[13px] font-semibold leading-tight ${day.weekend ? 'text-[#C2410C]' : count ? 'text-slate-900' : ''}`}>{day.short}</span>
                   {/* "ว่าง" read as "you are free"; the day simply has nothing yet (owner 2026-11-21). "อย่าง", not
                       "กิจกรรม": that word is the page's name and the กิจกรรมสนุกๆ row's (2026-11-30) */}
-                  <span className="text-[11px] leading-tight text-slate-500 tabular-nums">{count ? `${count} อย่าง` : 'ยังไม่มี'}</span>
+                  <span className="text-[11px] leading-tight text-slate-500 tabular-nums">{count ? dayCount(shownByDay[day.iso]).short : 'ยังไม่มี'}</span>
                   {/* A day the member already goes to something (BE-449) */}
                   {going && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F26430]" aria-hidden="true" />}
                 </>
@@ -358,7 +360,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               return (
                 <li key={day.iso} className="shrink-0">
                   {count ? (
-                    <a href={`#day-${day.iso}`} aria-label={going ? `${day.short} ${count} อย่าง มีที่คุณไปด้วย` : undefined} className={`${box} border-slate-200 bg-white hover:border-slate-400 transition-colors`}>
+                    <a href={`#day-${day.iso}`} aria-label={going ? `${day.short} ${dayCount(shownByDay[day.iso]).short} มีที่คุณไปด้วย` : undefined} className={`${box} border-slate-200 bg-white hover:border-slate-400 transition-colors`}>
                       {label}
                     </a>
                   ) : (
@@ -442,15 +444,13 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
             }
             const day = block.days[0];
             const items = shownByDay[day.iso];
-            const tees = items.filter((item) => item.kind === 'tee').length;
-            const fairs = items.length - tees;
             return (
               <section key={day.iso} id={`day-${day.iso}`} aria-labelledby={`h-${day.iso}`} className="scroll-mt-40 space-y-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 id={`h-${day.iso}`} className={`text-lg sm:text-xl font-bold ${day.weekend ? 'text-[#C2410C]' : 'text-slate-900'}`}>{day.heading}</h2>
                   {items.length > 0 && (
                     <span className="shrink-0 text-sm text-slate-500">
-                      {[tees ? `${tees} ตี้` : '', fairs ? `${fairs} อีเวนต์` : ''].filter(Boolean).join(' · ')}
+                      {dayCount(items).long}
                     </span>
                   )}
                 </div>
@@ -460,13 +460,20 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               </section>
             );
           })}
+            </>
+          )}
+        </div>
+        </div>
+
+        <div className="mt-10 space-y-10">
+          {!thin && (
+            <>
               {ongoingSection}
               {placesSection}
               {funSection}
               {questsSection}
             </>
           )}
-
           <CreateNudge />
         </div>
       </main>
@@ -503,6 +510,20 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
       <Toast message={toast} />
     </div>
   );
+}
+
+/**
+ * A day's count in the same words on its chip and its heading (UX walk 2026-12-02: the chip said "4 อย่าง" while the
+ * heading said "4 อีเวนต์"): one kind names it ("2 ตี้", "4 อีเวนต์"), a mix is "อย่าง" with the split in the heading.
+ */
+function dayCount(items: { kind: string }[]): { short: string; long: string } {
+  const tees = items.filter((item) => item.kind === 'tee').length;
+  const fairs = items.length - tees;
+  if (!tees || !fairs) {
+    const one = tees ? `${tees} ตี้` : `${fairs} อีเวนต์`;
+    return { short: one, long: one };
+  }
+  return { short: `${items.length} อย่าง`, long: `${items.length} อย่าง · ${tees} ตี้ · ${fairs} อีเวนต์` };
 }
 
 function SectionHead({ id, title, href, more }: { id: string; title: string; href: string; more: string }) {

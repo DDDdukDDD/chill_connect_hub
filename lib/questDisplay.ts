@@ -282,7 +282,10 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
     scope = `${kind.noun} ${rule.targetIds.length} ${kind.unit}ที่ระบุไว้ในหน้านี้`;
   } else {
     const what = categories.length ? (isEvent ? `${kind.noun}${categories.join(' หรือ')}` : categories.join(' หรือ')) : kind.noun;
-    const named = rule.keywords?.length ? `ที่ชื่อมีคำว่า ${rule.keywords.map((word) => `"${word}"`).join(' หรือ ')}` : 'ที่อยู่ในระบบ';
+    // A name word the kind already says ("ตลาด" for markets) is left out: "ตลาดที่ชื่อมีคำว่า "ตลาด"" read as the
+    // system's rule, not a sentence (UX walk 2026-12-02); a word that narrows it (HYROX) still shows
+    const words = (rule.keywords ?? []).filter((word) => !what.includes(word));
+    const named = words.length ? `ที่ชื่อมีคำว่า ${words.map((word) => `"${word}"`).join(' หรือ ')}` : rule.keywords?.length ? '' : 'ที่อยู่ในระบบ';
     const where = rule.provinces?.length ? ` ในจังหวัด${rule.provinces.join(' หรือ ')}` : '';
     scope = `${what}${named}${where}`;
   }

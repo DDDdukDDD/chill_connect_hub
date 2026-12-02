@@ -21,8 +21,9 @@ export async function POST(request: Request) {
       await declineInvite(member, body);
       return NextResponse.json({ success: true });
     }
-    const plan = await answerInvite(member, body);
-    return NextResponse.json({ success: true, planId: plan.id });
+    // waiting: answered a forwarded link, so the host lets them in first (0076)
+    const { plan, waiting } = await answerInvite(member, body);
+    return NextResponse.json({ success: true, planId: plan.id, waiting });
   } catch (error) {
     if (error instanceof MemberAuthError || error instanceof MomentError || error instanceof QuestJoinError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });
     console.error('[invites] answer failed', error);

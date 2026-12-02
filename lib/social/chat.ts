@@ -1,3 +1,4 @@
+import { stickerLine, stickerWord } from '../chat/stickers';
 import { db } from '../db';
 import { isEventEnded } from '../dateUtils';
 import { deleteMemberUploads } from '../media/cleanup';
@@ -226,8 +227,14 @@ export async function chatInbox(member: Member) {
  * `card`: a ชวนไป plan or a shared ตี้/อีเวนต์/place, written by the site with its one-line summary as the text.
  * `replyTo`: an earlier message in the same room this one answers.
  */
-export async function sendChatMessage(member: Member, roomId: string, input: unknown, options: { quiet?: boolean; card?: ChatCard; replyTo?: unknown; images?: unknown } = {}) {
+export async function sendChatMessage(member: Member, roomId: string, input: unknown, options: { quiet?: boolean; card?: ChatCard; replyTo?: unknown; images?: unknown; sticker?: unknown } = {}) {
   await roomOf(member, roomId);
+  // A sticker (lib/chat/stickers.ts): only ours, sent alone, its word as the line for the list and notices
+  if (options.sticker !== undefined) {
+    const word = stickerWord(options.sticker);
+    if (!word) throw new MemberAuthError('ไม่พบสติกเกอร์นี้', 400);
+    return sendChatMessage(member, roomId, stickerLine(word), { card: { type: 'sticker', id: options.sticker as string }, replyTo: options.replyTo });
+  }
   // Photos (0075): only files uploaded to the chat folder, at most four. Any account that may write may send them
   // (owner 2026-12-01: the first-week hold on photos was dropped; a new account still writes nowhere before it is
   // confirmed, guardMemberText below)
@@ -235,6 +242,9 @@ export async function sendChatMessage(member: Member, roomId: string, input: unk
   if (images.length) {
     if (images.length > MAX_CHAT_IMAGES) throw new MemberAuthError(`ส่งรูปได้ครั้งละไม่เกิน ${MAX_CHAT_IMAGES} รูป`, 400);
     if (images.some((url) => ownUploadFolder(url) !== 'chat')) throw new MemberAuthError('รูปนี้ส่งในแชตไม่ได้ ลองเลือกรูปใหม่นะ', 400);
+    // A photo already in a message cannot be attached again: file names do not say who uploaded them, so this keeps
+    // one file to one message, and withdrawing or deleting an account never takes a file someone else still shows
+    if ((await chatStore.imagesInUse(images)).length) throw new MemberAuthError('รูปนี้ส่งไปแล้ว ลองเลือกรูปใหม่นะ', 400);
   }
   const typed = typeof input === 'string' ? input.replace(/[ \t]+/g, ' ').trim().slice(0, MAX_CHAT_LENGTH) : '';
   const text = typed || (images.length ? PHOTO_LINE : '');
@@ -260,7 +270,9 @@ export async function sendChatMessage(member: Member, roomId: string, input: unk
     ...(replyTo ? { replyTo } : {}),
     ...(images.length ? { images } : {}),
   };
-  await chatStore.append(message, KEEP_PER_ROOM);
+  // Messages past the room's limit go, and their photos with them (0075: no file outlives its message)
+  const dropped = await chatStore.append(message, KEEP_PER_ROOM);
+  if (dropped.length) void deleteMemberUploads(dropped, []).catch(() => 0);
   // The sender has read everything up to their own message
   await chatStore.markRead(roomId, member.id, createdAt);
   // The others see it as unread, and a phone that is not in the room hears about it (after the answer)
@@ -364,5 +376,11 @@ export async function removeChatMessageAsStaff(messageId: string): Promise<boole
 export async function removeChatMessagesBy(memberId: string): Promise<void> {
   const photos = await chatStore.imagesByAuthor(memberId).catch(() => [] as string[]);
   await chatStore.removeByAuthor(memberId);
-  if (photos.length) await deleteMemberUploads(photos, []).catch(() => 0);
+  // Their two-person rooms and rooms left empty go too, with the other person's photos in them
+  const roomPhotos = await chatStore.removeRoomsOf(memberId).catch((error) => {
+    console.error('chat: removing rooms of a deleted account failed', error);
+    return [] as string[];
+  });
+  const files = [...new Set([...photos, ...roomPhotos])];
+  if (files.length) await deleteMemberUploads(files, []).catch(() => 0);
 }

@@ -174,7 +174,7 @@ export function InviteSheet({ target, place, onClose, onDone, exceptPlanId, post
     if (!result.ok) return setError(result.message || 'ส่งคำชวนไม่สำเร็จ ลองอีกครั้งนะ');
     // One friend: the invitation is a card in their two-person chat, to talk over before "ไปด้วย" (owner 2026-12-01)
     const one = picked.length === 1 ? friends?.find((f) => f.id === picked[0]) : undefined;
-    onDone(one && result.roomId?.startsWith('pair~') ? `ส่งคำชวนเข้าแชตกับ${one.name}แล้ว คุยกันต่อได้เลย` : picked.length === 1 ? 'ส่งคำชวนให้เพื่อนแล้ว' : `ส่งคำชวนให้เพื่อน ${picked.length} คนแล้ว`);
+    onDone(one && result.invited === 1 && result.roomId?.startsWith('pair~') ? `ส่งคำชวนเข้าแชตกับ${one.name}แล้ว คุยกันต่อได้เลย` : picked.length === 1 ? 'ส่งคำชวนให้เพื่อนแล้ว' : `ส่งคำชวนให้เพื่อน ${picked.length} คนแล้ว`);
   };
 
   const apps = useAppsInvite(target, place, (how) => (how === 'copied' ? onDone(appsInviteCopied) : onClose()), setError, day || undefined, pickedTime);
