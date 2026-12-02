@@ -19,7 +19,7 @@ export interface ChatMessage {
 }
 
 /** What a card points at; its title and picture are read fresh when the room is read (lib/social/chat.ts) */
-export type ChatCard = { type: 'plan'; planId: string } | { type: 'spot' | 'fair' | 'community'; id: string };
+export type ChatCard = { type: 'plan'; planId: string } | { type: 'spot' | 'fair' | 'community'; id: string } | { type: 'sticker'; id: string };
 
 interface RoomQuery {
   /** Only messages newer than this time */
@@ -39,6 +39,12 @@ interface ChatStore {
   removeByAuthor(authorId: string): Promise<void>;
   /** Every photo the member sent in any chat, for deleting the files with the account */
   imagesByAuthor(authorId: string): Promise<string[]>;
+  /**
+   * With an account (UX walk 2026-12-02): the member's two-person rooms go whole (the other person can no longer talk
+   * there, and the room's name holds the member's id), and any room left with no messages goes too. Returns the photos
+   * of the messages removed, so their files can go.
+   */
+  removeRoomsOf(memberId: string): Promise<string[]>;
   /** Which of these photos a message already shows: each chat file belongs to one message, so deleting it is safe */
   imagesInUse(urls: string[]): Promise<string[]>;
   /** The member has read the room up to this time (never moves back) */
@@ -108,6 +114,13 @@ const jsonChatStore: ChatStore = {
   },
   async imagesByAuthor(authorId) {
     return jsonStore.read().filter((m) => m.authorId === authorId).flatMap((m) => m.images ?? []);
+  },
+  async removeRoomsOf(memberId) {
+    const isTheirs = (roomId: string) => roomId.startsWith('pair~') && roomId.slice(5).split('~').includes(memberId);
+    const photos = jsonStore.read().filter((m) => isTheirs(m.roomId)).flatMap((m) => m.images ?? []);
+    await jsonStore.update((items) => items.filter((m) => !isTheirs(m.roomId)));
+    await jsonReads.update((items) => items.filter((r) => !isTheirs(r.roomId)));
+    return photos;
   },
   async imagesInUse(urls) {
     const used = new Set(jsonStore.read().flatMap((m) => m.images ?? []));
@@ -230,6 +243,15 @@ const pgChatStore: ChatStore = {
   async imagesByAuthor(authorId) {
     const rows = await sql()`select unnest(m.images) as url from app.chat_messages m join app.members a on a.id = m.author_id where a.legacy_id = ${authorId} and m.images is not null`;
     return rows.map((r) => r.url as string);
+  },
+  async removeRoomsOf(memberId) {
+    const db = sql();
+    const pair = db`r.legacy_id like 'pair~%' and ${memberId} in (split_part(r.legacy_id, '~', 2), split_part(r.legacy_id, '~', 3))`;
+    const photos = await db`select unnest(m.images) as url from app.chat_messages m join app.chat_rooms r on r.id = m.room_id where ${pair} and m.images is not null`;
+    // Messages and the room's people go with the room (on delete cascade, 0008)
+    await db`delete from app.chat_rooms r where ${pair}`;
+    await db`delete from app.chat_rooms r where r.event_id is null and not exists (select 1 from app.chat_messages m where m.room_id = r.id)`;
+    return photos.map((r) => r.url as string);
   },
   async imagesInUse(urls) {
     if (!urls.length) return [];

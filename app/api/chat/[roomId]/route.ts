@@ -40,7 +40,7 @@ export async function POST(request: Request, context: Context) {
     // Photos (0075): 20 messages with photos an hour, on top of the upload's own limit
     const hasPhotos = Array.isArray(body.images) && body.images.length > 0;
     if (hasPhotos && (await isRateLimited(`chat-photo:${member.id}`, 20, 60 * 60 * 1000))) return NextResponse.json({ success: false, message: 'ส่งรูปบ่อยเกินไป รอสักพักแล้วส่งใหม่นะ' }, { status: 429 });
-    const message = await sendChatMessage(member, (await context.params).roomId, body.text, { replyTo: body.replyTo, images: body.images });
+    const message = await sendChatMessage(member, (await context.params).roomId, body.text, { replyTo: body.replyTo, images: body.images, ...(body.sticker !== undefined ? { sticker: body.sticker } : {}) });
     return NextResponse.json({ success: true, message: { id: message.id, createdAt: message.createdAt } }, { status: 201 });
   } catch (error) {
     if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });

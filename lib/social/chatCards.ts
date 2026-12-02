@@ -4,6 +4,7 @@ import type { ChatCard } from './chatStore';
 import { friendPlanStore } from './friendPlanStore';
 import { planDayLabel, targetHref } from './friendPlans';
 import { POST_PLACE_FALLBACK } from './socialRules';
+import { stickerSrc, stickerWord } from '../chat/stickers';
 
 /**
  * A card in a chat as the reader sees it (friend chat, owner 2026-12-01). Stored cards only point at their plan or page;
@@ -27,6 +28,11 @@ export interface ChatCardView {
 const TYPE_PATHS = { spot: '/spots', fair: '/events', community: '/community' } as const;
 
 async function viewOf(reader: Member, card: ChatCard): Promise<ChatCardView | null> {
+  // A sticker: its picture and word, nothing to look up
+  if (card.type === 'sticker') {
+    const word = stickerWord(card.id);
+    return word ? { type: 'sticker', id: card.id, title: word, image: stickerSrc(card.id), sub: '' } : null;
+  }
   if (card.type === 'plan') {
     const plan = await friendPlanStore.byId(card.planId);
     if (!plan) return { type: 'plan', planId: card.planId, title: 'แผนนี้ไม่มีแล้ว', sub: '', state: 'closed' };
@@ -50,12 +56,13 @@ async function viewOf(reader: Member, card: ChatCard): Promise<ChatCardView | nu
   }
   const event = await db.findEventById(card.id);
   if (!event) return null;
+  const type = card.type;
   return {
-    type: card.type,
+    type,
     id: event.id,
     title: event.title,
     image: event.image,
-    href: `${TYPE_PATHS[card.type]}/${encodeURIComponent(event.id)}`,
+    href: `${TYPE_PATHS[type]}/${encodeURIComponent(event.id)}`,
     sub: [event.date, event.time].filter(Boolean).join(' · '),
   };
 }
