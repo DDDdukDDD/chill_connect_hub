@@ -887,9 +887,10 @@ function MyHubContent() {
   // The one thing at the top of the page: the next event the member goes to
   const nextEvent = guestEvents.filter((ev) => !isQuestEntry(ev) && isUpcomingItem(ev)).sort((a, b) => scheduleTs(a) - scheduleTs(b))[0];
   // The list leaves out what is already shown above it: the next event (in "ถัดไปของคุณ"), and a challenge under way
-  // (in "กำลังทำอยู่") until its last 7 days, when it comes back as a reminder. The month view still shows everything
-  const isQuestFarOff = (ev: EventItem) => isQuestEntry(ev) && !isQuestNotStarted(ev) && scheduleTs(ev) - openedAt > 7 * 24 * 60 * 60 * 1000;
-  const listItems = guestEvents.filter((ev) => !isQuestFarOff(ev) && ev.id !== nextEvent?.id);
+  // (in "กำลังทำอยู่", which says its days left; UX walk 2026-12-02: the last-7-days reminder showed it twice on one
+  // screen). A challenge not started yet waits here on its first day. The month view still shows everything
+  const isQuestUnderWay = (ev: EventItem) => isQuestEntry(ev) && !isQuestNotStarted(ev);
+  const listItems = guestEvents.filter((ev) => !isQuestUnderWay(ev) && ev.id !== nextEvent?.id);
   const upcomingTotal = listItems.filter(isUpcomingItem).length;
   const whenCounts = { upcoming: upcomingTotal, past: listItems.length - upcomingTotal };
   // Opens on the first tab that has something (owner 2026-11-16: it always opened on an empty "กำลังจะมาถึง"):
@@ -1086,6 +1087,16 @@ function MyHubContent() {
     );
 
   const renderFirstSteps = (underTabs = false) => {
+    // A member with plans already has something here (UX walk 2026-12-02: four big cards took the page under them):
+    // one quiet line to find more
+    if (hasFriendPlans) {
+      return (
+        <p className={`${underTabs ? '' : scheduleDivider} text-sm text-slate-600`}>
+          อยากไปที่อื่นอีก?{' '}
+          <Link href="/this-week" className="font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">ดูกิจกรรมสัปดาห์นี้</Link>
+        </p>
+      );
+    }
     const steps = [
       { href: '/community', Icon: Users, tint: 'bg-[#EBF3ED] text-[#2D5A3C]', title: 'ไปตี้กับเพื่อนใหม่', text: 'วิ่ง บอร์ดเกม เวิร์กช็อป หรือจิบกาแฟ กลุ่มเล็กๆ ไม่กดดัน', cta: 'หาตี้' },
       { href: '/events', Icon: Calendar, tint: 'bg-[#EEF4FA] text-[#2B527A]', title: 'ปักหมุดอีเวนต์', text: 'งานหนังสือ งานกาแฟ นิทรรศการที่กำลังจะมา', cta: 'ดูอีเวนต์' },
@@ -1094,7 +1105,7 @@ function MyHubContent() {
     return (
       <section aria-label="เริ่มที่ไหนดี" className={underTabs ? undefined : scheduleDivider}>
         <h2 className="text-base sm:text-lg font-bold text-slate-900">เริ่มที่ไหนดี</h2>
-        <p className="mt-1 text-sm font-medium text-slate-600">{hasFriendPlans ? 'อยากไปที่อื่นอีก เลือกตี้หรืออีเวนต์ที่อยากลอง แล้วนัดจะมารออยู่ตรงนี้' : 'มายฮับของคุณยังว่างอยู่ เลือกสักอย่างที่อยากลอง แล้วนัดจะมารออยู่ตรงนี้'}</p>
+        <p className="mt-1 text-sm font-medium text-slate-600">มายฮับของคุณยังว่างอยู่ เลือกสักอย่างที่อยากลอง แล้วนัดจะมารออยู่ตรงนี้</p>
 
         {renderWeekLink()}
 

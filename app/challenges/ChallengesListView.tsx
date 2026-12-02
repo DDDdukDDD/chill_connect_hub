@@ -221,6 +221,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
         return 0;
       });
   }, [relevantQuests, selectedCategory, searchQuery, doingIds]);
+  const filterCount = [whenFilter !== 'open', byFilter !== 'all', rewardFilter !== 'all'].filter(Boolean).length;
   const clearFilters = () => {
     setWhenFilter('open');
     setByFilter('all');
@@ -310,18 +311,29 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
           <div className="space-y-3">
             {/* Searches challenges in place; computers have the same box in the top bar */}
             {/* Below md the view switch sits beside the box, so it does not take a row of its own (owner 2026-10-27) */}
+            {/* Phones (UX walk 2026-12-02): ตัวกรอง sits in this row too, so the first challenge is two rows down, not three */}
             <div className="flex items-center gap-2 md:hidden">
               <ChallengeSearch idPrefix="challenge-phone" query={searchQuery} onQueryChange={changeSearch} className="flex-1 min-w-0" />
+              <FilterButton kind="challenges" count={filterCount} onClick={() => setIsFilterOpen(true)} />
               <ViewModeToggle viewMode={viewMode === 'cards' ? 'grid' : 'list'} onChange={(mode) => chooseView(mode === 'grid' ? 'cards' : 'list')} />
             </div>
             {/* ตัวกรอง, the filters people use most, then a chip for each filter set in the sheet (owner 2026-11-07); one row that scrolls on phones */}
-            <div className="flex items-center gap-2 max-sm:overflow-x-auto no-scrollbar max-sm:-mx-4 max-sm:px-4 sm:flex-wrap">
-              <FilterButton kind="challenges" count={[whenFilter !== 'open', byFilter !== 'all', rewardFilter !== 'all'].filter(Boolean).length} onClick={() => setIsFilterOpen(true)} />
-              <QuickChip kind="challenges" on={whenFilter === 'running'} onToggle={() => { setWhenFilter(whenFilter === 'running' ? 'open' : 'running'); setCurrentPage(1); }}>ทำได้เลยตอนนี้</QuickChip>
-              <QuickChip kind="challenges" on={rewardFilter === 'partner'} onToggle={() => { setRewardFilter(rewardFilter === 'partner' ? 'all' : 'partner'); setCurrentPage(1); }}>ของรางวัลแบรนด์</QuickChip>
+            {/* On phones this row shows only while a filter is on (its chips clear it); "ทำได้เลยตอนนี้" is the list's first
+                group now, so it left the quick chips (UX walk 2026-12-02) and stays in the sheet */}
+            <div className={`items-center gap-2 max-sm:overflow-x-auto no-scrollbar max-sm:-mx-4 max-sm:px-4 sm:flex-wrap ${filterCount || mineOnly ? 'flex' : 'hidden md:flex'}`}>
+              <span className="hidden md:contents">
+                <FilterButton kind="challenges" count={filterCount} onClick={() => setIsFilterOpen(true)} />
+              </span>
+              <span className={rewardFilter === 'partner' ? 'contents' : 'hidden md:contents'}>
+                <QuickChip kind="challenges" on={rewardFilter === 'partner'} onToggle={() => { setRewardFilter(rewardFilter === 'partner' ? 'all' : 'partner'); setCurrentPage(1); }}>ของรางวัลแบรนด์</QuickChip>
+              </span>
               {/* What I am doing, only when there is something of mine to show */}
-              {hasMine && <QuickChip kind="challenges" on={mineOnly} onToggle={toggleMine}>ที่ฉันทำอยู่</QuickChip>}
-              {whenFilter !== 'open' && whenFilter !== 'running' && <ActiveChip kind="challenges" label={WHEN_LABELS[whenFilter]} onClear={() => { setWhenFilter('open'); setCurrentPage(1); }} />}
+              {hasMine && (
+                <span className={mineOnly ? 'contents' : 'hidden md:contents'}>
+                  <QuickChip kind="challenges" on={mineOnly} onToggle={toggleMine}>ที่ฉันทำอยู่</QuickChip>
+                </span>
+              )}
+              {whenFilter !== 'open' && <ActiveChip kind="challenges" label={WHEN_LABELS[whenFilter]} onClear={() => { setWhenFilter('open'); setCurrentPage(1); }} />}
               {byFilter !== 'all' && <ActiveChip kind="challenges" label={BY_LABELS[byFilter]} onClear={() => { setByFilter('all'); setCurrentPage(1); }} />}
               {rewardFilter === 'hub' && <ActiveChip kind="challenges" label="XP และเหรียญจาก Hub" onClear={() => { setRewardFilter('all'); setCurrentPage(1); }} />}
               <div className="hidden md:flex ml-auto">

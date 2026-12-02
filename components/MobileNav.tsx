@@ -91,14 +91,17 @@ export const MobileNav: React.FC<MobileNavProps> = ({
         <div
           aria-hidden={!heroActionsGone}
           inert={!heroActionsGone}
-          className={`max-w-md mx-auto mb-2 px-3 py-2.5 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-[0_8px_24px_rgba(15,23,42,0.12)] transition-all duration-200 ${
+          // Joined to the bar under it as one panel, not a second floating card (UX walk 2026-12-02: two bars stacked)
+          className={`max-w-md mx-auto px-3 py-2.5 rounded-t-3xl bg-white/95 backdrop-blur-md border border-b-0 border-slate-200 transition-all duration-200 ${
             heroActionsGone ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3 pointer-events-none'
           }`}
         >
           {actionBar}
         </div>
       )}
-      <div className="bg-white/95 supports-[backdrop-filter]:bg-white/70 backdrop-blur-2xl backdrop-saturate-150 text-slate-900 rounded-3xl p-1 border border-white/60 shadow-[0_8px_32px_rgba(15,23,42,0.18)] flex items-center justify-around max-w-md mx-auto">
+      <div className={`text-slate-900 rounded-3xl p-1 shadow-[0_8px_32px_rgba(15,23,42,0.18)] flex items-center justify-around max-w-md mx-auto ${
+        actionBar && heroActionsGone ? 'bg-white/95 backdrop-blur-md rounded-t-none border border-t-slate-100 border-slate-200' : 'bg-white/95 supports-[backdrop-filter]:bg-white/70 backdrop-blur-2xl backdrop-saturate-150 border border-white/60'
+      }`}>
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
