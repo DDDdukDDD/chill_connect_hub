@@ -20,6 +20,12 @@ Item template:
 
 ---
 
+### BE-522 · Swipe between tabs on the main pages, TAT photo packs can be imported (owner 2026-12-03)
+- **What changed:**
+  - **Swipe** (`components/PageSwipe.tsx`, phones and tablets): sideways goes to the tab beside this one. กิจกรรม: สัปดาห์นี้ ↔ ตี้ ↔ อีเวนต์ ↔ ที่เที่ยว, with the search word and province (inside `PillarTabs`); a profile: its tabs, when the swipe starts in that part. To the right on the first tab, and on ชาเลนจ์ and มายฮับ, goes to หน้าหลัก (not on someone else's profile). A pill at the edge says where it goes and turns dark when letting go will go there. Rows that scroll sideways, open dialogs and the phone's own edges are left alone. Home keeps its own swipes (left: chats, right: grid).
+  - **Tester's 13 TAT packs** (`db/content/tat-trip-packs`, 70 real photos) are merged, and `db/import-trip-packs.mjs --tat` reads them with their own credit line, shapes and cities. Dev has 11 of them (`--tat --skip=08,13 --apply`), live none. Left out: 08 (the เขาคอหงส์ photo looks like Songkhla town, not Hat Yai) and 13 (small photos, repeats). 11 and 12 share one photo of the เขาเขียว zoo sign: the tester should find another.
+- No migration.
+
 ### BE-521 · Home: "ไปไหนดี" tab, สำหรับคุณ as a grid by a swipe to the right (owner 2026-12-03)
 - **What changed:**
   - **Tabs:** สำหรับคุณ · **ไปไหนดี** · ความทรงจำ · ⋯. The โมเมนต์ grid showed the feed's own posts, so it is now สำหรับคุณ in another form: swipe right on the feed to see it as a grid and again to go back (`lib/useSwipeRight.ts`); ⋯ has "ดูแบบตาราง" for computers. It opens with what the feed has loaded. A swipe to the left still opens the chats. `/moments` is unchanged.
