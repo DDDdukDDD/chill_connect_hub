@@ -14,6 +14,7 @@ import {
   type DiscoverCounts,
 } from '@/lib/discoverMatch';
 import { joinCounts } from '@/lib/social/questJoins';
+import { withNextDate } from '@/lib/social/recurring';
 import { browseSpots } from '@/lib/spotBrowse';
 import { eventListItem } from '@/lib/listItems';
 import { getFairEventCategory } from '@/data/masterHub';
@@ -49,8 +50,8 @@ async function allPages<T>(find: (page: number) => Promise<{ items: T[]; hasNext
 }
 
 /** The /community list: approved meetups that are not over, as `GET /api/events?type=community` pages them. */
-export const listPublicMeetups = () =>
-  allPages((page) => db.findEvents({ page, limit: 100, eventType: 'community', status: 'all', sortBy: 'newest', approvalStatus: 'approved' }));
+export const listPublicMeetups = async () =>
+  (await allPages((page) => db.findEvents({ page, limit: 100, eventType: 'community', status: 'all', sortBy: 'newest', approvalStatus: 'approved' }))).map(withNextDate);
 
 /** The /events list: approved fairs, ended ones included (the page has its own "ended" filter), like `GET /api/events`. */
 export const listPublicFairs = async () =>
@@ -71,7 +72,7 @@ export const isBundledSpot = (id: string) => Boolean(getSpotById(id) || MOCK_SPO
 
 /** The landing page's events: approved meetups and fairs that are not over (a ตี้ that has started is over for joining) (about a third of the full list). */
 export const listUpcomingEvents = async () =>
-  (await db.listAllEvents()).filter((event) => event.approvalStatus === 'approved' && !isClosedToJoin(event));
+  (await db.listAllEvents()).filter((event) => event.approvalStatus === 'approved' && !event.seriesId && !isClosedToJoin(event)).map(withNextDate);
 
 /**
  * "ตี้ที่คุณอาจสนใจ" under a ตี้ page: other ตี้ with seats left and not over, the same สาย first, then the same
