@@ -23,7 +23,7 @@ Item template:
 ### BE-522 · Swipe between tabs on the main pages, TAT photo packs can be imported (owner 2026-12-03)
 - **What changed:**
   - **Swipe** (`components/PageSwipe.tsx`, phones and tablets): sideways goes to the tab beside this one. กิจกรรม: สัปดาห์นี้ ↔ ตี้ ↔ อีเวนต์ ↔ ที่เที่ยว, with the search word and province (inside `PillarTabs`); a profile: its tabs, when the swipe starts in that part. To the right on the first tab, and on ชาเลนจ์ and มายฮับ, goes to หน้าหลัก (not on someone else's profile). A pill at the edge says where it goes and turns dark when letting go will go there. Rows that scroll sideways, open dialogs and the phone's own edges are left alone. Home keeps its own swipes (left: chats, right: grid).
-  - **Tester's 13 TAT packs** (`db/content/tat-trip-packs`, 70 real photos) are merged, and `db/import-trip-packs.mjs --tat` reads them with their own credit line, shapes and cities. Dev has 11 of them (`--tat --skip=08,13 --apply`), live none. Left out: 08 (the เขาคอหงส์ photo looks like Songkhla town, not Hat Yai) and 13 (small photos, repeats). 11 and 12 share one photo of the เขาเขียว zoo sign: the tester should find another.
+  - **Tester's 12 TAT packs** (`db/content/tat-trip-packs`, 64 real photos, none repeated) are merged, and `db/import-trip-packs.mjs --tat` reads them with their own credit line, shapes and cities. Dev has all 12 (`--tat --apply`), live none. The tester replaced the เขาคอหงส์ photo (08) and the two เขาเขียว photos (11, 12) and took out 13 (6654eae). Photos are cached for good by address, so a photo changed after import needs a new file name in R2, as the two on dev have (`-2.jpg`).
 - No migration.
 
 ### BE-521 · Home: "ไปไหนดี" tab, สำหรับคุณ as a grid by a swipe to the right (owner 2026-12-03)
