@@ -20,6 +20,23 @@ Item template:
 
 ---
 
+### BE-528 · สัปดาห์นี้ is two parts, and the กิจกรรม tabs keep the province (owner 2026-12-04)
+- **What changed:**
+  - **/this-week:** one grid of ตี้ and อีเวนต์ with a chip per day that has something and "กำลังจัด", then กิจกรรมสนุกๆ. The same in every province; there is no thin layout any more. 8 tiles on a phone (12 wider), then "ดูทั้งหมด". ตี้ that friends go to come first and say so on the tile. A running อีเวนต์ sits on its last day. Under 6 things, "ถัดจากสัปดาห์นี้" follows.
+  - **Gone from it:** the day rows, ที่น่าไปวันว่าง, ชาเลนจ์ยอดนิยม, the line about the member's challenges, ใกล้ๆ, the create box (only when there is nothing). `provinceRegion` was used only there and is removed.
+  - **Province:** `useKeptProvince` (was `useOwnProvinceDefault`, `lib/useOwnProvince.ts`): a province picked on any of the four tabs holds on the others. Order: the link, the last pick, the member's own.
+  - **The tabs** (`PillarTabs`) are four tinted buttons with an icon and what is inside ("หาเพื่อนไปด้วย"), so a newcomer sees there is more to open. The count shows only while searching, when it says where the results are.
+  - **Phones:** the page titles are for screen readers and search only, since the tab says the same; on the other three tabs the create button has words, and saved and card/list stay beside the filters.
+- No migration.
+
+### BE-527 · Wide photo posts, no more white bars (owner 2026-12-04)
+- **What changed:**
+  - **Shape:** a photo post can be wide (4:3, `imageRatio` 1.333) besides tall and square. A new post takes its first photo's shape (`shapeOf`) until the member picks one; it used to start tall always.
+  - **Mixed posts:** one frame for the whole post, so nothing below it moves on a swipe. A photo that would lose over 30% to the frame starts whole (`startIn`); "ทั้งรูป" / "เต็มกรอบ" still changes it.
+  - **Around a whole photo** is a blurred copy of it, not white (`drawBackdrop`, `lib/media/photoEdit.ts`). It is part of the uploaded file, as the white was.
+- **What to do about it:** posts made before this have the white in their files; nothing was done to them.
+- No migration.
+
 ### BE-526 · Feed photos no longer show half arrived; ไปไหนดี tiles the size of ความทรงจำ (owner 2026-12-03)
 - **What changed:**
   - **Feed photos** (`MomentPhotos`): every first photo in the feed was asked for at once and drawn as it arrived, so a quick scroll on a slow phone showed a pale band over part of it. Now a photo is asked for about three posts ahead, shows once it is whole, and has a preview under it meanwhile: its small copy, or a blurred 64 px one for older photos on Vercel Blob. The next photos in a post load as the post nears the screen. `first` marks the top post, which still shows at once. The next page of posts is asked for 3000 px ahead (was 1800).

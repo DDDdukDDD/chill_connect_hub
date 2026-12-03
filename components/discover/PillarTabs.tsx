@@ -2,19 +2,24 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { CalendarCheck, MapPin, Ticket, Users, type LucideIcon } from 'lucide-react';
 import { PageSwipe, SWIPE_HOME } from '@/components/PageSwipe';
-import { discoverHref, type DiscoverCounts, type DiscoverKind } from '@/lib/discoverMatch';
+import { ALL_PROVINCES, ONLINE, discoverHref, type DiscoverCounts, type DiscoverKind } from '@/lib/discoverMatch';
 
+type Look = { label: string; hint: string; Icon: LucideIcon; tint: string; text: string; ring: string };
+
+const WEEK: Look = { label: 'สัปดาห์นี้', hint: 'มีอะไรบ้าง', Icon: CalendarCheck, tint: 'bg-slate-100', text: 'text-slate-900', ring: 'ring-slate-900' };
 /** The three ค้นพบ pages, in tab order, with their pillar colors (DESIGN_SYSTEM.md) */
-const KINDS: { kind: DiscoverKind; label: string; dot: string; marker: string }[] = [
-  { kind: 'meetups', label: 'ตี้', dot: 'bg-[#F26430]', marker: 'bg-[#F26430]/30' },
-  { kind: 'fairs', label: 'อีเวนต์', dot: 'bg-[#2B527A]', marker: 'bg-[#2B527A]/20' },
-  { kind: 'spots', label: 'ที่เที่ยว', dot: 'bg-[#4A7C59]', marker: 'bg-[#4A7C59]/25' },
+const KINDS: (Look & { kind: DiscoverKind })[] = [
+  { kind: 'meetups', label: 'ตี้', hint: 'หาเพื่อนไปด้วย', Icon: Users, tint: 'bg-[#FFF4EE]', text: 'text-[#C2410C]', ring: 'ring-[#F26430]' },
+  { kind: 'fairs', label: 'อีเวนต์', hint: 'คอนเสิร์ต งานวิ่ง', Icon: Ticket, tint: 'bg-[#EEF4FA]', text: 'text-[#1F3D5C]', ring: 'ring-[#2B527A]' },
+  { kind: 'spots', label: 'ที่เที่ยว', hint: 'คาเฟ่ ทะเล ภูเขา', Icon: MapPin, tint: 'bg-[#EBF3ED]', text: 'text-[#2D5A3C]', ring: 'ring-[#4A7C59]' },
 ];
 
 /**
- * The row of กิจกรรม tabs: "สัปดาห์นี้" first (owner 2026-11-19: the first view, the next 7 days by day), then the three
- * ค้นพบ pages with how many the search finds. Shared by DiscoverHeader and /this-week. Swiping the page goes through them.
+ * The กิจกรรม tabs: "สัปดาห์นี้" first (owner 2026-11-19), then the three ค้นพบ pages. Four tinted buttons that say what is
+ * inside (owner 2026-12-04: grey words with a dot did not look like something to open); while searching, how many each
+ * finds. Shared by DiscoverHeader and /this-week. Swiping the page goes through them.
  */
 export function PillarTabs({ current, counts, query = '', province = '', prefetchOthers }: {
   current: DiscoverKind | 'week';
@@ -25,36 +30,27 @@ export function PillarTabs({ current, counts, query = '', province = '', prefetc
   prefetchOthers?: boolean;
 }) {
   const tabs = [
-    { key: 'week' as const, label: 'สัปดาห์นี้', href: '/this-week', dot: 'bg-slate-900', marker: 'bg-[#F26430]/30', count: undefined },
-    ...KINDS.map((item) => ({ key: item.kind, label: item.label, href: discoverHref(item.kind, query, province), dot: item.dot, marker: item.marker, count: counts?.[item.kind] })),
+    { key: 'week' as const, ...WEEK, href: province && province !== ALL_PROVINCES && province !== ONLINE ? `/this-week?province=${encodeURIComponent(province)}` : '/this-week', count: undefined },
+    ...KINDS.map((item) => ({ key: item.kind, ...item, href: discoverHref(item.kind, query, province), count: query.trim() ? counts?.[item.kind] : undefined })),
   ];
   const at = tabs.findIndex((tab) => tab.key === current);
   return (
     <>
     <PageSwipe prev={tabs[at - 1] ?? SWIPE_HOME} next={tabs[at + 1]} />
-    <nav aria-label="ประเภท" className="flex-1 min-w-0 flex gap-5 sm:gap-7 overflow-x-auto no-scrollbar -ml-4 pl-4 sm:ml-0 sm:pl-0">
-      {tabs.map((tab) => {
-        const isHere = tab.key === current;
+    <nav aria-label="ประเภท" className="flex-1 min-w-0 flex gap-1.5 sm:gap-2.5">
+      {tabs.map(({ key, label, hint, Icon, tint, text, ring, href, count }) => {
+        const isHere = key === current;
         return (
           <Link
-            key={tab.key}
-            href={tab.href}
+            key={key}
+            href={href}
             prefetch={isHere ? false : prefetchOthers === false ? undefined : true}
             aria-current={isHere ? 'page' : undefined}
-            className={`group relative isolate inline-flex items-center gap-1.5 h-10 text-[15px] sm:text-base whitespace-nowrap shrink-0 transition-colors ${
-              isHere ? 'font-bold text-slate-900' : 'font-medium text-slate-500 hover:text-slate-900'
-            }`}
+            className={`flex min-w-0 flex-auto flex-col items-center rounded-2xl px-1 pt-2 pb-1.5 transition-[filter,transform] active:scale-[0.97] hover:brightness-[0.97] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#2563EB] sm:w-36 sm:flex-none ${tint} ${isHere ? `ring-2 ring-inset ${ring}` : ''}`}
           >
-            {/* The current page gets a highlighter stroke in its pillar color, a little tilted like a hand-drawn mark */}
-            <span
-              className={`absolute -inset-x-1.5 bottom-2 h-3 -z-10 rounded-full -rotate-2 transition-transform origin-left ${
-                isHere ? `${tab.marker} scale-x-100` : `${tab.marker} scale-x-0 group-hover:scale-x-50`
-              }`}
-              aria-hidden="true"
-            />
-            <span className={`w-1.5 h-1.5 rounded-full ${tab.dot}`} aria-hidden="true" />
-            <span>{tab.label}</span>
-            {tab.count !== undefined && <span className={`text-xs font-medium tabular-nums ${isHere ? 'text-slate-600' : 'text-slate-500'}`}>{tab.count.toLocaleString()}</span>}
+            <Icon className={`h-[22px] w-[22px] ${text}`} aria-hidden="true" />
+            <span className={`mt-0.5 whitespace-nowrap text-sm font-bold leading-5 ${text}`}>{label}</span>
+            <span className="max-w-full truncate text-[11px] leading-4 text-slate-600 tabular-nums">{count === undefined ? hint : `พบ ${count.toLocaleString()}`}</span>
           </Link>
         );
       })}

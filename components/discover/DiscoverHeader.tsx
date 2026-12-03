@@ -40,7 +40,7 @@ type Props = {
   initialCounts?: { query: string; province: string; counts: DiscoverCounts };
   /** The page's "create" button, at the end of the tabs row (e.g. "ตั้งตี้เอง") */
   action?: React.ReactNode;
-  /** How the list is shown (sort, card or list), beside the title */
+  /** Saved ones, and how the list is shown (card or list) */
   tools?: React.ReactNode;
   /** A row right under the heading, before the filters (the destination circles on /spots) */
   lead?: React.ReactNode;
@@ -67,7 +67,7 @@ export function DiscoverHeader({ kind, query, onQueryChange, province, onProvinc
   }, [query]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <DiscoverSearch
         idPrefix="discover-phone"
         kind={kind}
@@ -85,8 +85,8 @@ export function DiscoverHeader({ kind, query, onQueryChange, province, onProvinc
         {action && <div className="hidden sm:block shrink-0">{action}</div>}
       </div>
 
-      <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight leading-tight">{titleOf(kind, province)}</h1>
-
+      {/* Not drawn on phones, where the tab above says it (owner 2026-12-04: the first card started halfway down the screen) */}
+      <h1 className="max-sm:sr-only text-3xl font-bold text-slate-900 tracking-tight leading-tight">{titleOf(kind, province)}</h1>
 
       {word && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-medium text-slate-600">
@@ -120,14 +120,14 @@ export function DiscoverHeader({ kind, query, onQueryChange, province, onProvinc
       {summary && <div className="sm:hidden min-w-0 text-sm text-slate-500 font-medium truncate">{summary}</div>}
 
       {/* Filters on the left; how many and how they are shown on the right (wide screens) */}
-      <div className="flex items-start gap-4">
-        {/* Phones: one row that scrolls, so the first tiles sit higher: the create button, the filters (ตัวกรอง first),
-            then saved and how they are shown at the end */}
-        <div className="flex-1 min-w-0 max-sm:flex max-sm:items-center max-sm:gap-2 max-sm:overflow-x-auto no-scrollbar max-sm:-mx-4 max-sm:px-4 max-sm:[&>div]:contents max-sm:[&_button]:shrink-0">
+      <div className="flex items-start gap-2 sm:gap-4">
+        {/* Phones: one row that scrolls, so the first tiles sit higher: the create button, then the filters (ตัวกรอง first).
+            Saved and how they are shown stay put at its right (they were off the screen, owner 2026-12-04) */}
+        <div className="flex-1 min-w-0 max-sm:flex max-sm:items-center max-sm:gap-2 max-sm:overflow-x-auto no-scrollbar max-sm:-ml-4 max-sm:pl-4 max-sm:[&>div]:contents max-sm:[&_button]:shrink-0">
           {action && <div className="sm:hidden">{action}</div>}
           {children}
-          {tools && <div className="sm:hidden">{tools}</div>}
         </div>
+        {tools && <div className="sm:hidden shrink-0 flex items-center gap-1.5">{tools}</div>}
         {(summary || tools) && (
           <div className="hidden sm:flex shrink-0 items-center gap-3 min-h-9">
             {summary && <div className="text-sm text-slate-500 font-medium whitespace-nowrap">{summary}</div>}
