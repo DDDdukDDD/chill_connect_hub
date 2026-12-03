@@ -9,8 +9,8 @@ import { smallCopyOf } from '@/lib/media/ownMedia';
 /**
  * A moment's photos the way Instagram and Lemon8 show them: one photo at a time, swiped sideways on a phone,
  * arrows on hover on a computer, "1/3" in the corner and dots underneath.
- * Every post uses the same square frame (owner, 2026-10-16), so the feed keeps one even rhythm; each photo fills it
- * and the viewer shows it whole.
+ * One frame per post, the same height for all its photos, so nothing below jumps on a swipe: tall, square or wide (4:3,
+ * owner 2026-12-04), the shape it was posted in. Each photo fills it and the viewer shows it whole.
  * A tap opens the viewer at the photo on screen; a double tap likes the post (when `onDoubleTap` is given).
  */
 
@@ -18,7 +18,7 @@ interface MomentPhotosProps {
   images: string[];
   /** One short clip: played here in place of the photos, and `images[0]` is its cover */
   video?: { url: string; startS?: number; durationS?: number; previewUrl?: string; musicId?: string };
-  /** Width / height of the post. Photo posts made before 2026-11-07 are square; new ones start tall (4:5) and can be made square in the editor */
+  /** Width / height of the post. Photo posts: 0.8, 1 or 1.333, the first photo's shape or the one picked in the editor; before 2026-11-07 all square */
   ratio?: number;
   alt: string;
   /** Opens the photo viewer at this photo */
@@ -119,9 +119,10 @@ function FramePhoto({ src, alt, near, first }: { src: string; alt: string; near:
 /** A second tap within this time is a double tap */
 const DOUBLE_TAP_MS = 260;
 
-/** A post made in the 4:5 shape; any other ratio keeps the square frame, as before */
 /** Upright photos and clips (4:5 posts, 2:3 samples, 9:16 clips) fill a 4:5 frame like IG; wide clips keep 16:9; the rest are square */
 const isTall = (ratio?: number) => typeof ratio === 'number' && ratio > 0 && ratio <= 0.85;
+/** A photo post made wide; other wide photos are old posts and samples, never cut to a wide frame, and stay square */
+const isWidePost = (ratio = 1) => ratio > 1.32 && ratio < 1.35;
 const isWide = (ratio?: number) => typeof ratio === 'number' && ratio >= 1.25;
 const frameOf = (ratio?: number) => (isTall(ratio) ? 'aspect-[4/5]' : isWide(ratio) ? 'aspect-video' : 'aspect-square');
 
@@ -184,7 +185,7 @@ export function MomentPhotos({ images, video, ratio, alt, onOpen, onDoubleTap, b
 
   return (
     <div className="space-y-2">
-      <div ref={frame} className={`group/photos relative w-full ${isTall(ratio) ? 'aspect-[4/5]' : 'aspect-square'} overflow-hidden ${corners} bg-slate-100 select-none`}>
+      <div ref={frame} className={`group/photos relative w-full ${isTall(ratio) ? 'aspect-[4/5]' : isWidePost(ratio) ? 'aspect-[4/3]' : 'aspect-square'} overflow-hidden ${corners} bg-slate-100 select-none`}>
         <div
           ref={track}
           onScroll={(e) => {

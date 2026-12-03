@@ -417,7 +417,7 @@ function MomentPost({ moment, handlers, myAvatar, myName, first }: { moment: Fee
       {likersOpen && <LikersDialog momentId={moment.id} onClose={() => setLikersOpen(false)} />}
 
       {/* Tagged friends follow the author's name in this line, not under it at the top (owner 2026-11-16) */}
-      {(moment.caption || moment.tagged?.length) && (
+      {(moment.caption || (moment.tagged?.length ?? 0) > 0) && (
         <div className="relative">
           <p ref={captionRef} className={`text-[15px] leading-relaxed text-slate-800 whitespace-pre-line break-words ${showWholeCaption ? '' : 'line-clamp-2'}`}>
             {moment.authorId ? (

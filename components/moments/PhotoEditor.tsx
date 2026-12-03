@@ -11,7 +11,7 @@ import { Segmented, TextTools, newText } from './EditorControls';
 import { StickerTools, newFunSticker } from './StickerTools';
 
 /**
- * Second step of posting photos, the way Instagram does it: the post's shape (1:1 or 4:5), crop, filter, light and
+ * Second step of posting photos, the way Instagram does it: the post's shape (4:5, 1:1 or 4:3), crop, filter, light and
  * colour, text, and stickers (line icons, short words; the place is chosen on the next step). The frame shows exactly what will upload
  * (lib/media/photoEdit.ts). Each photo keeps its own edits; a filter or light setting can be copied to every photo.
  * The photos' order is the post's order: press and hold a thumbnail (or drag it with a mouse) to move it.
@@ -101,7 +101,7 @@ export function PhotoEditor({ photos, onChange, onAddFiles, maxPhotos, shape, on
   const update = (change: Partial<EditedPhoto>) => onChange(photos.map((p, i) => (i === shownIndex ? { ...p, ...change } : p)));
   const textOn = photo?.texts.find((t) => t.id === selectedText) ?? null;
   const funOn = photo?.stickers.find((s) => s.id === selectedFun) ?? null;
-  /** Below 1 the whole photo shows, with white around it */
+  /** Below 1 the whole photo shows, over a blurred copy of itself */
   const fitZoom = photo ? minZoom(photo, shape) : 1;
   const isWhole = Boolean(photo) && fitZoom < 1 && photo.zoom < 1;
 
