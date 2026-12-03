@@ -12,6 +12,7 @@ import { MemberAuthError } from '@/lib/members/accounts';
 import { guardOrganizer } from '@/lib/members/submissions';
 import { BANNED_KEYWORDS, editTee } from '@/lib/social/editTee';
 import { prepareSpotTrip } from '@/lib/social/spotTrips';
+import { withNextDate } from '@/lib/social/recurring';
 import type { EventItem } from '@/data/mockData';
 import { checkedEventCategories } from '@/lib/eventCategories';
 import { isValidTimeRange } from '@/lib/dateUtils';
@@ -102,7 +103,7 @@ export async function GET(request: Request) {
       return NextResponse.json(
         {
           success: true,
-          events: withoutBlocked(result.items),
+          events: withoutBlocked(result.items).map(withNextDate),
           total: result.totalCount,
           pagination: {
             totalCount: result.totalCount,

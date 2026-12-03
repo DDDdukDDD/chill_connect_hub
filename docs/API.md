@@ -62,6 +62,8 @@ Response `200`:
 ```
 Cache: `private, no-store` (since 2026-11-09, BE-325). The answer depends on the session (blocked hosts are left out), and Vercel's CDN ignores cookies, so it is not CDN-cached; the server keeps the list by table version, so a call costs one small query.
 
+**Recurring ตี้ (BE-524):** with any param of the table, a series comes with `date` = its next round ("4 ธ.ค. 2569") instead of the stored "ทุกวันศ."; `recurrence` is unchanged. `ids`, `mine`, `host` and the no-param mode return the stored text.
+
 **Sample meetups roll forward (prototype stage):**
 - Community events whose id comes from the bundled `MOCK_EVENTS` have fixed 2026 dates. When one has ended, every read (this endpoint, admin lists) returns its `date` moved forward by whole 77-day cycles, which keeps its weekday.
 - Stored data is unchanged.

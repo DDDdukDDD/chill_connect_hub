@@ -20,6 +20,17 @@ Item template:
 
 ---
 
+### BE-524 · Recurring ตี้ never showed in the lists; a typed พ.ศ. year became 3112 (owner 2026-12-03)
+- **What changed:**
+  - **Recurring ตี้:** `isEventEnded` (`lib/dateUtils.ts`) read "ทุกวันศ." as 1 September, so every series counted as ended: hidden on /community, home, search and สัปดาห์นี้, "สิ้นสุด" in admin. A series now runs until its own last day, if it has one. Lists show its next round as the date (`withNextDate`, `lib/social/recurring.ts`), so it sorts and sits on its day; the detail page still lists every round. Single rounds (`seriesId`) no longer show beside their series on home.
+  - **Date box** (`DateInput`): a year typed in B.E. (2569) is turned into C.E.; `formatThaiDateBE` leaves a B.E. year alone. Live has "29 พ.ย. 3112" and "8 พ.ย. 3072" from before; both days have passed.
+  - Checked: 9 date cases, and the series on /community and home on a local copy with the sample data. The date box itself was not clicked through (needs sign-in).
+- No migration.
+
+### BE-523 · App Store: screenshots ready, live checked before submitting (owner 2026-12-03)
+- **What changed:** `app-store/screenshots/` has the first set for iPhone and iPad with Thai text (from live, signed out; not sent to Vercel). [APP_STORE_LISTING.md](APP_STORE_LISTING.md): what was checked on live, and build 1.0 (18) is the one to submit. No code change.
+- **What to do about it:** owner, before Submit: 0077 and 0078 on live, 2 or 3 real ตี้ (live has 0), the demo account's content, then "Order of work in App Store Connect".
+
 ### BE-522 · Swipe between tabs on the main pages, TAT photo packs can be imported (owner 2026-12-03)
 - **What changed:**
   - **Swipe** (`components/PageSwipe.tsx`, phones and tablets): sideways goes to the tab beside this one. กิจกรรม: สัปดาห์นี้ ↔ ตี้ ↔ อีเวนต์ ↔ ที่เที่ยว, with the search word and province (inside `PillarTabs`); a profile: its tabs, when the swipe starts in that part. To the right on the first tab, and on ชาเลนจ์ and มายฮับ, goes to หน้าหลัก (not on someone else's profile). A pill at the edge says where it goes and turns dark when letting go will go there. Rows that scroll sideways, open dialogs and the phone's own edges are left alone. Home keeps its own swipes (left: chats, right: grid).
