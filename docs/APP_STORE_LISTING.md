@@ -11,9 +11,12 @@ memories and their comments (1.2), the "ฉบับร่าง" label off the 
 and photo locations, memory photos deleted with the account (5.1.1(v)), and "Apple is not a sponsor" in the terms (5.3.2).
 They are website changes, so no new app build is needed, but the reviewer sees the live site:
 
-- [ ] Migration **0077** run on live (`npm run db:migrate`). Without it, sending a report about a memory fails.
-- [ ] BE-519 merged to `main` and deployed.
-- [ ] Checked on live: a memory made by someone else shows **รายงาน**, and `/legal` ends with "ปรับปรุงล่าสุด 2 ธันวาคม 2569".
+- [ ] Migrations **0077** and **0078** run on live (`npm run db:migrate`). Without 0077, sending a report about a memory
+  fails; without 0078, chat does not open. Then send one report on a memory on live, to be sure.
+- [x] BE-519 merged to `main` and deployed (checked 2026-12-03).
+- [x] On live a memory shows **รายงาน**, and `/legal` says "ปรับปรุงล่าสุด 2 ธันวาคม 2569" (checked 2026-12-03, signed out).
+- [ ] **At least 2 or 3 real ตี้ open on live.** On 2026-12-03 there were 0, and ตี้ is the first feature in the description:
+  a reviewer who finds it empty can send the app back as incomplete (2.1). Pick dates after the review (late December).
 
 A lawyer has not reviewed the terms and policy yet (LAUNCH_CHECKLIST).
 
@@ -25,7 +28,7 @@ A lawyer has not reviewed the terms and policy yet (LAUNCH_CHECKLIST).
 
 **Promotional text** (170, can change any time without review):
 ```
-ชวนเพื่อนไปตี้ ไปอีเวนต์ ไปที่ใหม่ๆ แล้วเก็บโมเมนต์ไว้ด้วยกัน ทำชาเลนจ์ให้ทุกวันว่างมีเรื่องเล่า
+วันหยุดนี้ไปไหนดี? หาที่เที่ยว อีเวนต์ และชาเลนจ์ที่ใช่ ชวนเพื่อนไปด้วยกัน แล้วเก็บไว้เป็นความทรงจำ ให้ทุกการออกไปใช้ชีวิตมีความหมาย
 ```
 
 **Description** (4,000):
@@ -210,7 +213,16 @@ Required: **iPhone 6.9"** (1320 × 2868, 1290 × 2796 or 1260 × 2736) and, beca
 each; the first 3 are what most people see. Use real content on live (no "[ตัวอย่าง]" sample data) and a member with a full
 profile. The Play set in `android/store/screenshots/` is 1080 × 1920 and does not fit.
 
-Suggested order, one line of Thai text on top of each:
+**First set, ready to upload (2026-12-03):** `app-store/screenshots/`, taken signed out from live, with Thai text on top.
+- `iphone-6.3/` (1206 × 2622, 5 pictures): the slot App Store Connect shows first, "iPhone with Dynamic Island (medium display)".
+- `ipad-13/` (2064 × 2752, 4 pictures).
+- `iphone-duo/` (2007 × 2853, 5 pictures): the "iPhone Duo" slot.
+- `iphone-6.9/` (1320 × 2868, the same five): only for the large display, under "View All Sizes in Media Manager".
+
+They show a Chillwaa memory, a place and challenges. Left out on purpose: members' posts and faces (no permission asked) and
+the อีเวนต์ list (other people's concert posters). Not in `ios-app/`, because a change there uploads a new TestFlight build.
+
+**Later set,** once live has ตี้ and chats to show, signed in, one line of Thai text on top of each:
 1. Home with Circles and the feed: "ดูว่าเพื่อนๆ ออกไปใช้ชีวิตที่ไหน"
 2. A ตี้ page: "หาตี้ที่ชอบแบบเดียวกัน"
 3. A plan's chat room: "ชวนเพื่อน แล้วนัดกันในแชต"
@@ -228,5 +240,5 @@ Friends' names, faces and messages in a screenshot are public: use only people w
 3. App Information: subtitle, categories, age rating. App Privacy: the two tables, then **Publish**.
 4. Pricing and Availability: Free. Choose the countries (Thailand alone is enough for launch; EU countries ask for a
    trader declaration first).
-5. Version 1.0: texts, screenshots, the newest TestFlight build, review information, **Manually release this version**.
+5. Version 1.0: texts, screenshots, the newest TestFlight build (1.0 (18) of 19 November; `ios-app/` has not changed since), review information, **Manually release this version**.
 6. Add for Review → Submit.
