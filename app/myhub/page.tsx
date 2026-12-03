@@ -3,6 +3,7 @@
 import { groupWord, questWord } from '@/lib/questDisplay';
 import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
+import { PageSwipe, SWIPE_HOME } from '@/components/PageSwipe';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
 import { SiteFooter } from '@/components/SiteFooter';
@@ -2542,6 +2543,7 @@ function MyHubContent() {
       <SiteFooter className="bg-white mt-12" />
 
       {/* Mobile Floating Nav Bar */}
+      <PageSwipe prev={SWIPE_HOME} />
       <MobileNav
         activeTab={activeNavTab}
         setActiveTab={setActiveNavTab}
