@@ -20,6 +20,18 @@ Item template:
 
 ---
 
+### BE-525 · Touch on phones: the Reel follows the finger, flicks count, pull to refresh on every tab (owner 2026-12-03)
+- **What changed:**
+  - **One rule for swipes** (`lib/swipe.ts`, was `lib/useSwipeRight.ts`): more than 80 px, or a short quick flick; moving back before letting go cancels. Use `fingerSpeed` and `swipeDone` for any new swipe.
+  - **Reel** (`components/moments/useReelSwipe.ts`): the clip moves with the finger and the next cover comes in behind it, it bounces at the first and last clip, quick swipes in a row all count, and to the right closes it. The 650 ms wait is for the wheel and keys only.
+  - **Home:** the swipe to the right still turns the feed into the grid; a pill now says so first (`SwipeLook`), with a short fade.
+  - **Chat:** to the right leaves a room (`SwipeBack`, in the panel over home and on /chat); home darkens behind the panel.
+  - **Pull to refresh** on กิจกรรม (4 pages), ชาเลนจ์ and มายฮับ (`PagePull`: server data again, then the page is drawn anew), and on profiles.
+  - **PageSwipe:** a row of cards at its end passes a full swipe on to the page; the next tab slides in.
+  - **Circles and full-screen photos** follow the finger sideways, Circles also down. Save buttons on tiles and the "ดูทั้งหมด" links have a 44 px touch area; they look the same.
+- **What to do about it:** tested in Chrome as a phone only. Before merging to `main`: try it on a real iPhone (above all the Reel's sound after a swipe) and wait for Apple's answer on 1.0 (18), since the app shows the live site.
+- No migration.
+
 ### BE-524 · Recurring ตี้ never showed in the lists; a typed พ.ศ. year became 3112 (owner 2026-12-03)
 - **What changed:**
   - **Recurring ตี้:** `isEventEnded` (`lib/dateUtils.ts`) read "ทุกวันศ." as 1 September, so every series counted as ended: hidden on /community, home, search and สัปดาห์นี้, "สิ้นสุด" in admin. A series now runs until its own last day, if it has one. Lists show its next round as the date (`withNextDate`, `lib/social/recurring.ts`), so it sorts and sits on its day; the detail page still lists every round. Single rounds (`seriesId`) no longer show beside their series on home.

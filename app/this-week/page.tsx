@@ -5,6 +5,7 @@ import { jsonLdHtml, meetupCollectionJsonLd } from '@/lib/structuredData';
 import { weekContent, weekLabel } from '@/lib/thisWeek';
 import { provinceRegion } from '@/lib/masterData';
 import { MASTER_77_PROVINCES } from '@/data/masterHub';
+import { PagePull } from '@/components/PagePull';
 import ThisWeekView from './ThisWeekView';
 
 /** The most "เร็วๆ นี้" items sent to the page; it filters them by province and shows a few */
@@ -34,17 +35,19 @@ export default async function ThisWeekPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLdHtml(meetupCollectionJsonLd(tees.slice(0, 30), '/this-week', 'ตี้สัปดาห์นี้', 'ตี้ที่ยังมีที่ว่าง 7 วันข้างหน้า'))}
       />
-      <ThisWeekView
-        days={content.days}
-        label={weekLabel(content.days)}
-        byDay={byDay}
-        ongoing={content.ongoing.map(eventListItem)}
-        // Every open challenge for the two challenge rows; the tiles show no description, so it stays on the server
-        quests={content.quests.map((quest) => ({ ...quest, description: '' }))}
-        places={content.places}
-        later={content.later.slice(0, LATER_SENT).map((item) => ({ kind: item.kind, event: eventListItem(item.event) }))}
-        regions={regions}
-      />
+      <PagePull>
+        <ThisWeekView
+          days={content.days}
+          label={weekLabel(content.days)}
+          byDay={byDay}
+          ongoing={content.ongoing.map(eventListItem)}
+          // Every open challenge for the two challenge rows; the tiles show no description, so it stays on the server
+          quests={content.quests.map((quest) => ({ ...quest, description: '' }))}
+          places={content.places}
+          later={content.later.slice(0, LATER_SENT).map((item) => ({ kind: item.kind, event: eventListItem(item.event) }))}
+          regions={regions}
+        />
+      </PagePull>
     </>
   );
 }

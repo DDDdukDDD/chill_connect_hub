@@ -272,7 +272,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
             <p className="mt-1 text-sm font-medium text-slate-600">
               ไปให้ครบ แล้วรับ XP กับของรางวัลกลับมา
               {/* The rewards are a link in the sentence that promises them, for guests and members alike */}
-              <Link href="/rewards" className="ml-1.5 inline-flex items-center gap-0.5 font-medium text-[#2563EB] hover:text-[#1D4ED8] hover:underline whitespace-nowrap">
+              <Link href="/rewards" className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] ml-1.5 inline-flex items-center gap-0.5 font-medium text-[#2563EB] hover:text-[#1D4ED8] hover:underline whitespace-nowrap">
                 ดูของรางวัล
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </Link>

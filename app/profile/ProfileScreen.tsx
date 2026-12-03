@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { PullToRefresh } from '@/components/home/PullToRefresh';
 import { PageSwipe, SWIPE_HOME, type SwipeTo } from '@/components/PageSwipe';
 import { InviteFriendsCard } from '@/components/InviteFriendsCard';
 import {
@@ -617,7 +618,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     return () => {
       live = false;
     };
-  }, [tripsOfId]);
+  }, [tripsOfId, reload]);
 
   // Events this member created: the owner sees every one, visitors only the published ones
   useEffect(() => {
@@ -660,9 +661,15 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
       if (!pub.ok || !pub.json?.profile) return { status: 'missing' as const, moments: [] };
       return { status: 'ready' as const, profile: pub.json.profile, moments: toThumbs(posts.json), momentsTotal: posts.json?.pagination?.totalCount, momentsSource: `/api/moments?author=${encodeURIComponent(profileId)}` };
     };
-    load().then((next) => {
-      if (active) setState(next);
-    });
+    load()
+      .then((next) => {
+        if (active) setState(next);
+      })
+      .finally(() => {
+        if (!active) return;
+        pulled.current?.();
+        pulled.current = null;
+      });
     return () => {
       active = false;
     };
@@ -681,6 +688,13 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
   }, [isAuthReady, wantsOwn, memberId, reload]);
 
   const refresh = () => setReload((n) => n + 1);
+  // Pulled down: the circle turns until the profile is here again; what is on screen stays meanwhile
+  const pulled = useRef<(() => void) | null>(null);
+  const pullRefresh = () =>
+    new Promise<void>((resolve) => {
+      pulled.current = resolve;
+      refresh();
+    });
 
   // "ดูเพิ่ม" on moments: show what is loaded, then read the next page
   const showMoreMoments = async () => {
@@ -1298,6 +1312,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
         )}
       </main>
       <MobileNav activeTab="profile" setActiveTab={() => undefined} />
+      <PullToRefresh onRefresh={pullRefresh} />
       <PageSwipe prev={swipeHome} inside={{ selector: '#profile-tabs', prev: swipeTo(tabs[tabAt - 1]) ?? swipeHome, next: swipeTo(tabs[tabAt + 1]) }} />
 
       {/* Owner only: the invite link (ตั๋วเพื่อนซี้) and friends who signed up with it, opened from the small link */}

@@ -137,7 +137,7 @@ export const EventGrid: React.FC<EventGridProps> = ({
                         e.stopPropagation();
                         toggleFavorite(event.id);
                       }}
-                      className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full shadow-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all z-20 cursor-pointer ${
+                      className={`absolute top-2.5 right-2.5 w-8 h-8 after:absolute after:-inset-1.5 after:content-[''] rounded-full shadow-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all z-20 cursor-pointer ${
                         isFav
                           ? event.eventType === 'public_venue'
                             ? 'bg-[#2B527A] text-white shadow-sm ring-1 ring-white/30'

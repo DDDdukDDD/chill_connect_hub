@@ -384,7 +384,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
               <span className="flex-1 min-w-0 text-sm text-slate-800">
                 คุณมีชาเลนจ์ที่ทำอยู่ <b className="font-semibold">{myQuests.length} อย่าง</b> ออกไปสัปดาห์นี้แล้วนับได้เลย
               </span>
-              <span className="shrink-0 inline-flex items-center gap-1 text-sm font-semibold text-[#2563EB] group-hover:underline whitespace-nowrap">
+              <span className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] shrink-0 inline-flex items-center gap-1 text-sm font-semibold text-[#2563EB] group-hover:underline whitespace-nowrap">
                 ดูใน MyHub
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </span>
@@ -436,7 +436,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, quests, plac
                 <section key={block.days[0].iso} aria-labelledby={`h-${block.days[0].iso}`} className="flex flex-wrap items-baseline gap-x-2">
                   <h2 id={`h-${block.days[0].iso}`} className="text-base font-semibold text-slate-500">{range}</h2>
                   <p className="text-sm text-slate-500">ยังไม่มีตี้หรืออีเวนต์</p>
-                  <Link href={createHref(block.days[0].iso)} className="text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">
+                  <Link href={createHref(block.days[0].iso)} className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline">
                     {block.days.length === 1 ? 'ตั้งตี้วันนั้น' : `ตั้งตี้${/^(วันนี้|พรุ่งนี้)$/.test(block.days[0].name) ? block.days[0].name : `วัน${block.days[0].name}`}`}
                   </Link>
                 </section>

@@ -30,7 +30,8 @@ import { COMPOSE_EVENT, HOME_AGAIN_EVENT, MOMENT_POSTED_EVENT, takePosted } from
 import { HomeDiscoverGrid } from '@/components/home/HomeDiscoverGrid';
 import { HomeMemoriesGrid } from '@/components/home/HomeMemoriesGrid';
 import { HomeWhereGrid } from '@/components/home/HomeWhereGrid';
-import { useSwipeRight } from '@/lib/useSwipeRight';
+import { SwipeLook } from '@/components/home/SwipeLook';
+import { fingerSpeed, swipeDone } from '@/lib/swipe';
 import { RetryLine } from '@/components/home/RetryLine';
 import { flushSeen, watchSeen } from '@/lib/moments/seenTracker';
 import { targetLiveText } from '@/components/moments/targetLiveText';
@@ -554,6 +555,10 @@ export function PhotoViewer({ images, start, onClose }: { images: string[]; star
   // The photo's zoom and offset, and the down-drag that closes the viewer
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
   const [dragY, setDragY] = useState(0);
+  // Sideways the photo moves with the finger and its neighbour comes in beside it (owner 2026-12-03)
+  const [dragX, setDragX] = useState(0);
+  const [sliding, setSliding] = useState<{ by: 1 | -1 } | null>(null);
+  const speed = useRef(fingerSpeed());
   const [moving, setMoving] = useState(false);
   const gesture = useRef<{ x: number; y: number; at: number; gap?: number; scale: number; ox: number; oy: number; axis?: 'x' | 'y' } | null>(null);
   const lastTap = useRef(0);
@@ -564,8 +569,27 @@ export function PhotoViewer({ images, start, onClose }: { images: string[]; star
     },
     [images.length],
   );
+  const landSlide = useCallback(() => {
+    if (!sliding) return;
+    setSliding(null);
+    setDragX(0);
+    step(sliding.by);
+  }, [sliding, step]);
+  useEffect(() => {
+    if (!sliding) return;
+    const timer = setTimeout(landSlide, 200);
+    return () => clearTimeout(timer);
+  }, [sliding, landSlide]);
+  // The photos beside this one are there before the finger asks for them
+  useEffect(() => {
+    if (images.length < 2) return;
+    for (const by of [1, -1]) new window.Image().src = optimizedImage(images[(index + by + images.length) % images.length], 1080);
+  }, [images, index]);
 
   const onTouchStart = (e: React.TouchEvent) => {
+    // A quick second swipe: the first one lands at once
+    landSlide();
+    if (e.touches.length === 1) speed.current.add(e.nativeEvent);
     const t = e.touches[0];
     gesture.current = { x: t.clientX, y: t.clientY, at: Date.now(), scale: view.scale, ox: view.x, oy: view.y, ...(e.touches.length === 2 ? { gap: pinchGap(e.touches) } : {}) };
     setMoving(true);
@@ -580,6 +604,7 @@ export function PhotoViewer({ images, start, onClose }: { images: string[]; star
       return;
     }
     if (g.gap) return;
+    speed.current.add(e.nativeEvent);
     const dx = e.touches[0].clientX - g.x;
     const dy = e.touches[0].clientY - g.y;
     if (view.scale > 1) {
@@ -588,6 +613,8 @@ export function PhotoViewer({ images, start, onClose }: { images: string[]; star
     }
     g.axis ??= Math.abs(dy) > Math.abs(dx) + 6 ? 'y' : Math.abs(dx) > 6 ? 'x' : undefined;
     if (g.axis === 'y') setDragY(Math.max(0, dy));
+    // One photo only: it gives a little and comes back
+    if (g.axis === 'x') setDragX(images.length > 1 ? dx : dx * 0.2);
   };
   const onTouchEnd = (e: React.TouchEvent) => {
     const g = gesture.current;
@@ -596,14 +623,20 @@ export function PhotoViewer({ images, start, onClose }: { images: string[]; star
     setMoving(false);
     const dx = e.changedTouches[0].clientX - g.x;
     const dy = e.changedTouches[0].clientY - g.y;
-    if (g.gap) return;
+    if (g.gap) return setDragX(0);
+    const v = speed.current.at(e.nativeEvent);
+    const letGo = e.type === 'touchend';
     if (view.scale === 1 && g.axis === 'y') {
-      if (dy > CLOSE_DRAG) onClose();
+      if (letGo && (dy > CLOSE_DRAG || swipeDone(dy, v.y))) onClose();
       else setDragY(0);
       return;
     }
-    if (view.scale === 1 && g.axis === 'x' && Math.abs(dx) > 40) {
-      step(dx < 0 ? 1 : -1);
+    if (view.scale === 1 && g.axis === 'x') {
+      const by = dx < 0 ? 1 : -1;
+      if (letGo && images.length > 1 && swipeDone(Math.abs(dx), -by * v.x)) {
+        setSliding({ by });
+        setDragX(-by * window.innerWidth);
+      } else setDragX(0);
       return;
     }
     // A short tap without moving: a second one soon after zooms in to 2.5x, or back out
@@ -638,13 +671,25 @@ export function PhotoViewer({ images, start, onClose }: { images: string[]; star
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchEnd}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- member upload */}
+      {images.length > 1 && dragX !== 0 && (
+        <div
+          key={`beside-${dragX < 0 ? 1 : -1}`}
+          aria-hidden="true"
+          className={`absolute inset-0 flex items-center justify-center pointer-events-none ${moving ? '' : 'transition-transform duration-200 ease-out'}`}
+          style={{ transform: `translateX(calc(${dragX < 0 ? 100 : -100}% + ${dragX}px))` }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- member upload */}
+          <img src={optimizedImage(images[(index + (dragX < 0 ? 1 : -1) + images.length) % images.length], 1080)} alt="" className="max-w-full max-h-[90dvh] object-contain" />
+        </div>
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element -- member upload. key: the next photo starts in place, not sliding back from this one's */}
       <img
+        key={index}
         src={optimizedImage(images[index], 1080)}
         alt={`รูปที่ ${index + 1}`}
         draggable={false}
         className={`max-w-full max-h-[90dvh] select-none object-contain ${moving ? '' : 'transition-transform duration-200 ease-out'}`}
-        style={{ transform: `translate(${view.x}px, ${view.y + dragY}px) scale(${view.scale * (1 - Math.min(0.25, dragY / 1200))})` }}
+        style={{ transform: `translate(${view.x + dragX}px, ${view.y + dragY}px) scale(${view.scale * (1 - Math.min(0.25, dragY / 1200))})` }}
         onClick={(e) => e.stopPropagation()}
       />
       <button type="button" onClick={onClose} aria-label="ปิด" className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer">
@@ -1051,8 +1096,10 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
   };
   // A swipe to the right turns สำหรับคุณ from the feed to the grid and back (owner 2026-12-03); to the left is the chats
   const looksRef = useRef<HTMLDivElement>(null);
-  const switchLook = () => pickMode(sort === 'discover' ? 'foryou' : 'discover');
-  useSwipeRight(looksRef, switchLook, tabOf(sort) === 'foryou');
+  const switchLook = () => {
+    pickMode(sort === 'discover' ? 'foryou' : 'discover');
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) looksRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+  };
   // The next page loads about three posts before the end, so a quick thumb never meets the bottom of the list (or the footer jumping away under it)
   useEffect(() => {
     const target = sentinelRef.current;
@@ -1488,6 +1535,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
         </div>
       )}
       {/* สำหรับคุณ in both its forms, and the ⋯ views. The least height lets a short list take the swipe on the empty part too */}
+      {tabOf(sort) === 'foryou' && <SwipeLook area={looksRef} isGrid={sort === 'discover'} onSwipe={switchLook} />}
       <div ref={looksRef} className={`touch-pan-y touch-pinch-zoom ${tabOf(sort) === 'foryou' ? 'min-h-[60dvh]' : ''}`}>
       {showGrid && (
         <div hidden={sort !== 'discover'}>

@@ -27,6 +27,7 @@ import { MomentPhotos } from '@/components/moments/MomentPhotos';
 import { PhotoViewer, REPORT_REASONS, call } from '@/components/home/HomeMomentFeed';
 import { MomentsChrome, type MomentsChromeContext } from '@/components/moments/MomentsChrome';
 import { useClamped } from './useClamped';
+import { REEL_COVERS, useReelSwipe } from './useReelSwipe';
 
 import { MOMENT_TARGETS, isMomentTarget, momentHasPlace, momentTargetHref, momentTitle } from '@/components/moments/momentTargets';
 import { targetLiveText } from '@/components/moments/targetLiveText';
@@ -55,12 +56,11 @@ interface DetailProps {
 
 /** The Reel (FEED_PLAN step 3): swiping up or down in full screen steps through clips without leaving the page */
 interface ReelProps {
-  /** The clip after this one, loaded ahead so it starts at once */
-  next?: FeedItem;
-  hasPrev: boolean;
-  step: (by: 1 | -1) => void;
-  /** Which way this clip came in, for its slide */
-  enteredFrom?: 1 | -1;
+  /** The clip this many places on in the line (negative: before) */
+  clipAt: (by: number) => FeedItem | undefined;
+  step: (by: number, swiped?: boolean) => void;
+  /** Which way this clip came in, for its slide; 'swipe': a finger already brought it in */
+  enteredFrom?: 1 | -1 | 'swipe';
   /** The moment first opened: the feed's saved place names it */
   returnId: string;
   /** Leaving full screen goes Back to where the first clip was tapped */
@@ -70,8 +70,7 @@ interface ReelProps {
   onFullChange: (full: boolean) => void;
 }
 
-/** A swipe this far (px) and mostly upright steps to the next clip; a wheel or key step waits this long after the last */
-const SWIPE_PX = 60;
+/** One turn of a wheel or a held key sends many events: the next step waits this long after the last */
 const STEP_PAUSE_MS = 650;
 let lastStepAt = 0;
 const REEL_HINT_KEY = 'chillwaa:reel-hint-seen';
@@ -151,11 +150,13 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
     return lockPageScroll();
   }, [isFull]);
 
-  /** Back where the tap came from; otherwise (opened here, or a shared link) to this moment's page */
+  /** Back where the tap came from; otherwise (opened here, or a shared link) to this moment's page. True: it went back */
   const leaveFull = useCallback(() => {
     setCommentsOpen(false);
-    if (openedFull.current && window.history.length > 1) router.back();
+    const isBack = openedFull.current && window.history.length > 1;
+    if (isBack) router.back();
     else setIsFull(false);
+    return isBack;
   }, [router]);
 
   useEffect(() => {
@@ -205,32 +206,14 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
   const canStep = Boolean(reel && isFull && !commentsOpen);
   const stepBy = useCallback(
     (by: 1 | -1) => {
-      if (!reel || (by === 1 ? !reel.next : !reel.hasPrev) || Date.now() - lastStepAt < STEP_PAUSE_MS) return;
+      if (!reel?.clipAt(by) || Date.now() - lastStepAt < STEP_PAUSE_MS) return;
       lastStepAt = Date.now();
       reel.step(by);
     },
     [reel]
   );
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const swipeProps = canStep
-    ? {
-        onTouchStart: (e: React.TouchEvent) => {
-          // The time bar and an opened caption keep their own drag
-          touchStart.current = (e.target as HTMLElement).closest('input, [data-own-scroll]') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        },
-        onTouchEnd: (e: React.TouchEvent) => {
-          const from = touchStart.current;
-          touchStart.current = null;
-          if (!from) return;
-          const dx = e.changedTouches[0].clientX - from.x;
-          const dy = e.changedTouches[0].clientY - from.y;
-          if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx) * 1.5) stepBy(dy < 0 ? 1 : -1);
-        },
-        onWheel: (e: React.WheelEvent) => {
-          if (Math.abs(e.deltaY) > 25) stepBy(e.deltaY > 0 ? 1 : -1);
-        },
-      }
-    : {};
+  const reelBox = useRef<HTMLDivElement>(null);
+  useReelSwipe(reelBox, canStep, { has: (by) => Boolean(reel?.clipAt(by)), step: (by) => reel?.step(by, true), leave: leaveFull });
   useEffect(() => {
     if (!canStep) return;
     const onKey = (e: KeyboardEvent) => {
@@ -241,9 +224,11 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [canStep, stepBy]);
+  // Swiped in, the clip's cover is already in place: only its words and buttons still have to appear
+  const swipedIn = reel?.enteredFrom === 'swipe' ? 'motion-safe:animate-reel-words' : '';
   // Once per device, a phone is told it can swipe on
   const [showHint, setShowHint] = useState(false);
-  const hasNext = Boolean(reel?.next);
+  const hasNext = Boolean(reel?.clipAt(1));
   useEffect(() => {
     if (!canStep || !hasNext || reelHintSeen()) return;
     // A moment after the clip starts, then gone by itself
@@ -437,10 +422,14 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
       <article className="mt-3 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10 items-start">
         {/* A clip fills the screen with everything on it, like a Reel; the place and the comments follow */}
         {moment.video ? (
+          <>
+          {/* Opened from a feed, a swipe to the right goes back there: plain white shows behind the clip, not this page */}
+          {canStep && reel?.backOnLeave && <div className="fixed inset-0 z-[60] bg-white" aria-hidden="true" />}
           <div
+            ref={reelBox}
             style={{ '--clip-w': `min(100vw, calc(100dvh * ${clipRatio}))` } as React.CSSProperties}
-            {...swipeProps}
-            className={`overflow-hidden bg-black ${isFull ? `fixed inset-0 z-[60] ${commentsOpen ? 'bottom-[70dvh] lg:bottom-0 lg:right-[400px]' : ''} ${reel?.enteredFrom === 1 ? 'motion-safe:animate-reel-up' : reel?.enteredFrom === -1 ? 'motion-safe:animate-reel-down' : ''}` : 'relative -mx-4 sm:mx-0 sm:rounded-3xl h-[calc(100dvh-14rem)] xl:h-[calc(100dvh-9rem)] min-h-[340px] lg:sticky lg:top-24'}`}
+            onWheel={canStep ? (e) => Math.abs(e.deltaY) > 25 && stepBy(e.deltaY > 0 ? 1 : -1) : undefined}
+            className={`bg-black ${canStep ? 'touch-none' : 'overflow-hidden'} ${isFull ? `fixed inset-0 z-[60] ${commentsOpen ? 'bottom-[70dvh] lg:bottom-0 lg:right-[400px]' : ''} ${reel?.enteredFrom === 1 ? 'motion-safe:animate-reel-up' : reel?.enteredFrom === -1 ? 'motion-safe:animate-reel-down' : ''}` : 'relative -mx-4 sm:mx-0 sm:rounded-3xl h-[calc(100dvh-14rem)] xl:h-[calc(100dvh-9rem)] min-h-[340px] lg:sticky lg:top-24'}`}
           >
             <ClipPlayer
               url={moment.video.url}
@@ -454,20 +443,26 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
               fullScreen={isFull}
               className="absolute inset-0"
             />
-            {/* The next clip loads while this one plays, so a swipe starts it at once */}
-            {isFull && reel?.next?.video && (
-              <>
-                <video src={reel.next.video.url} preload="auto" muted playsInline className="hidden" aria-hidden="true" />
-                {/* eslint-disable-next-line @next/next/no-img-element -- warms the next cover */}
-                {reel.next.images[0] && <img src={reel.next.images[0]} alt="" className="hidden" />}
-              </>
-            )}
+            {/* The clips around this one, above and below the screen: their covers come in with the finger, and the next
+                clip loads behind its cover while this one plays (off the screen, not display:none, which iPhones do not load). They take touches: a quick second swipe starts on one */}
+            {canStep &&
+              Array.from({ length: REEL_COVERS * 2 + 1 }, (_, i) => i - REEL_COVERS).map((by) => {
+                if (by === 0) return null;
+                const clip = reel?.clipAt(by);
+                return (
+                  <div key={by} aria-hidden="true" style={{ top: `${by * 100}%` }} className="absolute inset-x-0 h-full bg-black">
+                    {by === 1 && clip?.video && <video src={clip.video.url} preload="auto" muted playsInline tabIndex={-1} className="absolute inset-0 w-full h-full object-contain" />}
+                    {/* eslint-disable-next-line @next/next/no-img-element -- the same address as the player's cover, so it is already there */}
+                    {clip?.images[0] && <img src={clip.images[0]} alt="" className="absolute inset-0 w-full h-full object-contain" />}
+                  </div>
+                );
+              })}
             {canStep && (
               <div className="hidden lg:flex absolute right-6 top-1/2 -translate-y-1/2 z-10 flex-col gap-3">
-                <button type="button" onClick={() => stepBy(-1)} disabled={!reel?.hasPrev} aria-label="คลิปก่อนหน้า" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-default cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
+                <button type="button" onClick={() => stepBy(-1)} disabled={!reel?.clipAt(-1)} aria-label="คลิปก่อนหน้า" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-default cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
                   <ChevronUp className="h-6 w-6" aria-hidden="true" />
                 </button>
-                <button type="button" onClick={() => stepBy(1)} disabled={!reel?.next} aria-label="คลิปถัดไป" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-default cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
+                <button type="button" onClick={() => stepBy(1)} disabled={!reel?.clipAt(1)} aria-label="คลิปถัดไป" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-default cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
                   <ChevronDown className="h-6 w-6" aria-hidden="true" />
                 </button>
               </div>
@@ -490,7 +485,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
               className={`absolute inset-x-0 bottom-0 z-10 bg-linear-to-t from-black/80 via-black/60 to-transparent pt-16 pl-4 pr-16 sm:pl-6 sm:pr-28 text-white pointer-events-none ${
                 // In full screen the seek bar runs along the bottom (20 px): the name and the caption sit above it, as on Reels
                 isFull ? 'pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(2.25rem+env(safe-area-inset-bottom))]' : 'pb-4 sm:pb-6'
-              } ${commentsOpen ? 'max-lg:hidden' : ''} ${
+              } ${commentsOpen ? 'max-lg:hidden' : ''} ${swipedIn} ${
                 besideClip ? 'lg:inset-x-auto lg:bottom-auto lg:top-4 lg:right-[calc(50%+var(--clip-w)/2+0.75rem)] lg:w-[min(20rem,calc(50%-var(--clip-w)/2-5rem))] lg:bg-none lg:p-0' : ''
               }`}
             >
@@ -529,7 +524,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
               </div>
             </div>
 
-            <div className={`absolute right-[max(0.375rem,env(safe-area-inset-right))] sm:right-[max(1.5rem,env(safe-area-inset-right))] ${isFull ? 'bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:bottom-[calc(2.25rem+env(safe-area-inset-bottom))]' : 'bottom-3 sm:bottom-6'} z-10 flex flex-col items-center gap-3 ${commentsOpen ? 'max-lg:hidden' : ''} ${besideClip ? 'lg:right-auto lg:left-[calc(50%+var(--clip-w)/2+0.75rem)]' : ''}`}>
+            <div className={`absolute right-[max(0.375rem,env(safe-area-inset-right))] sm:right-[max(1.5rem,env(safe-area-inset-right))] ${isFull ? 'bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:bottom-[calc(2.25rem+env(safe-area-inset-bottom))]' : 'bottom-3 sm:bottom-6'} z-10 flex flex-col items-center gap-3 ${swipedIn} ${commentsOpen ? 'max-lg:hidden' : ''} ${besideClip ? 'lg:right-auto lg:left-[calc(50%+var(--clip-w)/2+0.75rem)]' : ''}`}>
               {!moment.likesOff && (
               // One slot: the heart, and its number under it, which opens who liked it once there is someone to see
               <div className="flex flex-col items-center">
@@ -616,6 +611,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
               </div>
             </div>
           </div>
+          </>
         ) : (
           // On a computer the photo stays in view while a long comment thread scrolls beside it
           <div className="-mx-4 sm:mx-0 sm:rounded-3xl overflow-hidden lg:sticky lg:top-24">
@@ -944,7 +940,7 @@ export function MomentDetailView(props: DetailProps) {
 function ReelHost({ initialMoment, openFullScreen = false, context }: DetailProps & { context: MomentsChromeContext }) {
   const [clips, setClips] = useState<FeedItem[]>([initialMoment]);
   const [at, setAt] = useState(0);
-  const [enteredFrom, setEnteredFrom] = useState<1 | -1 | undefined>();
+  const [enteredFrom, setEnteredFrom] = useState<ReelProps['enteredFrom']>();
   const [isFull, setIsFull] = useState(false);
   /** undefined: the first page not asked for yet; null: no more clips */
   const cursor = useRef<string | null | undefined>(undefined);
@@ -981,10 +977,10 @@ function ReelHost({ initialMoment, openFullScreen = false, context }: DetailProp
   }, [isFull, at, clips.length, loadMore]);
 
   const step = useCallback(
-    (by: 1 | -1) => {
+    (by: number, swiped = false) => {
       const next = clips[at + by];
       if (!next) return;
-      setEnteredFrom(by);
+      setEnteredFrom(swiped ? 'swipe' : by > 0 ? 1 : -1);
       setAt(at + by);
       // The address follows the clip on screen, in place of the last, so Back still leaves the Reel in one step
       window.history.replaceState(window.history.state, '', `/moments/${encodeURIComponent(next.id)}?full=1`);
@@ -994,8 +990,7 @@ function ReelHost({ initialMoment, openFullScreen = false, context }: DetailProp
 
   const current = clips[at];
   const reel: ReelProps = {
-    next: clips[at + 1],
-    hasPrev: at > 0,
+    clipAt: (by) => clips[at + by],
     step,
     enteredFrom,
     returnId: initialMoment.id,

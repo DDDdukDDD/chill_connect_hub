@@ -67,12 +67,17 @@
     45% { transform: translateY(-0.28em); }
   }
   /* The Reel's next or previous clip slides in from below or above (components/moments/MomentDetailView.tsx) */
-  --animate-reel-up: reel-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* A clip swiped in by a finger: its words and buttons appear over the cover. `backwards` above and here, so a swipe can move the clip again */
+  --animate-reel-words: reel-words 160ms ease-out backwards;
+  @keyframes reel-words {
+    0% { opacity: 0; }
+  }
+  --animate-reel-up: reel-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   @keyframes reel-up {
     0% { transform: translateY(18%); opacity: 0.4; }
     100% { transform: translateY(0); opacity: 1; }
   }
-  --animate-reel-down: reel-down 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-reel-down: reel-down 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   @keyframes reel-down {
     0% { transform: translateY(-18%); opacity: 0.4; }
     100% { transform: translateY(0); opacity: 1; }

@@ -3,6 +3,7 @@
 import { groupWord, questWord } from '@/lib/questDisplay';
 import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
+import { PagePull } from '@/components/PagePull';
 import { PageSwipe, SWIPE_HOME } from '@/components/PageSwipe';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
@@ -2840,7 +2841,9 @@ export default function MyHubPage() {
         </div>
       }
     >
-      <MyHubContent />
+      <PagePull>
+        <MyHubContent />
+      </PagePull>
     </Suspense>
   );
 }

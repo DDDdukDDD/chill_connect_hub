@@ -5,6 +5,7 @@ import { discoverStart, getPublicSpot } from '@/lib/publicContent';
 import { spotListItem } from '@/lib/listItems';
 import { browseParamsFrom, browseSpots } from '@/lib/spotBrowse';
 import { liveSponsoredId } from '@/lib/sponsored/store';
+import { PagePull } from '@/components/PagePull';
 import SpotsListView from './SpotsListView';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -39,7 +40,9 @@ export default async function SpotsPage({ searchParams }: Props) {
           spotCollectionJsonLd(initial.spots.slice(0, LISTED_IN_DATA), '/spots', 'ที่เที่ยว ที่ชิล ทั่วไทย', 'รวมที่เที่ยว คาเฟ่ ธรรมชาติ และที่ชิลทั่วไทย พร้อมเวลาเปิดและพิกัด')
         )}
       />
-      <SpotsListView initial={initial} openedAt={initial.openedAt} initialCounts={initialCounts} sponsoredSpot={sponsored ? spotListItem(sponsored) : null} />
+      <PagePull>
+        <SpotsListView initial={initial} openedAt={initial.openedAt} initialCounts={initialCounts} sponsoredSpot={sponsored ? spotListItem(sponsored) : null} />
+      </PagePull>
     </>
   );
 }

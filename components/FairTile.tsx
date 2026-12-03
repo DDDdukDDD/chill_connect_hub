@@ -118,7 +118,7 @@ export function FairTile({
             }}
             aria-label={isSaved ? 'เลิกบันทึกอีเวนต์นี้' : 'บันทึกอีเวนต์นี้'}
             aria-pressed={isSaved}
-            className="absolute right-2.5 top-2.5 w-8 h-8 rounded-full bg-white/95 shadow-sm flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
+            className="absolute right-2.5 top-2.5 w-8 h-8 after:absolute after:-inset-1.5 after:content-[''] rounded-full bg-white/95 shadow-sm flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
           >
             <Heart className={`w-4 h-4 ${isSaved ? 'fill-[#2B527A] text-[#2B527A]' : 'text-slate-900'}`} aria-hidden="true" />
           </button>
