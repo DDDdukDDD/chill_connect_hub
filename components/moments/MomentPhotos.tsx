@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Heart, ImageOff } from 'lucide-react';
 import { ClipPlayer } from '@/components/moments/ClipPlayer';
 import { isOptimizedRemote, optimizedImage } from '@/lib/optimizedImage';
+import { smallCopyOf } from '@/lib/media/ownMedia';
 
 /**
  * A moment's photos the way Instagram and Lemon8 show them: one photo at a time, swiped sideways on a phone,
@@ -26,7 +27,16 @@ interface MomentPhotosProps {
   onDoubleTap?: () => void;
   /** Phones: the frame runs the full screen width with square corners, like IG (owner 2026-11-26). The parent pulls it out of its 16 px gutter */
   bleed?: boolean;
+  /** The post at the top of the page: its photo is asked for first and shows as it arrives, not after */
+  first?: boolean;
 }
+
+/**
+ * Photos are asked for this far ahead of the screen, about three posts: a quick thumb on a phone's network then meets
+ * photos, not grey frames (owner 2026-12-03). Every first photo in the feed was asked for at once before, so the next one
+ * shared the line with ones far below it, and showed half arrived.
+ */
+const NEAR_PX = 2500;
 
 /**
  * Uploads are served through the image optimizer in three widths; others at one width (Unsplash samples were full JPEGs).
@@ -40,15 +50,30 @@ const responsive = (src: string) =>
   src.startsWith('/uploads/') || isOptimizedRemote(src) ? { src: sized(src, 828), srcSet: FRAME_WIDTHS.map((w) => `${sized(src, w)} ${w}w`).join(', '), sizes: '(min-width: 640px) 560px, 100vw' } : { src: optimizedImage(src, 828) };
 
 /**
+ * What fills the frame until the photo is whole: its small copy (uploads since 2026-11-20), or a 64 px one, 1-2 KB and
+ * blurred, where the photo is resized for us. Other links have neither and keep the grey frame. The 64 px copy is one more
+ * resize on Vercel's quota, but only for photos from before the small copies, so the number does not grow.
+ */
+function previewOf(src: string): { src: string; isTiny: boolean } | null {
+  const copy = smallCopyOf(src);
+  if (copy) return { src: copy, isTiny: false };
+  if (src.startsWith('/uploads/') || isOptimizedRemote(src) || src.startsWith('https://images.unsplash.com/')) return { src: optimizedImage(src, 64), isTiny: true };
+  return null;
+}
+
+/**
  * One photo in the frame. If the resized copy fails it tries the original once, then shows a quiet "photo did not load"
  * in place of a broken image (BE-425). An error before hydration is caught on mount through `complete`/`naturalWidth`.
+ * `near`: ask for it now; before that it is left to the browser (lazy). It shows once it is whole, over its preview,
+ * which is there much sooner.
  */
-function FramePhoto({ src, alt, eager }: { src: string; alt: string; eager: boolean }) {
+function FramePhoto({ src, alt, near, first }: { src: string; alt: string; near: boolean; first: boolean }) {
   const [step, setStep] = useState(0);
   const ref = useRef<HTMLImageElement>(null);
-  // Lazy photos fade in as they arrive instead of popping out of the grey frame (owner 2026-11-28); the first photo on
-  // screen (eager) shows at once, since a hidden picture would only delay the page's first big paint
-  const [shown, setShown] = useState(eager);
+  // Photos fade in whole instead of filling the frame line by line (owner 2026-11-28, 2026-12-03); the first one on the
+  // page shows at once, since a hidden picture would only delay the page's first big paint
+  const [shown, setShown] = useState(first);
+  const preview = previewOf(src);
   const failed = () => setStep((s) => Math.min(s + 1, 2));
   useEffect(() => {
     const img = ref.current;
@@ -67,19 +92,27 @@ function FramePhoto({ src, alt, eager }: { src: string; alt: string; eager: bool
   }
   const source = step === 0 ? responsive(src) : { src };
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- member uploads and remote sample images
+    <>
+    {preview && (near || preview.isTiny) && (
+      // eslint-disable-next-line @next/next/no-img-element -- member upload
+      <img src={preview.src} alt="" aria-hidden="true" fetchPriority="high" loading={near ? 'eager' : 'lazy'} decoding="async" draggable={false} onError={(e) => (e.currentTarget.style.display = 'none')} className={`absolute inset-0 h-full w-full object-cover ${preview.isTiny ? 'scale-110 blur-md' : ''}`} />
+    )}
+    {/* eslint-disable-next-line @next/next/no-img-element -- member uploads and remote sample images */}
     <img
       ref={ref}
       key={step}
       {...source}
       alt={alt}
-      loading={eager ? 'eager' : 'lazy'}
+      loading={first || near ? 'eager' : 'lazy'}
+      fetchPriority={first ? 'high' : undefined}
       decoding="async"
       draggable={false}
       onError={failed}
-      onLoad={() => setShown(true)}
+      // Decoded first, or the fade starts on an empty picture
+      onLoad={(e) => void e.currentTarget.decode().catch(() => undefined).then(() => setShown(true))}
       className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 motion-reduce:transition-none ${shown ? 'opacity-100' : 'opacity-0'}`}
     />
+    </>
   );
 }
 
@@ -92,13 +125,31 @@ const isTall = (ratio?: number) => typeof ratio === 'number' && ratio > 0 && rat
 const isWide = (ratio?: number) => typeof ratio === 'number' && ratio >= 1.25;
 const frameOf = (ratio?: number) => (isTall(ratio) ? 'aspect-[4/5]' : isWide(ratio) ? 'aspect-video' : 'aspect-square');
 
-export function MomentPhotos({ images, video, ratio, alt, onOpen, onDoubleTap, bleed }: MomentPhotosProps) {
+export function MomentPhotos({ images, video, ratio, alt, onOpen, onDoubleTap, bleed, first = false }: MomentPhotosProps) {
   const corners = bleed ? 'rounded-none sm:rounded-2xl' : 'rounded-2xl';
   const [index, setIndex] = useState(0);
   const [hearts, setHearts] = useState(0);
   const track = useRef<HTMLDivElement>(null);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const count = images.length;
+  const frame = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(first);
+  useEffect(() => {
+    const el = frame.current;
+    if (!el || near) return;
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: `${NEAR_PX}px 0px` });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [near]);
+  // The photos beside the one on screen wait until the post itself is (almost) there, then come before the swipe does
+  const [beside, setBeside] = useState(false);
+  useEffect(() => {
+    const el = frame.current;
+    if (!el || beside || count < 2) return;
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setBeside(true), { rootMargin: '300px 0px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [beside, count]);
 
   useEffect(() => () => {
     if (tapTimer.current) clearTimeout(tapTimer.current);
@@ -133,7 +184,7 @@ export function MomentPhotos({ images, video, ratio, alt, onOpen, onDoubleTap, b
 
   return (
     <div className="space-y-2">
-      <div className={`group/photos relative w-full ${isTall(ratio) ? 'aspect-[4/5]' : 'aspect-square'} overflow-hidden ${corners} bg-slate-100 select-none`}>
+      <div ref={frame} className={`group/photos relative w-full ${isTall(ratio) ? 'aspect-[4/5]' : 'aspect-square'} overflow-hidden ${corners} bg-slate-100 select-none`}>
         <div
           ref={track}
           onScroll={(e) => {
@@ -148,10 +199,10 @@ export function MomentPhotos({ images, video, ratio, alt, onOpen, onDoubleTap, b
               key={`${src}-${i}`}
               type="button"
               onClick={onTap}
-              className="relative h-full w-full shrink-0 snap-center cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB]"
+              className="relative h-full w-full shrink-0 snap-center overflow-hidden cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB]"
               aria-label={count > 1 ? `ดูรูปที่ ${i + 1} จาก ${count}` : 'ดูรูปเต็ม'}
             >
-              <FramePhoto src={src} alt={i === 0 ? alt : ''} eager={i === 0} />
+              <FramePhoto src={src} alt={i === 0 ? alt : ''} near={i === 0 ? near : beside && i <= index + 2} first={first && i === 0} />
             </button>
           ))}
         </div>

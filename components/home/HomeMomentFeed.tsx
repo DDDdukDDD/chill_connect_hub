@@ -139,7 +139,7 @@ interface PostHandlers {
   onFollow: (authorId: string) => Promise<boolean>;
 }
 
-function MomentPost({ moment, handlers, myAvatar, myName }: { moment: FeedItem; handlers: PostHandlers; myAvatar?: string; myName: string }) {
+function MomentPost({ moment, handlers, myAvatar, myName, first }: { moment: FeedItem; handlers: PostHandlers; myAvatar?: string; myName: string; first: boolean }) {
   const router = useRouter();
   const [showComments, setShowComments] = useState(false);
   const [draft, setDraft] = useState('');
@@ -337,7 +337,7 @@ function MomentPost({ moment, handlers, myAvatar, myName }: { moment: FeedItem; 
       </div>
 
       {/* Full screen width on phones (owner 2026-11-26): the page's 16 px gutter is pulled back under the photo */}
-      {moment.images.length > 0 && <div className="-mx-4 sm:mx-0"><MomentPhotos bleed images={moment.images} video={moment.video} ratio={moment.imageRatio} alt={moment.caption || moment.location} onOpen={(index) => {
+      {moment.images.length > 0 && <div className="-mx-4 sm:mx-0"><MomentPhotos bleed first={first} images={moment.images} video={moment.video} ratio={moment.imageRatio} alt={moment.caption || moment.location} onOpen={(index) => {
         if (!moment.video) return handlers.onPhotos(moment.images, index);
         handlers.onLeaveToClip(moment.id);
         router.push(`/moments/${encodeURIComponent(moment.id)}?full=1`);
@@ -1572,7 +1572,7 @@ export function HomeMomentFeed({ avatar, name, top, view: sort, onViewChange: se
         <>
           {moments.map((moment, i) => (
             <React.Fragment key={moment.id}>
-              <MomentPost moment={moment} handlers={handlers} myAvatar={avatar} myName={name} />
+              <MomentPost moment={moment} handlers={handlers} myAvatar={avatar} myName={name} first={i === 0} />
               {inserts[i]}
             </React.Fragment>
           ))}

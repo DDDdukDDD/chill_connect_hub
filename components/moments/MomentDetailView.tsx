@@ -615,7 +615,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
         ) : (
           // On a computer the photo stays in view while a long comment thread scrolls beside it
           <div className="-mx-4 sm:mx-0 sm:rounded-3xl overflow-hidden lg:sticky lg:top-24">
-            <MomentPhotos images={moment.images} ratio={moment.imageRatio} alt={title || `โมเมนต์จาก ${place || moment.userName}`} onOpen={(index) => setViewer(index)} onDoubleTap={moment.likesOff ? undefined : () => !moment.isLiked && toggle('like')} />
+            <MomentPhotos first images={moment.images} ratio={moment.imageRatio} alt={title || `โมเมนต์จาก ${place || moment.userName}`} onOpen={(index) => setViewer(index)} onDoubleTap={moment.likesOff ? undefined : () => !moment.isLiked && toggle('like')} />
           </div>
         )}
 

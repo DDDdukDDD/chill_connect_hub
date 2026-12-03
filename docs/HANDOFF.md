@@ -20,6 +20,13 @@ Item template:
 
 ---
 
+### BE-526 · Feed photos no longer show half arrived; ไปไหนดี tiles the size of ความทรงจำ (owner 2026-12-03)
+- **What changed:**
+  - **Feed photos** (`MomentPhotos`): every first photo in the feed was asked for at once and drawn as it arrived, so a quick scroll on a slow phone showed a pale band over part of it. Now a photo is asked for about three posts ahead, shows once it is whole, and has a preview under it meanwhile: its small copy, or a blurred 64 px one for older photos on Vercel Blob. The next photos in a post load as the post nears the screen. `first` marks the top post, which still shows at once. The next page of posts is asked for 3000 px ahead (was 1800).
+  - Photos put on R2 before 2026-11-20 have no small copy and keep the grey frame until whole.
+  - **ไปไหนดี** (`HomeWhereGrid`): 3:4 tiles in the same grid as โมเมนต์ and ความทรงจำ; the first place no longer takes a whole row. One line on top says what the tab is. The tab names stay `สำหรับคุณ | ไปไหนดี | ความทรงจำ` (owner 2026-12-04).
+- No migration.
+
 ### BE-525 · Touch on phones: the Reel follows the finger, flicks count, pull to refresh on every tab (owner 2026-12-03)
 - **What changed:**
   - **One rule for swipes** (`lib/swipe.ts`, was `lib/useSwipeRight.ts`): more than 80 px, or a short quick flick; moving back before letting go cancels. Use `fingerSpeed` and `swipeDone` for any new swipe.
