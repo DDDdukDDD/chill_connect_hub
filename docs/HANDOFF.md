@@ -20,6 +20,42 @@ Item template:
 
 ---
 
+### BE-528 · สัปดาห์นี้ is two parts, and the กิจกรรม tabs keep the province (owner 2026-12-04)
+- **What changed:**
+  - **/this-week:** one grid of ตี้ and อีเวนต์ with a chip per day that has something and "กำลังจัด", then กิจกรรมสนุกๆ. The same in every province; there is no thin layout any more. 8 tiles on a phone (12 wider), then "ดูทั้งหมด". ตี้ that friends go to come first and say so on the tile. A running อีเวนต์ sits on its last day. Under 6 things, "ถัดจากสัปดาห์นี้" follows.
+  - **Gone from it:** the day rows, ที่น่าไปวันว่าง, ชาเลนจ์ยอดนิยม, the line about the member's challenges, ใกล้ๆ, the create box (only when there is nothing). `provinceRegion` was used only there and is removed.
+  - **Province:** `useKeptProvince` (was `useOwnProvinceDefault`, `lib/useOwnProvince.ts`): a province picked on any of the four tabs holds on the others. Order: the link, the last pick, the member's own.
+  - **The tabs** (`PillarTabs`) are four tinted buttons with an icon and what is inside ("หาเพื่อนไปด้วย"), so a newcomer sees there is more to open. The count shows only while searching, when it says where the results are.
+  - **Phones:** the page titles are for screen readers and search only, since the tab says the same; on the other three tabs the create button has words, and saved and card/list stay beside the filters.
+- No migration.
+
+### BE-527 · Wide photo posts, no more white bars (owner 2026-12-04)
+- **What changed:**
+  - **Shape:** a photo post can be wide (4:3, `imageRatio` 1.333) besides tall and square. A new post takes its first photo's shape (`shapeOf`) until the member picks one; it used to start tall always.
+  - **Mixed posts:** one frame for the whole post, so nothing below it moves on a swipe. A photo that would lose over 30% to the frame starts whole (`startIn`); "ทั้งรูป" / "เต็มกรอบ" still changes it.
+  - **Around a whole photo** is a blurred copy of it, not white (`drawBackdrop`, `lib/media/photoEdit.ts`). It is part of the uploaded file, as the white was.
+- **What to do about it:** posts made before this have the white in their files; nothing was done to them.
+- No migration.
+
+### BE-526 · Feed photos no longer show half arrived; ไปไหนดี tiles the size of ความทรงจำ (owner 2026-12-03)
+- **What changed:**
+  - **Feed photos** (`MomentPhotos`): every first photo in the feed was asked for at once and drawn as it arrived, so a quick scroll on a slow phone showed a pale band over part of it. Now a photo is asked for about three posts ahead, shows once it is whole, and has a preview under it meanwhile: its small copy, or a blurred 64 px one for older photos on Vercel Blob. The next photos in a post load as the post nears the screen. `first` marks the top post, which still shows at once. The next page of posts is asked for 3000 px ahead (was 1800).
+  - Photos put on R2 before 2026-11-20 have no small copy and keep the grey frame until whole.
+  - **ไปไหนดี** (`HomeWhereGrid`): 3:4 tiles in the same grid as โมเมนต์ and ความทรงจำ; the first place no longer takes a whole row. One line on top says what the tab is. The tab names stay `สำหรับคุณ | ไปไหนดี | ความทรงจำ` (owner 2026-12-04).
+- No migration.
+
+### BE-525 · Touch on phones: the Reel follows the finger, flicks count, pull to refresh on every tab (owner 2026-12-03)
+- **What changed:**
+  - **One rule for swipes** (`lib/swipe.ts`, was `lib/useSwipeRight.ts`): more than 80 px, or a short quick flick; moving back before letting go cancels. Use `fingerSpeed` and `swipeDone` for any new swipe.
+  - **Reel** (`components/moments/useReelSwipe.ts`): the clip moves with the finger and the next cover comes in behind it, it bounces at the first and last clip, quick swipes in a row all count, and to the right closes it. The 650 ms wait is for the wheel and keys only.
+  - **Home:** the swipe to the right still turns the feed into the grid; a pill now says so first (`SwipeLook`), with a short fade.
+  - **Chat:** to the right leaves a room (`SwipeBack`, in the panel over home and on /chat); home darkens behind the panel.
+  - **Pull to refresh** on กิจกรรม (4 pages), ชาเลนจ์ and มายฮับ (`PagePull`: server data again, then the page is drawn anew), and on profiles.
+  - **PageSwipe:** a row of cards at its end passes a full swipe on to the page; the next tab slides in.
+  - **Circles and full-screen photos** follow the finger sideways, Circles also down. Save buttons on tiles and the "ดูทั้งหมด" links have a 44 px touch area; they look the same.
+- **What to do about it:** tested in Chrome as a phone only. Before merging to `main`: try it on a real iPhone (above all the Reel's sound after a swipe) and wait for Apple's answer on 1.0 (18), since the app shows the live site.
+- No migration.
+
 ### BE-524 · Recurring ตี้ never showed in the lists; a typed พ.ศ. year became 3112 (owner 2026-12-03)
 - **What changed:**
   - **Recurring ตี้:** `isEventEnded` (`lib/dateUtils.ts`) read "ทุกวันศ." as 1 September, so every series counted as ended: hidden on /community, home, search and สัปดาห์นี้, "สิ้นสุด" in admin. A series now runs until its own last day, if it has one. Lists show its next round as the date (`withNextDate`, `lib/social/recurring.ts`), so it sorts and sits on its day; the detail page still lists every round. Single rounds (`seriesId`) no longer show beside their series on home.
@@ -34,7 +70,7 @@ Item template:
 ### BE-522 · Swipe between tabs on the main pages, TAT photo packs can be imported (owner 2026-12-03)
 - **What changed:**
   - **Swipe** (`components/PageSwipe.tsx`, phones and tablets): sideways goes to the tab beside this one. กิจกรรม: สัปดาห์นี้ ↔ ตี้ ↔ อีเวนต์ ↔ ที่เที่ยว, with the search word and province (inside `PillarTabs`); a profile: its tabs, when the swipe starts in that part. To the right on the first tab, and on ชาเลนจ์ and มายฮับ, goes to หน้าหลัก (not on someone else's profile). A pill at the edge says where it goes and turns dark when letting go will go there. Rows that scroll sideways, open dialogs and the phone's own edges are left alone. Home keeps its own swipes (left: chats, right: grid).
-  - **Tester's 13 TAT packs** (`db/content/tat-trip-packs`, 70 real photos) are merged, and `db/import-trip-packs.mjs --tat` reads them with their own credit line, shapes and cities. Dev has 11 of them (`--tat --skip=08,13 --apply`), live none. Left out: 08 (the เขาคอหงส์ photo looks like Songkhla town, not Hat Yai) and 13 (small photos, repeats). 11 and 12 share one photo of the เขาเขียว zoo sign: the tester should find another.
+  - **Tester's 12 TAT packs** (`db/content/tat-trip-packs`, 64 real photos, none repeated) are merged, and `db/import-trip-packs.mjs --tat` reads them with their own credit line, shapes and cities. Dev has all 12 (`--tat --apply`), live none. The tester replaced the เขาคอหงส์ photo (08) and the two เขาเขียว photos (11, 12) and took out 13 (6654eae). Photos are cached for good by address, so a photo changed after import needs a new file name in R2, as the two on dev have (`-2.jpg`).
 - No migration.
 
 ### BE-521 · Home: "ไปไหนดี" tab, สำหรับคุณ as a grid by a swipe to the right (owner 2026-12-03)

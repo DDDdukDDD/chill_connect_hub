@@ -3,6 +3,7 @@ import { listPublicQuests } from '@/lib/publicContent';
 import { homeCampaigns } from '@/lib/campaigns/store';
 import { liveSponsoredId } from '@/lib/sponsored/store';
 import { challengeCollectionJsonLd, jsonLdHtml } from '@/lib/structuredData';
+import { PagePull } from '@/components/PagePull';
 import ChallengesListView from './ChallengesListView';
 
 type Props = { searchParams: Promise<{ q?: string }> };
@@ -27,7 +28,9 @@ export default async function ChallengesPage({ searchParams }: Props) {
           )
         )}
       />
-      <ChallengesListView initialQuests={quests} initialQuery={typeof q === 'string' ? q : ''} campaigns={await homeCampaigns()} sponsoredId={await liveSponsoredId('challenges')} />
+      <PagePull>
+        <ChallengesListView initialQuests={quests} initialQuery={typeof q === 'string' ? q : ''} campaigns={await homeCampaigns()} sponsoredId={await liveSponsoredId('challenges')} />
+      </PagePull>
     </>
   );
 }

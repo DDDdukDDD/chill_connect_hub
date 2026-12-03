@@ -14,6 +14,7 @@ import { useDialogBehavior, dialogButton } from '@/components/auth/DialogShell';
 import { InviteSheet } from '@/components/invites/InviteSheet';
 import { FriendsDoingLine } from '@/components/social/FriendsDoingLine';
 import { Toast } from '@/components/Toast';
+import { useCircleSwipe } from '@/components/home/useCircleSwipe';
 import { avatarImage, optimizedImage } from '@/lib/optimizedImage';
 import { nameInitial } from '@/lib/displayName';
 
@@ -96,17 +97,7 @@ export function CircleViewer({ items, start, onClose, onSeen, onOpenMoment, onPo
   }, [go, inviteOpen]);
 
   // Phones: swipe sideways for the next Circle, down from the top to close; a drag that is mostly scrolling is left alone
-  const touch = useRef<{ x: number; y: number; top: number } | null>(null);
-  const onTouchStart = (e: React.TouchEvent) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, top: panelRef.current?.scrollTop ?? 0 });
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const from = touch.current;
-    touch.current = null;
-    if (!from) return;
-    const dx = e.changedTouches[0].clientX - from.x;
-    const dy = e.changedTouches[0].clientY - from.y;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
-    else if (dy > 110 && dy > Math.abs(dx) * 1.5 && from.top <= 0) close();
-  };
+  useCircleSwipe(panelRef, { has: (step) => Boolean(items[index + step]), go, close });
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nextTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -196,9 +187,7 @@ export function CircleViewer({ items, start, onClose, onSeen, onOpenMoment, onPo
         aria-modal="true"
         aria-label={item.kind === 'group' ? `Circle ตี้ ${plainTeeTitle(item.tee.title)}` : item.kind === 'challenge' ? (item.suggested ? `Circle ${questWord(item.quest)}กำลังฮิต ${item.quest.title}` : `Circle เพื่อน ${item.people.length} คน ${questWord(item.quest)} ${item.quest.title}`) : `Circle ของ${item.isMe ? 'คุณ' : shortName(item.person.name)}`}
         tabIndex={-1}
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
-        className="relative w-full h-full pt-[env(safe-area-inset-top)] sm:pt-0 sm:h-auto sm:max-h-[92vh] sm:max-w-[440px] bg-white sm:rounded-[32px] overflow-y-auto flex flex-col focus:outline-hidden"
+        className="relative touch-pan-y overscroll-contain w-full h-full pt-[env(safe-area-inset-top)] sm:pt-0 sm:h-auto sm:max-h-[92vh] sm:max-w-[440px] bg-white sm:rounded-[32px] overflow-y-auto flex flex-col focus:outline-hidden"
       >
         {/* Which Circle of how many: thin bars like a row of pages, never a countdown */}
         {/* Past 20 the bars get too thin to read ("ดูทั้งหมด" opens up to 60): a count instead */}

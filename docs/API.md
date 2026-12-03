@@ -140,9 +140,9 @@ Province names follow `MASTER_77_PROVINCES` (Bangkok is `"กรุงเทพ�
 - `sourceName` / `sourceUrl`: where the record came from. Imported spots should show a credit, e.g. "ข้อมูล: กรมการท่องเที่ยว". Spots with `sourceName: "OpenStreetMap · Wikipedia"` (ids `osm-…`) **must** show it (ODbL / CC BY-SA).
 - `latitude` / `longitude` are validated for imported spots (inside Thailand), so they are safe for maps and nearby searches.
 
-### `GET /api/this-week/friends` — "เพื่อนๆ จะไปกัน" on /this-week (added 2026-11-19, BE-434)
+### `GET /api/this-week/friends` — the ตี้ friends go to, said on their tiles on /this-week (added 2026-11-19, BE-434)
 
-Signed-in member only; a visitor gets `{ success: true, items: [], requiresLogin: true }`. Never cached. Response `200`: `{ success: true, items: WeekFriendItem[] }`, at most 6: `{ kind: "tee", id, title, href, when ("วันนี้ 19:00", "เสาร์ 21"), people: { id, name, avatar? }[] (up to 2), more }`: open ตี้ in the next 7 days (Bangkok, from today) that people the member follows joined or host (attendee lists are public; blocked people left out). Since BE-449 (2026-11-21) the member's own "ไปกัน" plans (`kind: "plan"`) are no longer listed; they are on My Hub. The page itself (`/this-week`) renders the schedule on the server from `lib/thisWeek.ts`.
+Signed-in member only; a visitor gets `{ success: true, items: [], requiresLogin: true }`. Never cached. Response `200`: `{ success: true, items: WeekFriendItem[] }`, at most 6: `{ kind: "tee", id, title, href, when ("วันนี้ 19:00", "เสาร์ 21"), people: { id, name, avatar? }[] (up to 2), more }`: open ตี้ in the next 7 days (Bangkok, from today) that people the member follows joined or host (attendee lists are public; blocked people left out). Since BE-449 (2026-11-21) the member's own "ไปกัน" plans (`kind: "plan"`) are no longer listed; they are on My Hub. The page itself (`/this-week`) renders the week on the server from `lib/thisWeek.ts`.
 
 ### `GET /api/spots/browse` — the /spots list, worked out on the server (added 2026-10-28, BE-176)
 
@@ -581,7 +581,7 @@ Stories were removed on 2026-11-02 (BE-213): `/api/stories` and `/api/admin/stor
   - _2026-10-23 (BE-105):_ `type` may also be `match` (someone picked the member back after a ตี้; `href` points to that ตี้ `#meet-again`).
 - Created by the server on follow, like and comment (never for one's own action; a repeated like or follow is one item). Deleted with the account.
 - Feed items of sample posts (`isSample`) are returned without decorative emoji.
-- `POST /api/moments` also accepts `imageRatio` (number, width / height of the post, stored between 0.3 and 3); feed items return `imageRatio` when it was saved. Photo posts send `1` (square) or `0.8` (4:5, since 2026-11-07); feeds show a photo post tall only when its ratio is about 0.8, any other ratio stays square. Clip posts send the cover's ratio.
+- `POST /api/moments` also accepts `imageRatio` (number, width / height of the post, stored between 0.3 and 3); feed items return `imageRatio` when it was saved. Photo posts send `1` (square), `0.8` (4:5, since 2026-11-07) or `1.333` (4:3, since 2026-12-04); feeds show a photo post tall up to 0.85, wide at about 1.333, and any other ratio square. Clip posts send the cover's ratio.
 
 ## Member activity: joining events, saved places (added 2026-10-11)
 - `GET /api/auth/member/activity` → `{ success, joined, hosted, cancelled, joinedIds, savedSpotIds, savedEventIds }`. `joined` / `hosted` / `cancelled` are full events (`joinedAt`, `cancelledAt`, `isHost` added; `joined` also has `checkedInAt`, `hasHostCheckIn` and `missedAt`). Signed out: empty lists with `requiresLogin`.

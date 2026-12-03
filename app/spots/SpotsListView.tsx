@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useOwnProvinceDefault } from '@/lib/useOwnProvince';
+import { useKeptProvince } from '@/lib/useOwnProvince';
 import dynamic from 'next/dynamic';
 import {
   Heart,
@@ -62,7 +62,7 @@ function SpotsPageContent({ initial, openedAt: serverOpenedAt, initialCounts, sp
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState<string>(searchParams.get('category') || 'all');
   const [selectedProvince, setSelectedProvince] = useState<string>(searchParams.get('province') || 'all');
-  useOwnProvinceDefault(searchParams.get('province'), selectedProvince, setSelectedProvince);
+  useKeptProvince(searchParams.get('province'), selectedProvince, setSelectedProvince);
   const [priceFilter, setPriceFilter] = useState<'all' | 'free'>((searchParams.get('price') as any) || 'all');
   // A district inside the picked province, and places open right now (owner 2026-11-07: filters like the other list pages)
   // Several districts can be picked: people plan by area (owner 2026-11-07)
@@ -280,7 +280,7 @@ function SpotsPageContent({ initial, openedAt: serverOpenedAt, initialCounts, sp
         }
       />
 
-      <main className="flex-1 max-w-7xl 2xl:max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 xl:pb-12 space-y-6">
+      <main className="flex-1 max-w-7xl 2xl:max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-28 xl:pb-12 space-y-4 sm:space-y-6">
         
         <DiscoverHeader
           kind="spots"
@@ -299,10 +299,10 @@ function SpotsPageContent({ initial, openedAt: serverOpenedAt, initialCounts, sp
               onClick={() => setIsCreateEventModalOpen(true)}
               aria-label="แนะนำที่ใหม่"
               title="แนะนำที่ใหม่"
-              className="inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:w-auto sm:px-4 rounded-full bg-[#4A7C59] hover:bg-[#2D5A3C] text-white text-[13px] font-semibold whitespace-nowrap cursor-pointer active:scale-95 transition-all"
+              className="inline-flex items-center justify-center gap-1 sm:gap-1.5 h-9 px-3.5 sm:px-4 rounded-full bg-[#4A7C59] hover:bg-[#2D5A3C] text-white text-[13px] font-semibold whitespace-nowrap cursor-pointer active:scale-95 transition-all"
             >
               <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
-              <span className="hidden sm:inline">แนะนำที่ใหม่</span>
+              <span>แนะนำที่<span className="hidden sm:inline">ใหม่</span></span>
             </button>
           }
           lead={
@@ -341,9 +341,9 @@ function SpotsPageContent({ initial, openedAt: serverOpenedAt, initialCounts, sp
               >
                 <Heart className={`w-4 h-4 ${sortBy === 'favorites' ? 'fill-current' : ''}`} aria-hidden="true" />
                 <span className="hidden sm:inline">ที่บันทึกไว้ ({favoriteSpots.length})</span>
-                <span className="sm:hidden tabular-nums">{favoriteSpots.length}</span>
+                {favoriteSpots.length > 0 && <span className="sm:hidden tabular-nums">{favoriteSpots.length}</span>}
               </button>
-              <ViewModeToggle viewMode={viewMode} onChange={handleViewModeChange} />
+              <ViewModeToggle single viewMode={viewMode} onChange={handleViewModeChange} />
             </>
           }
         >

@@ -122,7 +122,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
             e.stopPropagation();
             onToggleFavorite(spot.id);
           }}
-          className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full shadow-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all z-20 cursor-pointer ${
+          className={`absolute top-2.5 right-2.5 w-8 h-8 after:absolute after:-inset-1.5 after:content-[''] rounded-full shadow-xs flex items-center justify-center hover:scale-110 active:scale-95 transition-all z-20 cursor-pointer ${
             isFavorite
               ? 'bg-[#4A7C59] text-white shadow-md shadow-[#4A7C59]/30 ring-1 ring-white/30'
               : 'bg-white/90 backdrop-blur-md text-slate-500 hover:text-[#4A7C59]'

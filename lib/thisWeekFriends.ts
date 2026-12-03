@@ -4,7 +4,7 @@ import { tidyDisplayName } from '@/lib/displayName';
 import { weekContent } from '@/lib/thisWeek';
 
 /**
- * "เพื่อนๆ จะไปกัน" on สัปดาห์นี้ (owner 2026-11-19), for a signed-in member only, over the same 7 days: ตี้ that people
+ * The friends named on the tiles of สัปดาห์นี้ (owner 2026-11-19; a section of its own until 2026-12-04), for a signed-in member only, over the same 7 days: ตี้ that people
  * the member follows joined or host. Who is going is open on every ตี้ page (owner 2026-10-16), so this shows nothing
  * new; people the member blocked are left out. The member's own "ไปกัน" plans were listed here too until BE-449 (owner
  * 2026-11-21): สัปดาห์นี้ is what is on, My Hub is what the member is doing, and the plans live there.

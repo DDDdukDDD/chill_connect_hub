@@ -1,19 +1,20 @@
 /**
  * The photo editor's drawing, used for both the preview and the file that uploads, so what the member sees is what
  * gets posted. Everything is baked into the picture: posts stay plain images. Colours are worked out pixel by pixel
- * because Safari's canvas has no `filter`. A post is square (1:1) or tall (4:5, owner 2026-11-07), like Instagram;
- * every photo in one post has the same shape. Text and stickers are placed as shares of the frame's width and height,
+ * because Safari's canvas has no `filter`. A post is tall (4:5, owner 2026-11-07), square (1:1) or wide (4:3, owner
+ * 2026-12-04), like Instagram; every photo in one post has the same shape, the first photo's unless the member picks one. Text and stickers are placed as shares of the frame's width and height,
  * and sized by its width, so the same layout works on any canvas size (the clip editor draws text with it too).
  */
 
 import { encodeForUpload } from './compressor';
 
 /** Width / height of a post's frame */
-export type PostShape = 1 | 0.8;
-/** Plain words, not ratios (owner 2026-11-07); tall comes first and is where a new post starts */
+export type PostShape = 1 | 0.8 | 1.333;
+/** Plain words, not ratios (owner 2026-11-07) */
 export const POST_SHAPES: { ratio: PostShape; label: string }[] = [
   { ratio: 0.8, label: 'แนวตั้ง' },
   { ratio: 1, label: 'สี่เหลี่ยม' },
+  { ratio: 1.333, label: 'แนวนอน' },
 ];
 
 export interface PhotoText {
@@ -231,8 +232,30 @@ function placement(photo: EditedPhoto, w: number, h: number) {
   return { dw, dh, dx: (w - dw) / 2 + limit(dw, w, photo.panX), dy: (h - dh) / 2 + limit(dh, h, photo.panY) };
 }
 
+/** The post's shape when nobody picked one: the first photo's */
+export function shapeOf(photo?: EditedPhoto): PostShape {
+  const { naturalWidth: w, naturalHeight: h } = photo?.image ?? { naturalWidth: 0, naturalHeight: 0 };
+  if (!w || !h) return 0.8;
+  return w / h >= 1.15 ? 1.333 : w / h > 0.9 ? 1 : 0.8;
+}
+
+/** Filling the frame may cut away this share of a photo; one that would lose more starts whole */
+const MAX_CUT = 0.3;
+
 /**
- * The smallest zoom: the whole photo fits in the frame, with white bars on the sides it does not fill (1 fills the frame).
+ * Photos as they start in a frame of this shape: filling it, or whole when that would cut too much (an upright photo in a
+ * wide post and the other way round). A photo the member zoomed or moved stays as it is.
+ */
+export function startIn(photos: EditedPhoto[], ratio: number): EditedPhoto[] {
+  return photos.map((photo) => {
+    if (photo.zoom > 1 || (photo.zoom === 1 && (photo.panX || photo.panY))) return photo;
+    const whole = minZoom(photo, ratio);
+    return { ...photo, zoom: whole < 1 - MAX_CUT ? whole : 1, panX: 0, panY: 0 };
+  });
+}
+
+/**
+ * The smallest zoom: the whole photo fits in the frame, over a blurred copy of itself where it does not reach (1 fills the frame).
  * A photo already of the frame's shape cannot go below 1.
  */
 export function minZoom(photo: EditedPhoto, ratio: number) {
@@ -252,12 +275,61 @@ export function clampPan(photo: EditedPhoto, ratio: number, panX: number, panY: 
   return { panX: limit(panX, room(nw, ratio)), panY: limit(panY, room(nh, 1)) };
 }
 
+const BACKDROP_WIDTH = 48;
+
+/**
+ * A soft, blurred copy of the photo over the whole frame, behind a photo shown whole (owner 2026-12-04: white bars took
+ * 40% of a post). Blurred by hand on a tiny canvas, since Safari's canvas has no `filter`, then drawn large.
+ */
+function drawBackdrop(ctx: CanvasRenderingContext2D, image: HTMLImageElement, w: number, h: number) {
+  const [sw, sh] = [BACKDROP_WIDTH, Math.max(1, Math.round((BACKDROP_WIDTH * h) / w))];
+  const small = Object.assign(document.createElement('canvas'), { width: sw, height: sh });
+  const s = small.getContext('2d', { willReadFrequently: true });
+  if (!s) return;
+  const scale = Math.max(sw / image.naturalWidth, sh / image.naturalHeight);
+  const [iw, ih] = [image.naturalWidth * scale, image.naturalHeight * scale];
+  s.fillStyle = '#FFFFFF';
+  s.fillRect(0, 0, sw, sh);
+  s.imageSmoothingQuality = 'high';
+  s.drawImage(image, (sw - iw) / 2, (sh - ih) / 2, iw, ih);
+  const data = s.getImageData(0, 0, sw, sh);
+  // Two rounds of averaging along rows, then columns
+  const blur = (step: number, lines: number, lineStep: number, length: number) => {
+    const from = data.data.slice();
+    for (let line = 0; line < lines; line++) {
+      for (let i = 0; i < length; i++) {
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (let k = -4; k <= 4; k++) sum += from[(line * lineStep + Math.max(0, Math.min(length - 1, i + k)) * step) * 4 + c];
+          data.data[(line * lineStep + i * step) * 4 + c] = sum / 9;
+        }
+      }
+    }
+  };
+  for (let round = 0; round < 2; round++) {
+    blur(1, sh, sw, sw);
+    blur(sw, sw, 1, sh);
+  }
+  s.putImageData(data, 0, 0);
+  // Less than the whole copy, so its edges stay outside the frame
+  ctx.drawImage(small, 2, 2, sw - 4, sh - 4, 0, 0, w, h);
+  // A little darker, so the photo itself stands out
+  ctx.fillStyle = 'rgba(15,23,42,0.18)';
+  ctx.fillRect(0, 0, w, h);
+}
+
 /** The photo and its colours, without the text and stickers on top */
 export function drawBase(ctx: CanvasRenderingContext2D, photo: EditedPhoto, w: number, h: number) {
   const { dx, dy, dw, dh } = placement(photo, w, h);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, w, h);
   ctx.imageSmoothingQuality = 'high';
+  if (dw < w - 1 || dh < h - 1) {
+    drawBackdrop(ctx, photo.image, w, h);
+    // A see-through picture keeps white behind it
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(dx, dy, dw, dh);
+  }
   ctx.drawImage(photo.image, dx, dy, dw, dh);
   const data = ctx.getImageData(0, 0, w, h);
   applyTone(data, toneOf(photo));
