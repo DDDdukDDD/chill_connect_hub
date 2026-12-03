@@ -68,6 +68,16 @@ export function nextDatesOf(series: EventItem, count = MAX_DATES, now = Date.now
   return dates;
 }
 
+/**
+ * A series as lists show it: `date` is its next round ("4 ธ.ค. 2569") instead of "ทุกวันศ.", so it sorts, filters and
+ * sits on its day like any other ตี้ (BE-524). The detail page keeps the series as it is and lists every round.
+ */
+export function withNextDate(event: EventItem): EventItem {
+  if (!isSeries(event)) return event;
+  const [next] = nextDatesOf(event, 1);
+  return next ? { ...event, date: thaiDateOf(next) } : event;
+}
+
 /** The dates with their seats taken, for the series page */
 export async function datesWithSeats(series: EventItem) {
   const dates = nextDatesOf(series);
