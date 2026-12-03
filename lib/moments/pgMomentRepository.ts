@@ -414,6 +414,32 @@ export const pgMomentRepository: MomentRepository = {
       cursorAt: `${r.at}|${r.id}`,
     }));
   },
+  async placePosts(limit) {
+    const db = sql();
+    const rows = await db`
+      select m.slug, a.legacy_id as author_legacy, coalesce(a.display_name, m.author_name) as author_name, coalesce(a.avatar_url, m.author_avatar, '') as author_avatar,
+        m.created_at, i.url as image, p.slug as spot, m.shares_off,
+        case when e.id is not null then coalesce(nullif(btrim(e.location_name), ''), m.location_text) else coalesce(nullif(btrim(m.location_text), ''), case when m.target_type = 'spot' then m.target_title end) end as place_text
+      from app.moments m
+      left join app.members a on a.id = m.author_id
+      left join app.events e on e.id = m.event_id
+      left join app.places p on p.id = coalesce(m.place_id, e.place_id)
+      join lateral (select url from app.moment_images where moment_id = m.id order by position limit 1) i on true
+      where ${publicRule(db)} and coalesce(e.location_type, 'physical') <> 'online'
+        and (p.id is not null or btrim(coalesce(e.location_name, '')) <> '' or btrim(coalesce(m.location_text, '')) <> '')
+      order by m.created_at desc, m.id desc limit ${limit}`;
+    return rows.map((r) => ({
+      id: r.slug,
+      authorId: r.author_legacy ?? null,
+      authorName: r.author_name ?? '',
+      authorAvatar: r.author_avatar ?? '',
+      createdAt: iso(r.created_at) as string,
+      image: r.image,
+      spotId: orUndefined(r.spot),
+      placeText: r.place_text ?? '',
+      sharesOff: Boolean(r.shares_off),
+    }));
+  },
   async targetFacts(targets) {
     const db = sql();
     const refs = (types: string[]) => [...new Set(targets.filter((t) => types.includes(t.type)).map((t) => t.ref))];

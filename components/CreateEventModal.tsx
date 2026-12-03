@@ -339,6 +339,8 @@ function dmyToIso(text: string): string {
   const date = new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd)));
   return date.getUTCDate() === Number(dd) && date.getUTCMonth() === Number(mm) - 1 ? `${yyyy}-${mm}-${dd}` : '';
 }
+/** "2569-12-04" → "2026-12-04": many people type the Buddhist year, though the box asks for C.E. (BE-524) */
+const toCeIso = (iso: string) => (Number(iso.slice(0, 4)) > 2400 ? `${Number(iso.slice(0, 4)) - 543}${iso.slice(4)}` : iso);
 
 /**
  * A date typed as DD/MM/YYYY whatever the browser's language (the browser's own date box follows the device and showed
@@ -351,7 +353,7 @@ export function DateInput({ id, value, min, bad, onChange }: { id: string; value
   const type = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 8);
     const next = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join('/');
-    const iso = dmyToIso(next);
+    const iso = toCeIso(dmyToIso(next));
     setTyped(iso ? null : next);
     onChange(iso);
   };
@@ -371,7 +373,7 @@ export function DateInput({ id, value, min, bad, onChange }: { id: string; value
         value={value}
         onChange={(e) => {
           setTyped(null);
-          onChange(e.target.value);
+          onChange(toCeIso(e.target.value));
         }}
         onClick={(e) => {
           try {

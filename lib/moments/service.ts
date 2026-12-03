@@ -281,6 +281,14 @@ async function readForYou(viewer: Member | null, personal: boolean, page: number
   };
 }
 
+/** Feed posts by id, in the order asked; ones the viewer may not see are left out */
+export async function feedItemsByIds(viewer: Member | null, ids: string[]): Promise<FeedItem[]> {
+  if (!ids.length) return [];
+  const items = await momentRepository.feedByIds(ids, { viewerId: viewer?.id, blockedIds: viewer?.blockedIds });
+  const people = await loadPeople(items);
+  return items.map((moment) => toFeedItem(moment, viewer, people));
+}
+
 async function readMoments(viewer: Member | null, options: MomentListOptions) {
   const page = Math.max(1, options.page ?? 1);
   const limit = Math.min(30, Math.max(1, options.limit ?? 12));

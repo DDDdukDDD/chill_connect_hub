@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { PageSwipe, SWIPE_HOME, type SwipeTo } from '@/components/PageSwipe';
 import { InviteFriendsCard } from '@/components/InviteFriendsCard';
 import {
   AlertCircle, BadgeCheck, Ban, CalendarPlus, Check, CircleCheck, Clock, Flag, HandHeart, KeyRound, Loader2, LogOut, MailCheck, MapPin, Pencil, ShieldCheck, UserRound,
@@ -807,6 +808,10 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
       ]
     : [];
   const activeTab = tabs.find((t) => t.key === tab)?.key ?? tabs[0]?.key;
+  const tabAt = tabs.findIndex((t) => t.key === activeTab);
+  const swipeTo = (t?: { key: ProfileTab; label: string }): SwipeTo | undefined => t && { label: t.label, go: () => setTab(t.key) };
+  // Someone else's profile is opened from anywhere, so there a swipe only goes through the tabs
+  const swipeHome = profile?.isMe ? SWIPE_HOME : undefined;
   const openTab = (key: ProfileTab) => {
     setTab(key);
     document.getElementById('profile-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1293,6 +1298,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
         )}
       </main>
       <MobileNav activeTab="profile" setActiveTab={() => undefined} />
+      <PageSwipe prev={swipeHome} inside={{ selector: '#profile-tabs', prev: swipeTo(tabs[tabAt - 1]) ?? swipeHome, next: swipeTo(tabs[tabAt + 1]) }} />
 
       {/* Owner only: the invite link (ตั๋วเพื่อนซี้) and friends who signed up with it, opened from the small link */}
       {followList && <FollowListDialog initialTab={followList} onClose={closeFollowList} />}

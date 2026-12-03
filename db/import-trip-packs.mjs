@@ -9,6 +9,9 @@
 //
 // Dev: database and R2 from .env.development.local. Live: database from .env.local, R2 from .env.vercel
 // (`npx vercel env pull .env.vercel --environment=production`, delete it afterwards).
+//   add --tat for the packs with TAT's real photos (db/content/tat-trip-packs), which carry their own credit line
+//   add --skip=08,13 to leave out packs by the number their folder starts with
+//
 // A pack whose title the account already has is skipped, so a second run adds nothing.
 // Times and places come from each photo's EXIF (local time, GPS); the file name (day2-1330) when a photo has none.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -19,7 +22,8 @@ import { postgres } from './env.mjs';
 const live = process.argv.includes('--live');
 const apply = process.argv.includes('--apply');
 const DEV_REF = 'womkobbjdlzefyrxspxh';
-const ROOT = new URL('./content/trip-packs/', import.meta.url);
+const tat = process.argv.includes('--tat');
+const ROOT = new URL(tat ? './content/tat-trip-packs/' : './content/trip-packs/', import.meta.url);
 
 const readEnvFile = (name) => {
   const file = new URL(`../${name}`, import.meta.url);
@@ -45,7 +49,7 @@ const sql = postgres(dbUrl, { max: 1, ssl: 'require', onnotice: () => {} });
 const r2 = new AwsClient({ accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY, service: 's3', region: 'auto' });
 const publicBase = R2_PUBLIC_URL.replace(/\/+$/, '');
 
-/** The marking every pack's intro starts with (owner 2026-11-29) */
+/** The marking every pack's intro starts with (owner 2026-11-29); a TAT pack says whose photos they are (`introPrefix`) */
 const IDEA = 'ไอเดียเที่ยวจาก Chillwaa (ภาพประกอบ)';
 
 // ---- EXIF: DateTimeOriginal and GPS from a JPEG's APP1 block -------------------------------------------------------
@@ -108,7 +112,8 @@ function fromName(file, startsOn) {
 /** Rounded to about 1 km, as the app keeps trip places */
 const round = (n) => Math.round(n * 100) / 100;
 
-const packs = JSON.parse(readFileSync(new URL('packs.json', ROOT), 'utf8'));
+const skip = (process.argv.find((a) => a.startsWith('--skip='))?.slice(7) ?? '').split(',').filter(Boolean);
+const packs = JSON.parse(readFileSync(new URL('packs.json', ROOT), 'utf8')).filter((pack) => !skip.includes(pack.folder.slice(0, 2)));
 
 // The official account: the one staff ตี้ use on live (Admin_Official); dev falls back to the sample account
 const [author] = await sql`
@@ -141,15 +146,16 @@ for (const pack of packs) {
       bytes,
       taken,
       caption: pack.captions[file] ?? '',
-      city: cityOn(taken.slice(0, 10)),
+      city: pack.cities?.[file] ?? cityOn(taken.slice(0, 10)),
+      ratio: pack.ratios?.[file] ?? 840 / 1260,
       ...(typeof exif.lat === 'number' ? { lat: round(exif.lat), lng: round(exif.lng) } : {}),
-      key: `trips/ideas/${pack.folder}/${file}`,
+      key: `trips/${tat ? 'tat' : 'ideas'}/${pack.folder}/${file}`,
     };
   });
   const out = items.filter((i) => i.taken.slice(0, 10) < pack.startsOn || i.taken.slice(0, 10) > pack.endsOn);
   if (out.length) throw new Error(`${pack.folder}: photos outside the trip's days: ${out.map((i) => `${i.file} ${i.taken}`).join(', ')}`);
   const cover = items.find((i) => i.file === pack.cover);
-  const intro = `${IDEA} ${pack.intro}`.slice(0, 300);
+  const intro = `${pack.introPrefix ?? IDEA} ${pack.intro}`.slice(0, 300);
 
   console.log(`make  ${pack.title}`);
   console.log(`      ${pack.startsOn} → ${pack.endsOn} · ${items.length} photos · ${legs.map((l) => l.city).join(' → ') || pack.city} · song ${pack.music ?? 'none'} · GPS ${items.filter((i) => i.lat).length}/${items.length}`);
@@ -171,7 +177,7 @@ for (const pack of packs) {
     for (const item of items) {
       await tx`
         insert into app.trip_items (id, trip_id, kind, media_url, ratio, caption, taken_local, city, country, country_code, lat, lng, created_at)
-        values (${item.id}, ${tripId}, 'photo', ${`${publicBase}/${item.key}`}, ${840 / 1260}, ${item.caption}, ${item.taken.replace('T', ' ')}::text::timestamp,
+        values (${item.id}, ${tripId}, 'photo', ${`${publicBase}/${item.key}`}, ${item.ratio}, ${item.caption}, ${item.taken.replace('T', ' ')}::text::timestamp,
           ${item.city || null}, ${pack.country ?? 'ไทย'}, ${pack.countryCode ?? 'TH'}, ${item.lat ?? null}, ${item.lng ?? null}, ${now})`;
     }
     await tx`update app.trips set cover_item_id = ${cover?.id ?? null} where id = ${tripId}`;

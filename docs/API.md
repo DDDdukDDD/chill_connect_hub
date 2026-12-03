@@ -62,6 +62,8 @@ Response `200`:
 ```
 Cache: `private, no-store` (since 2026-11-09, BE-325). The answer depends on the session (blocked hosts are left out), and Vercel's CDN ignores cookies, so it is not CDN-cached; the server keeps the list by table version, so a call costs one small query.
 
+**Recurring ตี้ (BE-524):** with any param of the table, a series comes with `date` = its next round ("4 ธ.ค. 2569") instead of the stored "ทุกวันศ."; `recurrence` is unchanged. `ids`, `mine`, `host` and the no-param mode return the stored text.
+
 **Sample meetups roll forward (prototype stage):**
 - Community events whose id comes from the bundled `MOCK_EVENTS` have fixed 2026 dates. When one has ended, every read (this endpoint, admin lists) returns its `date` moved forward by whole 77-day cycles, which keeps its weekday.
 - Stored data is unchanged.
@@ -242,6 +244,8 @@ Response `200`:
 `404 { error }` if the spot does not exist or is a draft. ⚠️ This endpoint has no `success` field (legacy shape).
 
 ### Member accounts — `/api/auth/member/*`
+
+**Moments by place (BE-521, Home's "ไปไหนดี").** `GET /api/moments/places` → `{ tiles, fresh, near? }`. A tile: `{ key, name, sub, images (1 or 3), who ("มายด์และอีก 3 คนไปมา"), people, faces: [{ name, avatar }], friends: [name], spotId?, invite?: { type: 'spot' | 'moment', id } }`; `invite` is a target for `POST /api/invites`. `fresh`: `[{ id, name, sub, image }]`, published places without a moment, only while there are fewer than 12 tiles; `near` is the member's province when they come from there. `?key=<tile key>` → `{ place: <tile>, moments: FeedItem[] }` (30 newest), 404 when nothing from there is left to see. Works signed out; posts by people the reader blocked are left out. The posts behind it are read again every 30 s. Rules: `WHERE_RULES` in `lib/moments/whereToGo.ts`.
 
 **Moments: places and tags (BE-227).** `GET /api/places/nearby?lat=&lng=` → our places near the member; add `&general=1` for named places and the area from OpenStreetMap (signed in). `GET /api/members/friends` → people the member can tag. `?rank=1` (BE-513) → `{ friends: [{ id, name, avatar, reason?, suggested }] }`: up to 5 suggested first with why ("คุยกันล่าสุด", "เคยไปตี้ด้วยกัน N ครั้ง", "บันทึกที่นี่ไว้" with `&type=spot|fair|community&id=`), then everyone else from ก to ฮ (`lib/social/friendRank.ts`); used by ชวนไป and "แชตใหม่". `POST /api/moments` takes `questId` (BE-408: the challenge the posting form was opened for; a challenge that counts posts gives the post its `achievement` line, this one first when several count) and `taggedIds` (anyone not a mutual follow is dropped, at most 10). Feed items carry `tagged: [{ id, name }]` and `isTaggedMe`. `POST /api/moments/[id]/actions` `{ action: "untag" }` removes the member's own tag.
 

@@ -20,6 +20,31 @@ Item template:
 
 ---
 
+### BE-524 · Recurring ตี้ never showed in the lists; a typed พ.ศ. year became 3112 (owner 2026-12-03)
+- **What changed:**
+  - **Recurring ตี้:** `isEventEnded` (`lib/dateUtils.ts`) read "ทุกวันศ." as 1 September, so every series counted as ended: hidden on /community, home, search and สัปดาห์นี้, "สิ้นสุด" in admin. A series now runs until its own last day, if it has one. Lists show its next round as the date (`withNextDate`, `lib/social/recurring.ts`), so it sorts and sits on its day; the detail page still lists every round. Single rounds (`seriesId`) no longer show beside their series on home.
+  - **Date box** (`DateInput`): a year typed in B.E. (2569) is turned into C.E.; `formatThaiDateBE` leaves a B.E. year alone. Live has "29 พ.ย. 3112" and "8 พ.ย. 3072" from before; both days have passed.
+  - Checked: 9 date cases, and the series on /community and home on a local copy with the sample data. The date box itself was not clicked through (needs sign-in).
+- No migration.
+
+### BE-523 · App Store: screenshots ready, live checked before submitting (owner 2026-12-03)
+- **What changed:** `app-store/screenshots/` has the first set for iPhone and iPad with Thai text (from live, signed out; not sent to Vercel). [APP_STORE_LISTING.md](APP_STORE_LISTING.md): what was checked on live, and build 1.0 (18) is the one to submit. No code change.
+- **What to do about it:** owner, before Submit: 0077 and 0078 on live, 2 or 3 real ตี้ (live has 0), the demo account's content, then "Order of work in App Store Connect".
+
+### BE-522 · Swipe between tabs on the main pages, TAT photo packs can be imported (owner 2026-12-03)
+- **What changed:**
+  - **Swipe** (`components/PageSwipe.tsx`, phones and tablets): sideways goes to the tab beside this one. กิจกรรม: สัปดาห์นี้ ↔ ตี้ ↔ อีเวนต์ ↔ ที่เที่ยว, with the search word and province (inside `PillarTabs`); a profile: its tabs, when the swipe starts in that part. To the right on the first tab, and on ชาเลนจ์ and มายฮับ, goes to หน้าหลัก (not on someone else's profile). A pill at the edge says where it goes and turns dark when letting go will go there. Rows that scroll sideways, open dialogs and the phone's own edges are left alone. Home keeps its own swipes (left: chats, right: grid).
+  - **Tester's 13 TAT packs** (`db/content/tat-trip-packs`, 70 real photos) are merged, and `db/import-trip-packs.mjs --tat` reads them with their own credit line, shapes and cities. Dev has 11 of them (`--tat --skip=08,13 --apply`), live none. Left out: 08 (the เขาคอหงส์ photo looks like Songkhla town, not Hat Yai) and 13 (small photos, repeats). 11 and 12 share one photo of the เขาเขียว zoo sign: the tester should find another.
+- No migration.
+
+### BE-521 · Home: "ไปไหนดี" tab, สำหรับคุณ as a grid by a swipe to the right (owner 2026-12-03)
+- **What changed:**
+  - **Tabs:** สำหรับคุณ · **ไปไหนดี** · ความทรงจำ · ⋯. The โมเมนต์ grid showed the feed's own posts, so it is now สำหรับคุณ in another form: swipe right on the feed to see it as a grid and again to go back (`lib/useSwipeRight.ts`); ⋯ has "ดูแบบตาราง" for computers. It opens with what the feed has loaded. A swipe to the left still opens the chats. `/moments` is unchanged.
+  - **ไปไหนดี** (`HomeWhereGrid`, `lib/moments/whereToGo.ts`, `GET /api/moments/places`): moments gathered by place, one tile a place with who went, places of people the reader follows first. A ตี้ or อีเวนต์ counts for the place it was at; a name typed by hand joins the catalog place of the same name. A tile opens the moments from there with ชวนไป and ดูข้อมูลสถานที่. With fewer than 12 tiles, six published places nobody has posted from follow ("ใกล้คุณ ยังไม่มีใครไป เป็นคนแรกไหม"; the member's province). No search or filter there on purpose: that is กิจกรรม's job.
+  - **Coming back to the feed:** Next can draw the page gone back to before later `popstate` listeners run, so the feed did not always come back where it was left. `lib/cameBack.ts` listens first, loaded by the new `instrumentation-client.ts`.
+  - `MomentPhotos`: a single photo is no longer a sideways scroller, so it does not take a swipe.
+- No migration.
+
 ### BE-520 · Chat: swipe back to the feed, delete a chat from one's own list, sticker tabs (owner 2026-12-02)
 - **What changed:**
   - **Swipe back:** with the chat list open over home, a finger to the right slides it away to the feed (`SwipeToChat`); the arrow and the phone's back still work. Not inside a room.

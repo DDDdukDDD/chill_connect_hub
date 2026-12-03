@@ -237,6 +237,23 @@ export const jsonMomentRepository: MomentRepository = {
         cursorAt: `${m.createdAt}|${m.id}`,
       }));
   },
+  async placePosts(limit) {
+    const { items } = await jsonMomentRepository.feed({ sort: 'newest', page: 1, limit: 5000 });
+    return items
+      .filter((m) => m.images[0] && (m.targetType === 'spot' || m.location.trim()))
+      .slice(0, limit)
+      .map((m) => ({
+        id: m.id,
+        authorId: m.authorId ?? null,
+        authorName: m.authorName,
+        authorAvatar: m.authorAvatar ?? '',
+        createdAt: m.createdAt,
+        image: m.images[0],
+        ...(m.targetType === 'spot' && m.targetId ? { spotId: m.targetId } : {}),
+        placeText: m.location || m.targetTitle || '',
+        sharesOff: Boolean(m.sharesOff),
+      }));
+  },
   // Without the database the ตี้, challenges and places behind posts are not looked up
   async targetFacts() {
     return [];

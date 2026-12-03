@@ -22,7 +22,7 @@ import { Circle } from '@/components/home/Circles';
 import { BADGE_MINE, RING_MINE } from '@/components/home/circleLook';
 import { FollowRow } from '@/components/home/onboardingFirstStep';
 import { FOOTER_LINKS } from '@/components/SiteFooter';
-import { HomeMomentFeed, type FeedView, type ShareRequest } from '@/components/home/HomeMomentFeed';
+import { HomeMomentFeed, isGrid, type FeedView, type ShareRequest } from '@/components/home/HomeMomentFeed';
 import type { LifestyleSpotItem } from '@/data/spotsData';
 import { ChallengeTile, assignReasons } from '@/components/ChallengeTile';
 import type { FeedCardKind } from '@/lib/homeInterests';
@@ -90,7 +90,7 @@ export function MemberLiveHome(props: MemberLiveHomeProps) {
   // 2026-11-26). Back from a clip still returns to the same mode and place (HomeMomentFeed's showcase snapshot)
   const [feedView, setFeedView] = useState<FeedView>('foryou');
   // ความทรงจำ is a grid too: the same wide page as โมเมนต์, so its tiles are the same size (owner 2026-11-29: too cramped)
-  const gridMode = feedView === 'discover' || feedView === 'memories';
+  const gridMode = isGrid(feedView);
   const hasPlans = plans.length > 0;
   const [shareRequest, setShareRequest] = useState<ShareRequest | null>(null);
   const showPicks = isLoaded && !hasPlans;

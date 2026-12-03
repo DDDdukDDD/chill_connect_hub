@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { PageSwipe, SWIPE_HOME } from '@/components/PageSwipe';
 import { discoverHref, type DiscoverCounts, type DiscoverKind } from '@/lib/discoverMatch';
 
 /** The three ค้นพบ pages, in tab order, with their pillar colors (DESIGN_SYSTEM.md) */
@@ -13,7 +14,7 @@ const KINDS: { kind: DiscoverKind; label: string; dot: string; marker: string }[
 
 /**
  * The row of กิจกรรม tabs: "สัปดาห์นี้" first (owner 2026-11-19: the first view, the next 7 days by day), then the three
- * ค้นพบ pages with how many the search finds. Shared by DiscoverHeader and /this-week.
+ * ค้นพบ pages with how many the search finds. Shared by DiscoverHeader and /this-week. Swiping the page goes through them.
  */
 export function PillarTabs({ current, counts, query = '', province = '', prefetchOthers }: {
   current: DiscoverKind | 'week';
@@ -27,7 +28,10 @@ export function PillarTabs({ current, counts, query = '', province = '', prefetc
     { key: 'week' as const, label: 'สัปดาห์นี้', href: '/this-week', dot: 'bg-slate-900', marker: 'bg-[#F26430]/30', count: undefined },
     ...KINDS.map((item) => ({ key: item.kind, label: item.label, href: discoverHref(item.kind, query, province), dot: item.dot, marker: item.marker, count: counts?.[item.kind] })),
   ];
+  const at = tabs.findIndex((tab) => tab.key === current);
   return (
+    <>
+    <PageSwipe prev={tabs[at - 1] ?? SWIPE_HOME} next={tabs[at + 1]} />
     <nav aria-label="ประเภท" className="flex-1 min-w-0 flex gap-5 sm:gap-7 overflow-x-auto no-scrollbar -ml-4 pl-4 sm:ml-0 sm:pl-0">
       {tabs.map((tab) => {
         const isHere = tab.key === current;
@@ -55,5 +59,6 @@ export function PillarTabs({ current, counts, query = '', province = '', prefetc
         );
       })}
     </nav>
+    </>
   );
 }

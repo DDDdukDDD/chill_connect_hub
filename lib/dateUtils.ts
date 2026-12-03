@@ -223,10 +223,21 @@ export function isClosedToJoin(event: Parameters<typeof isEventEnded>[0], now: n
   return isEventEnded(event) || hasMeetupStarted(event, now);
 }
 
-export function isEventEnded(event: { status?: string; date?: string; title?: string; description?: string; eventType?: string; time?: string }): boolean {
+type EndableEvent = {
+  status?: string; date?: string; title?: string; description?: string; eventType?: string; time?: string;
+  scheduleType?: string; recurrence?: { daysOfWeek?: string[]; endType?: string; endDate?: string };
+};
+
+export function isEventEnded(event: EndableEvent): boolean {
   if (!event) return false;
   // A trip called off for too few people (lib/social/tripAutoCancel.ts) is over too
   if (event.status === 'ended' || event.status === 'cancelled') return true;
+  // A recurring ตี้ ("ทุกวันศ.") names no day, which the parsers below read as 1 September: it runs until its own last
+  // day, if it has one (BE-524)
+  if (event.scheduleType === 'recurring' && event.recurrence?.daysOfWeek?.length) {
+    const { endType, endDate } = event.recurrence;
+    return endType === 'on_date' && Boolean(endDate) && new Date(Date.now() + BANGKOK_MS).toISOString().slice(0, 10) > endDate!.slice(0, 10);
+  }
   // A ตี้ ends at its end time, not at midnight
   const times = meetupTimes(event);
   if (times) return Date.now() > times.end;
@@ -286,11 +297,11 @@ export function toBuddhistEra(text: string | undefined): string | undefined {
   return text.replace(/(^|[^0-9])(20[2-3][0-9])(?![0-9])/g, (_match, before: string, year: string) => `${before}${Number(year) + 543}`);
 }
 
-/** "2026-10-14" (a date input's value) → "14 ต.ค. 2569" */
+/** "2026-10-14" (a date input's value) → "14 ต.ค. 2569"; a year already in B.E. stays (a typed 2569 became 3112, BE-524) */
 export function formatThaiDateBE(isoDate: string): string {
   const [year, month, day] = isoDate.split('-').map(Number);
   if (!year || !month || !day) return isoDate;
-  return `${day} ${THAI_SHORT_MONTH_LABELS[month - 1]} ${year + 543}`;
+  return `${day} ${THAI_SHORT_MONTH_LABELS[month - 1]} ${year > 2400 ? year : year + 543}`;
 }
 
 /**
