@@ -20,6 +20,36 @@ Item template:
 
 ---
 
+### BE-531 · Review of the tester's memory themes and highlight clip (owner 2026-12-04)
+- **Merged from `origin/tester`** (fe81a24, 27cf41f, written there at the owner's request): three looks for a memory (`theme`), a jump list of days, the distance on the route, hiding burst shots, and a 9:16 highlight clip made in the browser (`components/trips/storyVideo.ts`).
+- **Fixed in review:**
+  - iPhone: the clip waited for a sound output opened after the tap, which iPhone never starts; it is opened in the tap now and the clip goes on without a song. Blurred backdrops are drawn small and stretched, since Safari's canvas has no `filter`.
+  - The clip stops when the page is left or hidden (it used to open the share sheet on the next page, or record a frozen picture).
+  - Only the author gets the "คลิปสั้น" button: it carries up to 8 photos out of the app, and a memory may be for followers only.
+  - `GET /api/trips/[id]/cover` sends pictures only, never a whole clip.
+  - Player: the dot runs with the line and stops when held; a quick hold no longer turns the song off; "PART 01 / 02" is Thai again; reduced motion works on wide photos; bigger touch areas.
+- **What to do about it:** **migration 0079** is on dev; run it on live with 0077 and 0078 before `main` (without it saving a look fails, everything else works). Try the clip on a real iPhone.
+
+### BE-530 · The ตี้ form holds the standard; five form bugs (owner 2026-12-04)
+- **What changed:**
+  - **The form** (`components/create/`): a place is searched and picked (ours first, then the map, then an own pin), so every ตี้ in person has a pin, a province and a working map. Days, times, length, cost and who it suits are tapped; two questions follow the category; the host writes only what nobody else knows. The last step is the page others will see, with what would make it better. Nothing is ticked or written for the host except from an idea they picked.
+  - **The standard** (`lib/teeForm.ts`, `lib/social/teeCheck.ts`): checked in the form and again on the server. See API.md.
+  - **`EditTeeDialog`** picks the place the same way. The map on a ตี้ page opens at the pin.
+  - **Price:** "ต่างคนต่างจ่าย ประมาณ 80-150 บาท" shows ฿80 - ฿150 on the card (`lib/priceUtils.ts`).
+  - **Bugs:** a challenge with our own cover was refused; ตี้ and อีเวนต์ had no contact check; "9:00" became 90:0 and a two-digit year was refused; opening hours the code could not read counted as open (`lib/openHours.ts`, now "ไม่ระบุ"); the last button said staff review when it publishes at once.
+  - **Shared fields** `DateInput`, `TimeInput`, `Field`, `Chip`, `Segmented` moved from `CreateEventModal` to `components/create/fields.tsx`. Covers under 600 px on the short side are refused for every type.
+- **What to do about it:** a form opened before the deploy is told to reload when it sends. The forms for places, อีเวนต์ and challenges keep their old steps until the owner has tried this one.
+- No migration.
+
+### BE-529 · The Reel: one member's clips to the left; the swipe to the grid on Home catches (owner 2026-12-04)
+- **What changed:**
+  - **To the left in the Reel** (or a tap on the face) is `AuthorClips`: that member's clips on a page of their own, with ติดตาม and the way to the profile. One picked there plays, and up and down stays with them. To the right, the arrow, Escape and the phone's back undo one step each: clip, their page, the clip that was playing (`ReelHost`, `history.state.reelStep`).
+  - **`/moments/:id?full=1&by=1`**: the Reel stays with the author's clips, newer above and older below. A clip on a profile opens this way; before, the next clip was anybody's.
+  - **`ClipPlayer isCovered`**: the clip waits under a page that lies over it and goes on from there.
+  - **Home, to the right** (`SwipeLook`): also works on a post with several photos while the first one shows (a full swipe, not a flick), from the screen's edge in the iPhone app, and with a slanted start.
+- **What to do about it:** tested in Chrome as a phone only, the clips page with copies of one dev clip. Try both on a real iPhone before `main`.
+- No migration.
+
 ### BE-528 · สัปดาห์นี้ is two parts, and the กิจกรรม tabs keep the province (owner 2026-12-04)
 - **What changed:**
   - **/this-week:** one grid of ตี้ and อีเวนต์ with a chip per day that has something and "กำลังจัด", then กิจกรรมสนุกๆ. The same in every province; there is no thin layout any more. 8 tiles on a phone (12 wider), then "ดูทั้งหมด". ตี้ that friends go to come first and say so on the tile. A running อีเวนต์ sits on its last day. Under 6 things, "ถัดจากสัปดาห์นี้" follows.

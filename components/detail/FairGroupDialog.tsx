@@ -3,7 +3,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import { CalendarDays, Loader2, Minus, Plus } from 'lucide-react';
 import { DialogShell } from '@/components/auth/DialogShell';
-import { Field, TimeInput, inputClass } from '@/components/CreateEventModal';
+import { Field, TimeInput, inputClass } from '@/components/create/fields';
 import { fairGroupDayLabel, fairGroupDays } from '@/lib/fairGroupDays';
 
 export interface FairGroupInput {

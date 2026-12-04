@@ -96,20 +96,7 @@ export function trustOf(member: Member): MemberTrust {
 
 /* ---------- Text checks ---------- */
 
-// Contact details that move a conversation off the platform: links, phone numbers, LINE / Telegram ids
-const CONTACT_PATTERNS: RegExp[] = [
-  /https?:\/\//i,
-  /\bwww\./i,
-  /\b[a-z0-9-]+\.(com|net|org|co|io|me|ly|gg|xyz|shop|site|online|app|link|biz|info|cc|th)\b/i,
-  /(?:\+?66|0)[\s-]?[689](?:[\s.-]?\d){8}/, // Thai mobile numbers
-  /(?:\d[\s.-]?){9,}/, // any long run of digits
-  /(?:line|ไลน์|ไอดีไลน์|แอดไลน์|telegram|เทเลแกรม|whatsapp|wechat)\s*(?:id|ไอดี)?\s*[:=@]?\s*[@a-z0-9._-]{3,}/i,
-  /@[a-z0-9._]{4,}/i,
-];
-
-export function containsContactInfo(text: string): boolean {
-  return CONTACT_PATTERNS.some((re) => re.test(text));
-}
+export { containsContactInfo } from '../contactInfo';
 
 // Words typical of sales, investment and loan approaches. A match flags the account for staff; it does not block.
 const RISK_TERMS = [

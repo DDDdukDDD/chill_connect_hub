@@ -5,9 +5,10 @@ import { isThaiCoordinate } from '@/lib/contentQuality';
 import { sql, USE_POSTGRES } from '@/lib/db/postgres/client';
 import { getSessionMember } from '@/lib/members/session';
 import { NOT_A_PLACE } from '@/lib/moments/feedRules';
+import { areaOf } from '@/lib/placeArea';
 import { clientIp, isRateLimited } from '@/lib/rateLimit';
 
-// ?q=[&lat=&lng=][&used=1] → { success, places: [{ name, detail, latitude, longitude }], used?: [{ name, posts }] }
+// ?q=[&lat=&lng=][&used=1] → { success, places: [{ name, detail, latitude, longitude, province?, district? }], used?: [{ name, posts }] }
 // Place search while typing. `places` come from OpenStreetMap through Photon, made for search-as-you-type: it finds
 // a name from its first letters ("วัดอรุ" → วัดอรุณ), which Nominatim does not; Nominatim answers when Photon is down.
 // OpenStreetMap data may be stored with a post, unlike Google Places content.
@@ -20,7 +21,7 @@ const THAILAND_BBOX = '97.3,5.6,105.7,20.5';
 const MAX_PLACES = 8;
 const MAX_USED = 5;
 
-type Place = { name: string; detail: string; latitude: number; longitude: number };
+type Place = { name: string; detail: string; latitude: number; longitude: number; province?: string; district?: string };
 
 interface PhotonFeature {
   geometry?: { coordinates?: [number, number] };
@@ -54,7 +55,7 @@ async function photon(query: string, near: { lat: number; lng: number } | null):
     const [longitude, latitude] = geometry?.coordinates ?? [NaN, NaN];
     if (!properties.name || !isThaiCoordinate(latitude, longitude)) return [];
     const area = [properties.street, properties.district, properties.city, properties.state].filter((part, i, all) => part && all.indexOf(part) === i);
-    return [{ name: properties.name, detail: area.slice(0, 3).join(' '), latitude, longitude }];
+    return [{ name: properties.name, detail: area.slice(0, 3).join(' '), latitude, longitude, ...areaOf(properties) }];
   });
 }
 

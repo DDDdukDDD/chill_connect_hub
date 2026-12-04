@@ -78,6 +78,9 @@ Body:
 - `title` and `location` are required (`400` otherwise). _2026-10-25 (BE-132):_ `time` ("14:00 - 17:00 น.") is required for a ตี้ (`400`); an อีเวนต์ without it is stored as "ดูเวลาที่หน้างาน".
 - _2026-10-27 (BE-171):_ `zone` (the area, e.g. "อารีย์", "คลองเตย"; ≤ 40 characters, trimmed) is required for a ตี้ (`400` "กรุณาระบุย่านหรือเขตของตี้…"); online ตี้ send `"online"`, Spot Buddy trips send the place's district (else its province). List tiles show it next to the day.
 - Content is screened against a banned-keyword list (`400`).
+- **A member's ตี้ (BE-530, 2026-12-04)** must meet the standard in `lib/teeForm.ts` or is refused with the reason (`400`, Thai message); staff and Spot Buddy trips are not checked by it. It sends `eventData.teeDetails: { overview, answers: { [questionId]: option }, takeaway?, goodFor?, knowBefore? }`. Required: a title of 5 to 70 characters without emoji, an overview of at least 60 letters, an answer to both questions of its category (`teeQuestions`), one "who it suits" flag, `price`, 2 to 15 people, a date from now to 6 months ahead, and in person a place and a meeting point (8 characters or more, not the place's name). Filler text is refused. **The server writes `description`** from `teeDetails`; a `description` in the request is ignored. The place is a published `placeId` (its own pin and province are used) or `latitude`/`longitude` on land in Thailand (the province is read from the pin; `province` in the request counts only when the map service is down).
+- **Contact details (BE-530):** phone numbers, LINE ids and links in any text of a member's ตี้ or trip are refused (`400`); in an อีเวนต์, mobile numbers and LINE ids.
+- **Allowance:** 10 created a day, counted only when the checks passed (BE-530), and 60 tries an hour (`429`).
 - **Approval:** community events (`eventType: 'community'`) are published immediately (`approved`). Fairs (`eventType: 'public_venue'`) are `pending` until an admin approves them — unless the request carries an admin session.
 - If `eventData.id` is missing or already taken, the server assigns a new id. **Always use the returned `event.id`.**
 - **Group on the ค้นพบ tabs** (optional): a meetup sends `lifestyleCategory` (a `communityCategories` id from `/api/master`), a fair sends `fairCategory` (a `fairCategories` id). The server keeps it only when it is an active group of the right kind (otherwise it is dropped), and sets a meetup's `category` (mood) from the category's mood. Without a group, the lists sort the event by its title (`getCommunityEventCategory` / `getFairEventCategory` in `data/masterHub.ts`).
@@ -184,8 +187,10 @@ Response `200`: `{ success: true, meetupAllowed: boolean, trips: EventItem[], ho
 ### `POST /api/events` with `action: "edit_tee"` — the host moves their own ตี้
 
 ```ts
-{ action: 'edit_tee', eventId: string, edit: { date: 'YYYY-MM-DD', startTime: 'HH:MM', endTime: 'HH:MM', province, district, locationName, meetingPoint, placeId? } }
+{ action: 'edit_tee', eventId: string, edit: { date: 'YYYY-MM-DD', startTime: 'HH:MM', endTime: 'HH:MM', province, district, locationName, meetingPoint, placeId?, latitude?, longitude? } }
 ```
+
+BE-530: another place needs a published `placeId` or a pin, checked as when creating, and brings its own pin and province. A ตี้ from before that has no pin keeps its place and may still change its day and time.
 
 Returns `{ success, event, changed, notified }`. Other fields in `edit` are ignored; an online ตี้ changes date and time only. 401 signed out, 403 other site, 404 not the host, 409 started, ended, rejected, recurring or a trip, 400 bad values, 429 after 10 real changes in an hour. Notification type `tee_changed`.
 
@@ -702,8 +707,11 @@ Both need a signed-in member or a staff session, and are rate limited per accoun
 Body: `{ url }` (a Google Maps link, `https://` only). Answer: `{ success, coordinates: { latitude, longitude } | null }`.
 Reads the coordinates in the link's address. A short link (`maps.app.goo.gl`) is followed on Google hosts only. `null` means the link carries no pin inside Thailand, which is common for links shared from the phone app; ask for a pin on the map instead. No Google API is called.
 
+### `GET /api/places/area?lat=&lng=` (BE-530)
+Members only. `{ success, area: { province, district } | null }`: the Thai province (as the site writes it) and district of a pin, `null` for the sea or another country. From OpenStreetMap (`lib/placeArea.ts`).
+
 ### `GET /api/places/search?q=[&lat=&lng=][&used=1]`
-Answer: `{ success, places: [{ name, detail, latitude, longitude }], used?: [{ name, posts }] }`. Thailand only.
+Answer: `{ success, places: [{ name, detail, latitude, longitude, province?, district? }], used?: [{ name, posts }] }`. Thailand only.
 - `places` (at most 8): OpenStreetMap through Photon, which finds a name from its first letters, so it may be called while typing after a pause (the moment picker waits 450 ms). The same name within about 1 km is listed once. Nominatim answers when Photon is down. The server keeps each answer for 10 minutes.
 - `lat`/`lng` (optional) put places near that point first. They are rounded to about 1 km and not kept.
 - `used=1` (members only) adds `used` (at most 5): names members already put on published moments that contain the words, most used first. A place missing from the map is found once someone has posted it.
