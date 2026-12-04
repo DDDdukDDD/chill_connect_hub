@@ -1,8 +1,9 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- member photos load their phone-made small copy through optimizedImage, not the paid image optimizer */
 
-import { ImageDown, Link2, Loader2, MessageCircle, Play, Share2 } from 'lucide-react';
+import { Clapperboard, ImageDown, Link2, Loader2, MessageCircle, Play, Share2 } from 'lucide-react';
 import { useTripCard } from '@/components/trips/storyCard';
+import { useTripVideo } from '@/components/trips/storyVideo';
 import { DialogShell } from '@/components/auth/DialogShell';
 import { openLineShare } from '@/components/moments/lineInvite';
 import { optimizedImage } from '@/lib/optimizedImage';
@@ -21,6 +22,7 @@ export function TripPublishedDialog({ trip, onPlay, onToast, onClose }: { trip: 
     onClose();
   };
   const card = useTripCard(trip, onToast);
+  const video = useTripVideo(trip, onToast);
   const canShare = typeof navigator !== 'undefined' && Boolean(navigator.share);
 
   return (
@@ -51,6 +53,19 @@ export function TripPublishedDialog({ trip, onPlay, onToast, onClose }: { trip: 
       <ul className="-mx-2 mt-4">
         {trip.visibility !== 'private' && (
           <>
+            <li>
+              <button type="button" onClick={() => (video.busy ? video.cancel() : void video.go())} className={row}>
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-white" aria-hidden>
+                  {video.busy ? <Loader2 className="size-5 animate-spin" /> : <Clapperboard className="size-5" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-slate-900">
+                    {video.busy ? `กำลังทำคลิป ${video.progress}% (แตะยกเลิก)` : video.ready ? 'คลิปพร้อมแล้ว แตะเพื่อแชร์' : 'บันทึกคลิปไฮไลต์ 9:16'}
+                  </span>
+                  <span className="block text-xs font-medium text-slate-500">คลิปสั้นพร้อมเส้นทางและเพลง ลง IG Reels, TikTok หรือ LINE</span>
+                </span>
+              </button>
+            </li>
             <li>
               <button type="button" onClick={() => void card.go()} disabled={card.busy} className={row}>
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#E11D48] text-white" aria-hidden>

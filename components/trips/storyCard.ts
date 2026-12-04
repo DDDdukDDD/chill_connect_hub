@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { daysBetween, thaiDateRange, tripParts, tripStops, visibleItems, type TripStop, type TripView } from '@/lib/trips/story';
+import { cleanTheme, daysBetween, thaiDateRange, tripDistanceKm, tripParts, tripStops, visibleItems, type TripStop, type TripView } from '@/lib/trips/story';
 
 /**
  * The trip as a 9:16 picture for IG Story, LINE and other apps (owner 2026-11-27): the cover, the title, the days, the
@@ -99,13 +99,20 @@ export async function drawTripCard(trip: TripView): Promise<Blob | null> {
   const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
   await document.fonts?.ready;
 
+  const theme = cleanTheme(trip.theme);
+  const distanceKm = tripDistanceKm(trip);
+
   // The cover fills the card; without one, a warm gradient
   const [cover, logo] = await Promise.all([loadImage(`/api/trips/${trip.id}/cover`), loadImage('/brand-logo.png')]);
   if (cover) {
+    ctx.save();
+    if (theme === 'film') ctx.filter = 'sepia(0.14) contrast(1.06) saturate(1.08)';
+    else if (theme === 'magazine') ctx.filter = 'contrast(1.05) saturate(0.95)';
     const scale = Math.max(W / cover.width, H / cover.height);
     const w = cover.width * scale;
     const h = cover.height * scale;
     ctx.drawImage(cover, (W - w) / 2, (H - h) / 2, w, h);
+    ctx.restore();
   } else {
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, '#1E3A8A');
@@ -159,8 +166,13 @@ export async function drawTripCard(trip: TripView): Promise<Blob | null> {
 
   y -= 90;
   ctx.font = `700 48px ${font}`;
-  ctx.fillStyle = '#fff';
-  const stats = [`${days} วัน`, ...(cities.length > 1 ? [`${cities.length} เมือง`] : []), `${count} โมเมนต์`].join('  ·  ');
+  ctx.fillStyle = theme === 'film' ? '#FAF7F2' : '#fff';
+  const stats = [
+    `${days} วัน`,
+    ...(cities.length > 1 ? [`${cities.length} เมือง`] : []),
+    ...(distanceKm > 0 ? [`${distanceKm.toLocaleString()} กม.`] : []),
+    `${count} โมเมนต์`,
+  ].join('  ·  ');
   ctx.fillText(stats, 80, y);
 
   if (cities.length) {
