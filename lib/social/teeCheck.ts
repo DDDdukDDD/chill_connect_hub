@@ -3,8 +3,12 @@ import { containsContactInfo, containsPrivateContact } from '../contactInfo';
 import { isThaiCoordinate } from '../contentQuality';
 import { meetupTimes } from '../dateUtils';
 import { db } from '../db';
+import { getMasterData } from '../masterDataStore';
 import { MemberAuthError } from '../members/accounts';
 import { areaAt, type PlaceArea } from '../placeArea';
+import { bangkokDay } from './questPlan';
+import { fairDatesProblem, fairDateText, fairDescription, fairLinkProblem, fairOrganizerProblem, fairPriceText, fairProblems, fairTitleProblem, fairVenueTag, readFairDetails } from '../fairForm';
+import { ownUploadFolder } from '../media/ownMedia';
 import { readTeeDetails, TEE_LIMITS, teeDescription, teeExtraProblem, teeMeetingPointProblem, teeMissingAnswer, teeOverviewProblem, teeTitleProblem } from '../teeForm';
 
 /**
@@ -36,14 +40,8 @@ export function refuseContactInfo(event: Partial<EventItem>): void {
   }
 }
 
-/** Where a ตี้ meets: a place of ours brings its own pin; any other needs a pin on land, and its province comes from the pin */
-export async function checkedTeePlace(input: { placeId?: unknown; latitude?: unknown; longitude?: unknown; province?: unknown }): Promise<Pick<EventItem, 'placeId' | 'placeTitle' | 'latitude' | 'longitude' | 'province'>> {
-  const placeId = text(input.placeId, 80);
-  const place = placeId ? await db.findSpotById(placeId) : null;
-  const ours = place && place.publicationStatus !== 'draft' ? place : null;
-  if (ours && isThaiCoordinate(Number(ours.latitude), Number(ours.longitude))) {
-    return { placeId: ours.id, placeTitle: ours.title, latitude: ours.latitude, longitude: ours.longitude, province: ours.province };
-  }
+/** A pin on land in Thailand, with the province it is in. Also for places and อีเวนต์ */
+export async function checkedPin(input: { latitude?: unknown; longitude?: unknown; province?: unknown }): Promise<{ latitude: number; longitude: number; province: string }> {
   const latitude = Number(input.latitude);
   const longitude = Number(input.longitude);
   if (!isThaiCoordinate(latitude, longitude)) return refuse('เลือกสถานที่จากรายการ หรือปักหมุดบนแผนที่ก่อนนะ');
@@ -56,7 +54,21 @@ export async function checkedTeePlace(input: { placeId?: unknown; latitude?: unk
     // The map service is down: the pin is inside Thailand, so the province the form read from it stands
     console.warn('[tee] pin area not checked:', error);
   }
-  return { placeId: ours?.id, placeTitle: ours?.title, latitude: Number(latitude.toFixed(6)), longitude: Number(longitude.toFixed(6)), province: ours?.province ?? area?.province ?? text(input.province, 60) };
+  const province = area?.province ?? text(input.province, 60);
+  if (!province) refuse('อ่านจังหวัดจากหมุดไม่ได้ ลองอีกครั้งนะ');
+  return { latitude: Number(latitude.toFixed(6)), longitude: Number(longitude.toFixed(6)), province };
+}
+
+/** Where a ตี้ meets: a place of ours brings its own pin; any other needs a pin on land, and its province comes from the pin */
+export async function checkedTeePlace(input: { placeId?: unknown; latitude?: unknown; longitude?: unknown; province?: unknown }): Promise<Pick<EventItem, 'placeId' | 'placeTitle' | 'latitude' | 'longitude' | 'province'>> {
+  const placeId = text(input.placeId, 80);
+  const place = placeId ? await db.findSpotById(placeId) : null;
+  const ours = place && place.publicationStatus !== 'draft' ? place : null;
+  if (ours && isThaiCoordinate(Number(ours.latitude), Number(ours.longitude))) {
+    return { placeId: ours.id, placeTitle: ours.title, latitude: ours.latitude, longitude: ours.longitude, province: ours.province };
+  }
+  const pin = await checkedPin(input);
+  return { placeId: ours?.id, placeTitle: ours?.title, ...pin, province: ours?.province ?? pin.province };
 }
 
 /** Checks a new ตี้ from a member and returns the fields the server writes itself */
@@ -93,6 +105,42 @@ export async function prepareTee(event: Record<string, unknown>): Promise<Partia
 
   if (event.locationType === 'online') return { ...written, latitude: undefined, longitude: undefined, placeId: undefined, placeTitle: undefined };
   const place = await checkedTeePlace(event);
-  stop(teeMeetingPointProblem(text(event.meetingPoint, 100), place.placeTitle ?? text(event.location, 200).replace(/\s*\(จุดนัดพบ:.*$/, '')));
+  stop(teeMeetingPointProblem(text(event.meetingPoint, 100), place.placeTitle ?? text(event.location, 200).split('(จุดนัดพบ:')[0].trim()));
   return { ...written, ...place, meetingPoint: text(event.meetingPoint, 100) };
+}
+
+/** Checks a new อีเวนต์ from an approved organizer (lib/fairForm.ts) and returns the fields the server writes itself */
+export async function prepareFair(event: Record<string, unknown>): Promise<Partial<EventItem>> {
+  const stop = (problem: string | null | undefined) => { if (problem) refuse(problem); };
+  const details = readFairDetails(event.fairDetails);
+  if (!details) return refuse('ฟอร์มลงอีเวนต์มีเวอร์ชันใหม่แล้ว โหลดหน้านี้ใหม่แล้วลองอีกครั้งนะ');
+  const link = text(event.externalUrl, 300);
+  const image = text(event.image, 500);
+  stop(fairTitleProblem(text(event.title, 200)));
+  const category = text(event.fairCategory, 60);
+  if (!getMasterData().fairCategories.some((item) => item.active && item.id === category)) refuse('เลือกประเภทงานก่อนนะ');
+  stop(fairOrganizerProblem(text(event.hostName, 80)));
+  // A stock picture says nothing about this อีเวนต์, and a picture on another site can change or go away
+  if (!ownUploadFolder(image)) refuse('อัปโหลดโปสเตอร์หรือรูปของงานก่อนนะ');
+  const dates = fairDatesProblem(details.startDate, details.endDate, bangkokDay());
+  stop(dates.startDate ?? dates.endDate);
+  Object.values(fairProblems(details)).forEach(stop);
+  stop(fairLinkProblem(link));
+  const place = text(event.location, 100);
+  if (place.length < 3) refuse('เลือกสถานที่จัดงานก่อนนะ');
+  const { latitude, longitude, province } = await checkedPin(event);
+  const itinerary = (Array.isArray(event.itinerary) ? event.itinerary : [])
+    .map((row: { time?: unknown; title?: unknown } | null) => ({ time: text(row?.time, 5), title: text(row?.title, 80) }))
+    .filter((row) => CLOCK.test(row.time) && row.title)
+    .slice(0, 8);
+  return {
+    description: fairDescription(details),
+    price: fairPriceText(details),
+    date: fairDateText(details.startDate, details.endDate),
+    time: `${details.openTime} - ${details.closeTime} น.`,
+    location: [place, details.hall].filter(Boolean).join(' · '),
+    venueTag: fairVenueTag(place),
+    externalUrl: link,
+    itinerary, latitude, longitude, province,
+  };
 }

@@ -1,6 +1,9 @@
 'use client';
 
 import { TEE_LIMITS } from '@/lib/teeForm';
+import { FAIR_LIMITS } from '@/lib/fairForm';
+import { QUEST_LIMITS, questObjectiveMin, questStepsMin } from '@/lib/questForm';
+import { SPOT_LIMITS } from '@/lib/spotForm';
 import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { AdminPageHeader, AdminBadge } from './AdminUI';
@@ -415,7 +418,7 @@ const TOPICS: Topic[] = [
     title: 'ตั้งตี้: ด่านคุณภาพ',
     summary: 'ตี้ที่ไม่ถึงมาตรฐานส่งไม่ได้ ทีมงานไม่ต้องตามแก้ให้ (เจ้าของ 4 ธ.ค. 2569)',
     updated: '4 ธ.ค. 2569 · BE-530',
-    files: ['lib/teeForm.ts', 'lib/social/teeCheck.ts', 'lib/placeArea.ts', 'lib/contactInfo.ts', 'components/create/TeeSteps.tsx', 'components/create/TeePlaceField.tsx'],
+    files: ['lib/teeForm.ts', 'lib/formText.ts', 'lib/social/teeCheck.ts', 'lib/placeArea.ts', 'lib/contactInfo.ts', 'components/create/TeeSteps.tsx', 'components/create/TeePlaceField.tsx'],
     body: (
       <>
         <H>ต้องมีครบจึงส่งได้</H>
@@ -435,6 +438,43 @@ const TOPICS: Topic[] = [
             'ตั้งได้วันละ 10 รายการ นับเฉพาะที่ผ่านด่านแล้ว ครั้งที่ถูกตีกลับไม่นับ',
           ]}
         />
+      </>
+    ),
+  },
+  {
+    id: 'other-forms-standard',
+    title: 'ส่งที่เที่ยว อีเวนต์ ชาเลนจ์: ด่านคุณภาพ',
+    summary: 'ระบบวางมาตรฐานเหมือนตี้ ทีมงานตรวจว่าจริงและปลอดภัยอย่างเดียว ไม่ต้องหารูปหรือเขียนเพิ่มให้ (เจ้าของ 4 ธ.ค. 2569)',
+    updated: '4 ธ.ค. 2569 · BE-532',
+    files: ['lib/formText.ts', 'lib/spotForm.ts', 'lib/fairForm.ts', 'lib/questForm.ts', 'lib/members/submissions.ts', 'lib/social/teeCheck.ts', 'components/create/SpotSteps.tsx', 'components/create/FairSteps.tsx', 'components/create/QuestSteps.tsx'],
+    body: (
+      <>
+        <H>ที่เที่ยว</H>
+        <List
+          items={[
+            `รูปที่ถ่ายเองและอัปโหลดในฟอร์ม 1 ถึง ${SPOT_LIMITS.photosMax} รูป ด้านสั้นอย่างน้อย 600 พิกเซล ไม่มีรูปสำเร็จให้เลือก · เล่าอย่างน้อย ${SPOT_LIMITS.storyMin} ตัวอักษร · สิ่งที่ห้ามพลาด ${SPOT_LIMITS.highlightsMin} อย่าง · เหมาะกับใคร`,
+            'หมุดบนแผนที่ในไทย (จังหวัดอ่านจากหมุด) · วันและเวลาเปิดที่ระบบอ่านได้ · ค่าใช้จ่าย',
+            'ชื่อซ้ำในจังหวัดเดียวกัน หรือชื่อคล้ายกันในระยะราว 100 เมตร ส่งไม่ได้',
+          ]}
+        />
+        <H>อีเวนต์ (เฉพาะผู้จัดงานที่อนุมัติแล้ว)</H>
+        <List
+          items={[
+            `โปสเตอร์หรือรูปของงานที่อัปโหลดเอง · เล่าอย่างน้อย ${FAIR_LIMITS.storyMin} ตัวอักษร · ไฮไลต์ ${FAIR_LIMITS.highlightsMin} อย่าง · ราคาบัตรแต่ละแบบ · เวลาเปิดและปิด`,
+            'ลิงก์เว็บหรือเพจของงาน ไม่รับลิงก์ย่อ ฟอร์ม หรือลิงก์แชต',
+            `เริ่มอย่างน้อย ${FAIR_LIMITS.daysBefore} วันข้างหน้า และไม่เกิน 1 ปี`,
+          ]}
+        />
+        <H>ชาเลนจ์ของสมาชิก</H>
+        <List
+          items={[
+            `สาธารณะ: เหตุผลที่น่าทำอย่างน้อย ${questObjectiveMin('public')} ตัวอักษร และวิธีทำ ${questStepsMin('public')} ข้อ · ส่วนตัวหรือกลุ่มเพื่อน: ${questObjectiveMin('me')} ตัวอักษร และ ${questStepsMin('me')} ข้อ`,
+            `เฉลี่ยไม่เกินวันละ ${QUEST_LIMITS.perDay} ครั้งของช่วงที่เปิด`,
+            'นับจากโพสต์ที่ทำในหน้าชาเลนจ์เอง ทุกแบบ ทีมงานไม่ต้องตั้งตัวนับ · ให้เหรียญอย่างเดียว ทีมงานเพิ่ม XP ได้ตอนตรวจ',
+          ]}
+        />
+        <H>เหมือนกันทุกแบบ</H>
+        <List items={['พิมพ์ซ้ำให้พ้นช่อง เบอร์โทร ไอดีไลน์ หรือลิงก์ในข้อความ ส่งไม่ได้ พร้อมบอกเหตุผลข้างช่อง', 'ส่งได้วันละ 10 รายการต่อแบบ นับเฉพาะที่ผ่านด่าน']} />
       </>
     ),
   },

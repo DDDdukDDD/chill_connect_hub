@@ -20,6 +20,18 @@ Item template:
 
 ---
 
+### BE-532 · The forms for places, อีเวนต์ and challenges hold the standard too (owner 2026-12-04)
+- **What changed:**
+  - **The rules** are in `lib/spotForm.ts`, `lib/fairForm.ts` and `lib/questForm.ts` (shared helpers in `lib/formText.ts`, which `lib/teeForm.ts` uses too), checked in the form and again on the server. The server writes the description, hours, price and dates from the answers and reads the province from the pin. See API.md.
+  - **Places:** the member's own photos only, opening days and times tapped (the code can read them), highlights, who it suits. Names we already have are shown to open, not to send again.
+  - **อีเวนต์:** an uploaded poster, tickets per kind, the official link, the big halls in one tap. The map on the page opens at the pin.
+  - **Challenges:** one step and a preview; an idea fills all of it. A public one now arrives counting posts from its own page; before it had nothing to count and staff had to finish it.
+  - **Challenge page:** "ทำแบบนี้" (the steps) where posts count, the maker's name as organizer, and the medal instead of "+0 XP" here, on the tiles and in My Hub.
+  - **Review queue:** members' own come first, the longest wait on top (a member's place used to lie among thousands of imported drafts), with the photos and words of a place and what a challenge counts.
+  - **CodeQL:** stripping tags from member text runs in linear time (`<[^<>]+>`). Use that form on any text people type.
+- **What to do about it:** a form opened before the deploy is told to reload when it sends. Staff's forms have the same steps. Tested in Chrome as a phone, not on a real iPhone.
+- No migration.
+
 ### BE-531 · Review of the tester's memory themes and highlight clip (owner 2026-12-04)
 - **Merged from `origin/tester`** (fe81a24, 27cf41f, written there at the owner's request): three looks for a memory (`theme`), a jump list of days, the distance on the route, hiding burst shots, and a 9:16 highlight clip made in the browser (`components/trips/storyVideo.ts`).
 - **Fixed in review:**
@@ -38,7 +50,7 @@ Item template:
   - **Price:** "ต่างคนต่างจ่าย ประมาณ 80-150 บาท" shows ฿80 - ฿150 on the card (`lib/priceUtils.ts`).
   - **Bugs:** a challenge with our own cover was refused; ตี้ and อีเวนต์ had no contact check; "9:00" became 90:0 and a two-digit year was refused; opening hours the code could not read counted as open (`lib/openHours.ts`, now "ไม่ระบุ"); the last button said staff review when it publishes at once.
   - **Shared fields** `DateInput`, `TimeInput`, `Field`, `Chip`, `Segmented` moved from `CreateEventModal` to `components/create/fields.tsx`. Covers under 600 px on the short side are refused for every type.
-- **What to do about it:** a form opened before the deploy is told to reload when it sends. The forms for places, อีเวนต์ and challenges keep their old steps until the owner has tried this one.
+- **What to do about it:** a form opened before the deploy is told to reload when it sends. The other three forms followed in BE-532.
 - No migration.
 
 ### BE-529 · The Reel: one member's clips to the left; the swipe to the grid on Home catches (owner 2026-12-04)

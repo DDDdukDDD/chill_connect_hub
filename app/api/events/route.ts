@@ -12,7 +12,7 @@ import { MemberAuthError } from '@/lib/members/accounts';
 import { guardOrganizer } from '@/lib/members/submissions';
 import { BANNED_KEYWORDS, editTee } from '@/lib/social/editTee';
 import { prepareSpotTrip } from '@/lib/social/spotTrips';
-import { prepareTee, refuseContactInfo } from '@/lib/social/teeCheck';
+import { prepareFair, prepareTee, refuseContactInfo } from '@/lib/social/teeCheck';
 import { withNextDate } from '@/lib/social/recurring';
 import type { EventItem } from '@/data/mockData';
 import { checkedEventCategories } from '@/lib/eventCategories';
@@ -283,12 +283,13 @@ export async function POST(req: Request) {
       }
     }
 
-    // A member's ตี้ meets the standard of the form or is not saved (owner 2026-12-04); the server writes its description
+    // A member's ตี้ or อีเวนต์ meets the standard of the form or is not saved (owner 2026-12-04); the server writes its description
     // and reads its province from the pin. Phone numbers and LINE ids are refused in อีเวนต์ and trips too
     let teeFields: Partial<EventItem> = {};
     if (!isAdmin) {
       try {
-        if (!isPublicVenue && !eventData.spotId) teeFields = await prepareTee(eventData);
+        if (isPublicVenue) teeFields = await prepareFair(eventData);
+        else if (!eventData.spotId) teeFields = await prepareTee(eventData);
         if (BANNED_KEYWORDS.some((word) => (teeFields.description ?? '').toLowerCase().includes(word))) throw new MemberAuthError('ขออภัย ตรวจพบข้อความที่ไม่สอดคล้องกับข้อกำหนดความปลอดภัยของคอมมูนิตี้', 400);
         refuseContactInfo({ ...eventData, ...teeFields });
       } catch (error) {
@@ -297,6 +298,7 @@ export async function POST(req: Request) {
       }
     }
     delete eventData.teeDetails;
+    delete eventData.fairDetails;
     // At most 10 ตี้/อีเวนต์ a day (API audit round 2, 2026-11-12). Counted here, so one sent back to be fixed is not one of the ten
     if (member) {
       if (await isRateLimited(`event-create:${member.id}`, 10, 24 * 60 * 60 * 1000)) return NextResponse.json({ success: false, message: 'สร้างได้วันละ 10 รายการ ลองใหม่พรุ่งนี้นะ' }, { status: 429 });

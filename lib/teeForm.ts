@@ -1,4 +1,5 @@
 import { containsContactInfo } from './contactInfo';
+import { bullets, isFiller, lineProblem, lines, paragraphs, section, squeezed as squeeze, storyProblem, titleProblem } from './formText';
 
 /**
  * What a ตี้ must say before it can be sent (owner 2026-12-04: the system holds the standard, staff do not finish
@@ -64,42 +65,13 @@ const ANY_QUESTIONS: TeeQuestion[] = [
 ];
 export const teeQuestions = (category: string | undefined): TeeQuestion[] => QUESTIONS[category ?? ''] ?? ANY_QUESTIONS;
 
-const squeeze = (text: string) => text.replace(/\s+/g, ' ').trim();
-/** Letters as a reader counts them: Thai vowels and tone marks above or below a letter are not extra ones */
-export const letters = (text: string) => squeeze(text).replace(/[ัิ-ฺ็-๎\s]/g, '').length;
-
-/** Text typed only to get past the box: one letter held down, the same word again and again, or almost no different letters */
-export function isFiller(text: string): boolean {
-  const clean = squeeze(text);
-  if (!clean) return false;
-  if (/(.)\1{4,}/u.test(clean) || /(.{2,15}?)\s*(?:\1\s*){3,}/u.test(clean)) return true;
-  // No Thai or English letters at all
-  if (!/[ก-ฮa-z]/i.test(clean)) return true;
-  return letters(clean) >= 20 && new Set(clean.replace(/\s/g, '')).size < 8;
-}
-
-const FILLER = 'เหมือนพิมพ์ซ้ำๆ ลองเล่าเป็นประโยคให้คนอ่านเข้าใจนะ';
 const CONTACT = 'ห้ามใส่เบอร์โทร ไลน์ หรือลิงก์ คุยกันในแชตกลุ่มของตี้ได้เลย';
-const EMOJI = /\p{Extended_Pictographic}/u;
 
-export function teeTitleProblem(title: string): string | null {
-  const clean = squeeze(title);
-  if (clean.length < 5) return 'ตั้งชื่ออย่างน้อย 5 ตัวอักษร';
-  if (clean.length > TEE_LIMITS.titleMax) return `ชื่อยาวไป ใช้ไม่เกิน ${TEE_LIMITS.titleMax} ตัวอักษร`;
-  if (EMOJI.test(clean)) return 'เอาอีโมจิออกจากชื่อก่อนนะ';
-  if (isFiller(clean)) return 'ตั้งชื่อที่บอกว่าจะไปทำอะไรกัน เช่น วิ่งเช้าสวนเบญจกิติ';
-  if (containsContactInfo(clean)) return CONTACT;
-  return null;
-}
+export const teeTitleProblem = (title: string): string | null =>
+  titleProblem(title, { max: TEE_LIMITS.titleMax, example: 'ตั้งชื่อที่บอกว่าจะไปทำอะไรกัน เช่น วิ่งเช้าสวนเบญจกิติ', contact: CONTACT });
 
-export function teeOverviewProblem(overview: string): string | null {
-  const count = letters(overview);
-  if (count === 0) return 'เล่าให้ฟังหน่อยว่าไปทำอะไรกัน';
-  if (isFiller(overview)) return FILLER;
-  if (count < TEE_LIMITS.overviewMin) return `เล่าเพิ่มอีกนิด อีก ${TEE_LIMITS.overviewMin - count} ตัวอักษร เช่น เริ่มยังไง บรรยากาศแบบไหน จบที่ไหน`;
-  if (containsContactInfo(overview)) return CONTACT;
-  return null;
-}
+export const teeOverviewProblem = (overview: string): string | null =>
+  storyProblem(overview, { min: TEE_LIMITS.overviewMin, ask: 'เล่าให้ฟังหน่อยว่าไปทำอะไรกัน', more: 'เริ่มยังไง บรรยากาศแบบไหน จบที่ไหน', contact: CONTACT });
 
 export function teeMeetingPointProblem(meetingPoint: string, place: string): string | null {
   const clean = squeeze(meetingPoint);
@@ -109,24 +81,14 @@ export function teeMeetingPointProblem(meetingPoint: string, place: string): str
 }
 
 /** An optional line: empty is fine, filler and contact details are not */
-export function teeExtraProblem(text: string): string | null {
-  if (!text.trim()) return null;
-  if (isFiller(text)) return FILLER;
-  return containsContactInfo(text) ? CONTACT : null;
-}
+export const teeExtraProblem = (text: string): string | null => lineProblem(text, CONTACT);
 
 /** The first question of the category without an answer, or with one that is not on its list */
 export const teeMissingAnswer = (category: string | undefined, answers: Record<string, string>): TeeQuestion | undefined =>
   teeQuestions(category).find((question) => !question.options.includes(answers[question.id]));
 
-const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const lines = (text: string) => text.split('\n').map(squeeze).filter(Boolean);
-const paragraphs = (text: string) => lines(text).map((line) => `<p>${escapeHtml(line)}</p>`).join('');
-const bullets = (items: string[]) => `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`;
-
 /** The description of the ตี้ page, as the rich text `renderDescriptionContent` shows */
 export function teeDescription(details: TeeDetails, category: string | undefined): string {
-  const section = (title: string, body: string) => (body && body !== '<ul></ul>' ? `<p><strong>${title}</strong></p>${body}` : '');
   const answered = teeQuestions(category).filter((question) => details.answers[question.id]).map((question) => `${question.label}: ${details.answers[question.id]}`);
   return [
     paragraphs(details.overview),

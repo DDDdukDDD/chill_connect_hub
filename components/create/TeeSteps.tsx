@@ -1,15 +1,15 @@
 'use client';
 
 import React, { useId, useState } from 'react';
-import { CalendarDays, CalendarX, Check, Clock, MapPin, Plus, Trash2, Users, Video, Wallet } from 'lucide-react';
+import { CalendarDays, CalendarX, Clock, MapPin, Plus, Users, Video, Wallet } from 'lucide-react';
 import type { Form } from '@/components/CreateEventModal';
 import { DetailTable, ItineraryList } from '@/components/detail/DetailHero';
-import { PosterPhoto } from '@/components/PosterPhoto';
 import { renderDescriptionContent } from '@/components/RichTextEditor';
 import type { DayOfWeek } from '@/data/mockData';
 import { formatThaiDateBE } from '@/lib/dateUtils';
-import { letters, TEE_LIMITS, teeDescription, teeQuestions } from '@/lib/teeForm';
-import { Chip, DateInput, Field, inputClass, Segmented, TimeInput } from './fields';
+import { TEE_LIMITS, teeDescription, teeQuestions } from '@/lib/teeForm';
+import { Chip, DateInput, Field, inputClass, Segmented } from './fields';
+import { PagePreview, quiet, ScheduleField, StoryField } from './pieces';
 import { TeePlaceField, type TeePlace } from './TeePlaceField';
 import { addMinutes, bringOptions, COST_MODES, exampleOf, minutesBetween, scheduleFrame, startTimes, suitsOf, teeDetailsOf, teePrice, type TeeErrors } from './teeState';
 
@@ -40,8 +40,6 @@ const WEEKDAY = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 const AGES = ['18-25 ปี', '20-30 ปี', '25-35 ปี', '30-45 ปี', '45 ปีขึ้นไป'];
 const QUARTERS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
 const LENGTHS = [60, 120, 180, 240];
-const quiet = 'inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer whitespace-nowrap';
-/** A list that looks like one more chip, and like a chosen one when it holds the answer. 16 px on phones so iPhone does not zoom */
 const pillSelect = (on: boolean) =>
   `h-11 pl-3.5 pr-2 rounded-full border text-base sm:text-sm font-bold cursor-pointer ${on ? 'bg-blue-50 border-[#2563EB] text-[#1D4ED8]' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`;
 
@@ -205,9 +203,6 @@ export function TeeStory({ form, patch, errors }: TeeStepProps) {
   const [bring, setBring] = useState('');
   const online = form.locationType === 'online';
   const example = exampleOf(form.lifestyleCategory);
-  const count = letters(form.description);
-  const enough = count >= TEE_LIMITS.overviewMin;
-  const setRow = (index: number, next: Partial<{ time: string; title: string }>) => patch({ itinerary: form.itinerary.map((row, i) => (i === index ? { ...row, ...next } : row)) });
   const addBring = () => {
     const item = bring.trim();
     if (item && !form.whatToBring.includes(item)) patch({ whatToBring: [...form.whatToBring, item].slice(0, 8) });
@@ -221,14 +216,8 @@ export function TeeStory({ form, patch, errors }: TeeStepProps) {
 
   return (
     <>
-      <Field label="ไปทำอะไรกันบ้าง" htmlFor={`${uid}-what`} error={errors.description}>
-        <textarea id={`${uid}-what`} rows={5} value={form.description} maxLength={TEE_LIMITS.overviewMax} onChange={(e) => patch({ description: e.target.value })} placeholder="เริ่มยังไง ทำอะไรด้วยกัน บรรยากาศแบบไหน จบที่ไหน" className={inputClass(Boolean(errors.description))} />
-        {!errors.description && (
-          <p className={`mt-1.5 text-xs font-medium ${enough ? 'text-[#3F6B4C]' : 'text-slate-600'}`}>
-            {enough ? 'ยาวพอแล้ว อ่านอีกรอบว่าคนที่ไม่รู้จักคุณเห็นภาพไหม' : count === 0 ? 'เล่าสัก 2-3 ประโยค เหมือนชวนเพื่อนในแชต' : `เล่าเพิ่มอีกนิด อีก ${TEE_LIMITS.overviewMin - count} ตัวอักษร`}
-          </p>
-        )}
-      </Field>
+      <StoryField label="ไปทำอะไรกันบ้าง" value={form.description} onChange={(description) => patch({ description })} error={errors.description} min={TEE_LIMITS.overviewMin} max={TEE_LIMITS.overviewMax}
+        placeholder="เริ่มยังไง ทำอะไรด้วยกัน บรรยากาศแบบไหน จบที่ไหน" start="เล่าสัก 2-3 ประโยค เหมือนชวนเพื่อนในแชต" />
       {example && form.description !== example.overview && (
         <details className="!mt-1">
           <summary className="inline-flex items-center min-h-11 text-sm font-bold text-[#2563EB] hover:underline cursor-pointer list-none [&::-webkit-details-marker]:hidden">ดูตัวอย่างของหมวดนี้</summary>
@@ -282,33 +271,11 @@ export function TeeStory({ form, patch, errors }: TeeStepProps) {
         </div>
       </Field>
 
-      <Field label="กำหนดการ" optional error={errors.itinerary} hint={form.itinerary.length ? 'ช่วงที่ไม่ได้เขียนจะไม่แสดงในหน้าตี้' : 'ช่วงไหนทำอะไร คนจะวางแผนมาได้ง่ายขึ้น'}>
-        <div className="space-y-2">
-          {form.itinerary.map((row, index) => (
-            <div key={index} className="flex gap-2">
-              <div className="w-24 shrink-0">
-                <TimeInput ariaLabel={`เวลาของช่วงที่ ${index + 1}`} value={row.time} bad={Boolean(errors.itinerary) && Boolean(row.title.trim()) && !row.time} onChange={(time) => setRow(index, { time })} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <input aria-label={`สิ่งที่ทำในช่วงที่ ${index + 1}`} value={row.title} maxLength={80} onChange={(e) => setRow(index, { title: e.target.value })} placeholder="ช่วงนี้ทำอะไร" className={inputClass()} />
-              </div>
-              <button type="button" aria-label={`ลบช่วงที่ ${index + 1}`} onClick={() => patch({ itinerary: form.itinerary.filter((_, i) => i !== index) })} className="w-11 shrink-0 rounded-2xl text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
-                <Trash2 className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-          <div className="flex flex-wrap gap-2">
-            {form.itinerary.length === 0 && form.startTime && form.endTime && (
-              <button type="button" onClick={() => patch({ itinerary: scheduleFrame(form.lifestyleCategory, form.startTime, form.endTime) })} className={quiet}>วางช่วงเวลาให้</button>
-            )}
-            {form.itinerary.length < 8 && (
-              <button type="button" onClick={() => patch({ itinerary: [...form.itinerary, { time: form.itinerary.length ? '' : form.startTime, title: '' }] })} className={quiet}>
-                <Plus className="w-4 h-4" aria-hidden="true" /> เพิ่มช่วงเวลา
-              </button>
-            )}
-          </div>
-        </div>
-      </Field>
+      <ScheduleField rows={form.itinerary} onChange={(itinerary) => patch({ itinerary })} error={errors.itinerary} firstTime={form.startTime} hint={form.itinerary.length ? 'ช่วงที่ไม่ได้เขียนจะไม่แสดงในหน้าตี้' : 'ช่วงไหนทำอะไร คนจะวางแผนมาได้ง่ายขึ้น'}>
+        {form.itinerary.length === 0 && form.startTime && form.endTime && (
+          <button type="button" onClick={() => patch({ itinerary: scheduleFrame(form.lifestyleCategory, form.startTime, form.endTime) })} className={quiet}>วางช่วงเวลาให้</button>
+        )}
+      </ScheduleField>
 
       {!online && (
         <Field label="ของที่ต้องเตรียม" optional error={errors.whatToBring}>
@@ -362,7 +329,6 @@ export function TeeStory({ form, patch, errors }: TeeStepProps) {
 /* ---------- the page others will see ---------- */
 
 export function TeeReview({ form, dateText, hostName, platform, isOwnPhoto, goTo }: { form: Form; dateText: string; hostName: string; platform: string; isOwnPhoto: boolean; goTo: (step: number) => void }) {
-  const [open, setOpen] = useState(false);
   const online = form.locationType === 'online';
   const itinerary = form.itinerary.filter((row) => row.title.trim() && row.time);
   const facts = [
@@ -375,78 +341,40 @@ export function TeeReview({ form, dateText, hostName, platform, isOwnPhoto, goTo
     { icon: Users, text: `รับ ${form.maxParticipants} คน` },
     { icon: CalendarX, text: CANCEL_OPTIONS.find((option) => option.id === form.cancellationPolicy)?.label ?? '' },
   ];
-  // Not needed to send, but people decide by them
-  const missing = [
-    !isOwnPhoto && { text: 'รูปที่คุณถ่ายเอง', step: 0 },
-    !online && !form.transportation.trim() && { text: 'มายังไง', step: 1 },
-    itinerary.length < 2 && { text: 'กำหนดการ', step: 2 },
-    !form.takeaway.trim() && { text: 'มาแล้วจะได้อะไรกลับไป', step: 2 },
-  ].filter((item): item is { text: string; step: number } => Boolean(item));
-
   return (
-    <>
-      <article className="rounded-3xl border border-slate-200 overflow-hidden" aria-label="หน้าตี้ที่คนอื่นจะเห็น">
-        <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden"><PosterPhoto src={form.image} posterFrom={1.1} alt="" /></div>
-        <div className="p-5 space-y-4">
-          <div>
-            <h3 className="text-xl font-bold text-slate-900 leading-snug break-words">{form.title.trim()}</h3>
-            <p className="mt-0.5 text-sm font-medium text-slate-600">ตั้งโดย {hostName}</p>
-          </div>
-          <ul className="space-y-2">
-            {facts.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-start gap-3 text-sm font-medium text-slate-800">
-                <Icon className="mt-0.5 w-[18px] h-[18px] shrink-0 text-[#C2410C]" aria-hidden="true" />
-                {text}
-              </li>
-            ))}
-          </ul>
-          <div className={`relative ${open ? '' : 'max-h-40 overflow-hidden'}`}>
-            <div className="space-y-8" inert={!open}>
-              <div className="text-sm">{renderDescriptionContent(teeDescription(teeDetailsOf(form), form.lifestyleCategory))}</div>
-              <ItineraryList items={itinerary} meetingPoint={online ? undefined : form.meetingPoint.trim()} />
-              <DetailTable
-                title="สิ่งที่ควรทราบ"
-                rows={[
-                  {
-                    label: 'เหมาะกับ',
-                    value: [
-                      form.targetGender === 'female_only' ? 'เฉพาะผู้หญิง' : form.targetGender === 'male_only' ? 'เฉพาะผู้ชาย' : 'ทุกเพศ',
-                      form.targetAge ? `อายุ ${form.targetAge}` : 'ทุกวัย',
-                      ...suitsOf(form),
-                    ].join(' · '),
-                  },
-                  { label: 'ของที่ต้องเตรียม', value: online ? '' : form.whatToBring.join(' · ') },
-                  { label: 'การเดินทาง', value: online ? '' : form.transportation.trim() },
-                ]}
-              />
-            </div>
-            {!open && <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white to-transparent" aria-hidden="true" />}
-          </div>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${quiet} w-full`}>{open ? 'ย่อลง' : 'ดูทั้งหน้า'}</button>
-        </div>
-      </article>
-
-      <nav aria-label="กลับไปแก้" className="flex flex-wrap gap-2">
-        {['แก้ชื่อและรูป', 'แก้วันและที่นัด', 'แก้เรื่องเล่า'].map((label, step) => <button key={label} type="button" onClick={() => goTo(step)} className={quiet}>{label}</button>)}
-      </nav>
-
-      <section className="rounded-2xl bg-slate-50 px-4 py-3">
-        {missing.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm font-bold text-[#3F6B4C]"><Check className="w-5 h-5" aria-hidden="true" /> ครบทุกอย่างที่คนใช้ตัดสินใจแล้ว</p>
-        ) : (
-          <>
-            <h3 className="text-sm font-bold text-slate-900">ส่งได้แล้ว เพิ่มอีกนิดจะน่าไปกว่านี้</h3>
-            <ul className="divide-y divide-slate-200">
-              {missing.map((item) => (
-                <li key={item.text} className="flex items-center justify-between gap-3 text-sm font-medium text-slate-700">
-                  {item.text}
-                  <button type="button" aria-label={`เพิ่ม${item.text}`} onClick={() => goTo(item.step)} className="min-h-11 px-2 font-bold text-[#2563EB] hover:underline cursor-pointer">เพิ่ม</button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
-    </>
+    <PagePreview
+      label="หน้าตี้ที่คนอื่นจะเห็น"
+      image={form.image}
+      title={form.title.trim()}
+      byline={`ตั้งโดย ${hostName}`}
+      facts={facts}
+      iconClass="text-[#C2410C]"
+      edits={['แก้ชื่อและรูป', 'แก้วันและที่นัด', 'แก้เรื่องเล่า']}
+      missing={[
+        !isOwnPhoto && { text: 'รูปที่คุณถ่ายเอง', step: 0 },
+        !online && !form.transportation.trim() && { text: 'มายังไง', step: 1 },
+        itinerary.length < 2 && { text: 'กำหนดการ', step: 2 },
+        !form.takeaway.trim() && { text: 'มาแล้วจะได้อะไรกลับไป', step: 2 },
+      ]}
+      goTo={goTo}
+    >
+      <div className="text-sm">{renderDescriptionContent(teeDescription(teeDetailsOf(form), form.lifestyleCategory))}</div>
+      <ItineraryList items={itinerary} meetingPoint={online ? undefined : form.meetingPoint.trim()} />
+      <DetailTable
+        title="สิ่งที่ควรทราบ"
+        rows={[
+          {
+            label: 'เหมาะกับ',
+            value: [
+              form.targetGender === 'female_only' ? 'เฉพาะผู้หญิง' : form.targetGender === 'male_only' ? 'เฉพาะผู้ชาย' : 'ทุกเพศ',
+              form.targetAge ? `อายุ ${form.targetAge}` : 'ทุกวัย',
+              ...suitsOf(form),
+            ].join(' · '),
+          },
+          { label: 'ของที่ต้องเตรียม', value: online ? '' : form.whatToBring.join(' · ') },
+          { label: 'การเดินทาง', value: online ? '' : form.transportation.trim() },
+        ]}
+      />
+    </PagePreview>
   );
 }

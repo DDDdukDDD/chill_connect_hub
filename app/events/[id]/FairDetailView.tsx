@@ -451,6 +451,9 @@ export default function FairDetailPage({
   const origin = eventData ? eventOrigin(eventData) : 'sample';
   const isSample = origin === 'sample';
 
+  // The organizer's pin when there is one (BE-532); a name alone can open another place
+  const mapQuery = eventData?.latitude != null && eventData.longitude != null ? `${eventData.latitude},${eventData.longitude}` : encodeURIComponent(eventData?.location ?? '');
+
   // Hall & Transit breakdown
   const { publicTransitText, parkingText, venueOrganizerName, officialWebsiteUrl } = useMemo(() => {
     if (!eventData) return { publicTransitText: '', parkingText: '', venueOrganizerName: '', officialWebsiteUrl: null };
@@ -819,7 +822,7 @@ export default function FairDetailPage({
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">สถานที่จัดงาน</h2>
                 <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(eventData.location)}`}
+                  href={`https://www.google.com/maps/search/?api=1&query=${mapQuery}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline shrink-0"
@@ -831,7 +834,7 @@ export default function FairDetailPage({
               <div className="relative w-full h-60 sm:h-72 rounded-3xl overflow-hidden bg-slate-100">
                 <iframe
                   title={`Google Map - ${cleanText(eventData.title)}`}
-                  src={`https://maps.google.com/maps?q=${encodeURIComponent(eventData.location)}&hl=th&z=15&output=embed`}
+                  src={`https://maps.google.com/maps?q=${mapQuery}&hl=th&z=15&output=embed`}
                   className="w-full h-full border-0"
                   loading="lazy"
                   allowFullScreen

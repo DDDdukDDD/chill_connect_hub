@@ -62,7 +62,9 @@ function ChallengeRow({ quest, on, isJoined, mine }: RowProps) {
         <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug line-clamp-2 sm:line-clamp-1 group-hover:underline" title={quest.title}>{quest.title}</h3>
         <p className="text-xs text-slate-600 truncate" title={quest.targetGoal}>{quest.targetGoal}</p>
         <p className="mt-1 flex items-center gap-1.5 text-xs min-w-0">
-          {quest.rule ? (
+          {quest.rule && !quest.rewardPoints ? (
+            <span className="shrink-0 px-2 py-px rounded-full bg-[#F5F3FF] text-[#5B21B6] font-bold">เหรียญ {quest.badgeLabel}</span>
+          ) : quest.rule ? (
             <span className="shrink-0 px-2 py-px rounded-full bg-[#7C3AED] text-white font-bold tabular-nums">+{(quest.rewardPoints ?? 0).toLocaleString()} XP</span>
           ) : (
             <span className="shrink-0 px-2 py-px rounded-full bg-slate-100 text-slate-600 font-bold">บันทึกเอง</span>

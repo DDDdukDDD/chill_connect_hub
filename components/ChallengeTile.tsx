@@ -108,7 +108,8 @@ export function ChallengeTile({ quest, index, reason, mine, isJoined = false, sh
         {isEnded ? (
           <span className="absolute -top-2.5 -left-1.5 inline-flex items-center rounded-full bg-slate-200 text-slate-700 px-2.5 py-1 text-xs font-bold shadow-md">จบแล้ว</span>
         ) : (
-          quest.rule && (
+          // No sticker without points: a member's challenge gives a medal only
+          quest.rule && (quest.rewardPoints ?? 0) > 0 && (
             <span className={`absolute -top-2.5 -left-1.5 ${XP_TILTS[index % XP_TILTS.length]} inline-flex items-center gap-0.5 rounded-full bg-[#7C3AED] text-white px-2.5 py-1 text-xs font-bold shadow-md tabular-nums`}>
               <Zap className="w-3 h-3 fill-current" aria-hidden="true" />+{(quest.rewardPoints ?? 0).toLocaleString()}
             </span>
