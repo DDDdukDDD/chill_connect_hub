@@ -7,7 +7,7 @@ import { breadcrumbJsonLd, jsonLdHtml, momentJsonLd } from '@/lib/structuredData
 import { MomentDetailView } from '@/components/moments/MomentDetailView';
 import { momentTargetHref, momentTitle } from '@/components/moments/momentTargets';
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ full?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ full?: string; by?: string }> };
 
 const getMoment = cache(async (id: string) => {
   return findPublicMoment(id);
@@ -35,6 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 // Public: the photos, caption, place and comments are in the server HTML; the member's likes and saves load in the browser
 export default async function MomentPage({ params, searchParams }: Props) {
+  const { full, by } = await searchParams;
   const moment = await getMoment(decodeURIComponent((await params).id));
   if (!moment) notFound();
   const path = `/moments/${encodeURIComponent(moment.id)}`;
@@ -52,7 +53,7 @@ export default async function MomentPage({ params, searchParams }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLdHtml(breadcrumbJsonLd([{ name: 'โมเมนต์', path: '/moments' }, { name: pageTitle(moment.caption, '', moment.userName), path }]))}
       />
-      <MomentDetailView initialMoment={moment} openFullScreen={(await searchParams).full === '1'} />
+      <MomentDetailView initialMoment={moment} openFullScreen={full === '1'} authorOnly={by === '1'} />
     </>
   );
 }

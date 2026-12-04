@@ -85,7 +85,12 @@ interface MomentThumb {
   id: string;
   image: string;
   caption: string;
+  /** Opens as a Reel that stays with this member's clips */
+  isClip?: boolean;
 }
+/** A post as the answer of /api/moments gives it */
+type MomentRow = { id: string; images: string[]; caption: string; video?: unknown };
+const toThumb = (m: MomentRow): MomentThumb => ({ id: m.id, image: m.images[0], caption: m.caption, isClip: Boolean(m.video) });
 
 const GENDER_LABELS: Record<NonNullable<MemberPreferences['gender']>, string> = { female: 'หญิง', male: 'ชาย', lgbtq: 'LGBTQ+' };
 const HOST_KIND_LABELS: Record<HostApplication['kind'], string> = { host: 'เปิดตี้', venue: 'ร้านหรือพื้นที่', organizer: 'ผู้จัดงานหรือแบรนด์' };
@@ -638,9 +643,8 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     if (!isAuthReady) return;
     let active = true;
     const load = async () => {
-      type MomentsAnswer = { moments: { id: string; images: string[]; caption: string }[]; pagination?: { totalCount: number } };
-      const toThumbs = (json: { moments?: { id: string; images: string[]; caption: string }[] } | null) =>
-        (json?.moments ?? []).filter((m) => m.images?.[0]).map((m) => ({ id: m.id, image: m.images[0], caption: m.caption }));
+      type MomentsAnswer = { moments: MomentRow[]; pagination?: { totalCount: number } };
+      const toThumbs = (json: { moments?: MomentRow[] } | null) => (json?.moments ?? []).filter((m) => m.images?.[0]).map(toThumb);
       if (wantsOwn) {
         if (!memberId) return { status: 'signin' as const, moments: [] };
         const [own, mine] = await Promise.all([
@@ -704,8 +708,8 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     if (next <= state.moments.length || state.moments.length >= total || !state.momentsSource) return;
     setIsLoadingMoments(true);
     const page = Math.floor(state.moments.length / PAGE_MOMENTS) + 1;
-    const res = await getJson<{ moments: { id: string; images: string[]; caption: string }[] }>(`${state.momentsSource}&limit=${PAGE_MOMENTS}&page=${page}`);
-    const more = (res.json?.moments ?? []).filter((m) => m.images?.[0]).map((m) => ({ id: m.id, image: m.images[0], caption: m.caption }));
+    const res = await getJson<{ moments: MomentRow[] }>(`${state.momentsSource}&limit=${PAGE_MOMENTS}&page=${page}`);
+    const more = (res.json?.moments ?? []).filter((m) => m.images?.[0]).map(toThumb);
     setState((now) => ({ ...now, moments: [...now.moments, ...more.filter((m) => !now.moments.some((had) => had.id === m.id))] }));
     setIsLoadingMoments(false);
   };
@@ -1189,7 +1193,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
                             <ul className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2">
                               {state.moments.slice(0, momentsShown).map((m) => (
                                 <li key={m.id} className="aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
-                                  <Link href={`/moments/${encodeURIComponent(m.id)}`} className="block w-full h-full group">
+                                  <Link href={`/moments/${encodeURIComponent(m.id)}${m.isClip ? '?full=1&by=1' : ''}`} className="block w-full h-full group">
                                     {/* eslint-disable-next-line @next/next/no-img-element -- remote content images */}
                                     <img src={optimizedImage(m.image, 384)} alt={m.caption.slice(0, 60)} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
                                   </Link>
