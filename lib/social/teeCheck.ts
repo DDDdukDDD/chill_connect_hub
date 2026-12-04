@@ -22,7 +22,7 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Every text a visitor reads on the page, kept apart so two numbers side by side do not read as a phone number */
 function textsOf(event: Partial<EventItem>): string[] {
   return [
-    event.title, (event.description ?? '').replace(/<[^>]+>/g, ' | '), event.location, event.meetingPoint, event.transportation, event.price, event.zone,
+    event.title, (event.description ?? '').replace(/<[^<>]+>/g, ' | '), event.location, event.meetingPoint, event.transportation, event.price, event.zone,
     ...(Array.isArray(event.whatToBring) ? event.whatToBring : []),
     ...(Array.isArray(event.itinerary) ? event.itinerary.map((row) => row?.title) : []),
   ].filter((value): value is string => typeof value === 'string');
