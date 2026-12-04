@@ -20,6 +20,17 @@ Item template:
 
 ---
 
+### BE-533 · The challenge page starts from what you do next; heart counts per page (owner 2026-12-04)
+- **Status: not approved yet. Do not merge into `main`.** The owner tried it, is not happy with it yet, and will go on with it after a trip to China. Ask what is not right before changing anything.
+- **What changed:**
+  - **`/challenges`:** on top, what the member is doing (the 3 soonest to close, the rest in place), or three steps and one easy challenge for someone who has not started any (`components/ChallengeRows.tsx`). Then one list: ทำได้เลยตอนนี้ (soonest to close first), เริ่มเร็วๆ นี้ (4, then all), ทำครบแล้ว.
+  - **Cards** say what to do and the time left (`questTodo`, `questClosing` in `lib/questDisplay.ts`), no medal or reason lines. The corner sticker reads "+250 XP" everywhere `ChallengeTile` is used. Categories there have no counts.
+  - On phones search, filters and cards/list sit behind two icons; the bottom ＋ and a link at the end open the form.
+  - **Swipe:** left on `/challenges` opens `/rewards`, right comes back.
+  - **Heart count:** `/community` and `/events` counted each other's saves; each counts its own now.
+- **What to do about it:** `ChallengeList` is only for My Hub now (`mineFirst`, `pageSize` and `onBrowseAllSoon` are gone).
+- No migration.
+
 ### BE-532 · The forms for places, อีเวนต์ and challenges hold the standard too (owner 2026-12-04)
 - **What changed:**
   - **The rules** are in `lib/spotForm.ts`, `lib/fairForm.ts` and `lib/questForm.ts` (shared helpers in `lib/formText.ts`, which `lib/teeForm.ts` uses too), checked in the form and again on the server. The server writes the description, hours, price and dates from the answers and reads the province from the pin. See API.md.

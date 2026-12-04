@@ -3,9 +3,9 @@
 import React from 'react';
 import { SponsoredBadge } from './SponsoredBadge';
 import Link from 'next/link';
-import { CalendarClock, CalendarDays, Clock, Flame, Footprints, Gift, Medal, Zap } from 'lucide-react';
+import { CalendarClock, CalendarDays, Clock, Flame, Footprints, Gift, Zap } from 'lucide-react';
 import type { ChallengeQuest } from '@/data/mockData';
-import { getQuestBrandReward, questDateRange, questPrizeLabel } from '@/lib/questDisplay';
+import { getQuestBrandReward, questClosing, questDateRange, questTodo } from '@/lib/questDisplay';
 import { optimizedImage } from '@/lib/optimizedImage';
 import { PosterPhoto } from './PosterPhoto';
 import type { QuestProgress } from '@/lib/useMyRewards';
@@ -53,27 +53,15 @@ export function assignReasons(quests: ChallengeQuest[]): Map<string, ChallengeRe
   return out;
 }
 
-/** The tile's one line on /challenges: the prize the host named (admin "ข้อความสั้นบนการ์ด"), otherwise a friendly reason as on the landing */
-export function prizeReasons(quests: ChallengeQuest[]): Map<string, ChallengeReason> {
-  const reasons = assignReasons(quests);
-  for (const quest of quests) {
-    const prize = questPrizeLabel(quest);
-    if (!prize) continue;
-    const isPartner = getQuestBrandReward(quest).type === 'brand_partner';
-    reasons.set(quest.id, { kind: 'prize', text: prize, Icon: isPartner ? Gift : Medal, tone: isPartner ? 'text-amber-700' : 'text-violet-700' });
-  }
-  return reasons;
-}
-
 const isEndedQuest = (quest: ChallengeQuest) => quest.status === 'ended' || (quest.daysRemaining !== undefined && quest.daysRemaining <= 0);
 
 /**
  * A challenge as the landing shows it ("ชาเลนจ์สนุก ลองทำดูไหม?") and /challenges lists it, so both pages feel the same:
  * a tilted square photo with an XP sticker, the title, and one line under it: the member's progress when they are
  * doing it, otherwise one friendly reason to try. No frame; the whole tile is one link.
- * `showDates` adds the period under that line (on /challenges, where the dates decide whether to join).
+ * `showDates` adds the period under that line. `plain` (/challenges, 2026-12-04) says what to do and how long is left instead.
  */
-export function ChallengeTile({ quest, index, reason, mine, isJoined = false, showDates = false, tilt = false, sponsored = false }: {
+export function ChallengeTile({ quest, index, reason, mine, isJoined = false, showDates = false, plain = false, tilt = false, sponsored = false }: {
   quest: ChallengeQuest;
   index: number;
   reason?: ChallengeReason;
@@ -82,6 +70,8 @@ export function ChallengeTile({ quest, index, reason, mine, isJoined = false, sh
   /** Rings the photo and says "ร่วมอยู่" when there is no progress to show (the /challenges grid) */
   isJoined?: boolean;
   showDates?: boolean;
+  /** What to do and how long is left, in place of the reason and the dates */
+  plain?: boolean;
   /** Tilts the photo like a collectible card: only the landing's single row (ChallengePicks). Grids stand straight so rows
    *  read cleanly; the XP sticker keeps its tilt everywhere (owner 2026-10-27). */
   tilt?: boolean;
@@ -89,7 +79,9 @@ export function ChallengeTile({ quest, index, reason, mine, isJoined = false, sh
   sponsored?: boolean;
 }) {
   const isEnded = isEndedQuest(quest);
-  const range = showDates ? questDateRange(quest) : '';
+  const range = showDates || (plain && isEnded) ? questDateRange(quest) : '';
+  const closing = questClosing(quest);
+  const partner = getQuestBrandReward(quest);
   return (
     <Link href={`/challenges/${encodeURIComponent(quest.id)}`} className="group block">
       <span
@@ -109,9 +101,9 @@ export function ChallengeTile({ quest, index, reason, mine, isJoined = false, sh
           <span className="absolute -top-2.5 -left-1.5 inline-flex items-center rounded-full bg-slate-200 text-slate-700 px-2.5 py-1 text-xs font-bold shadow-md">จบแล้ว</span>
         ) : (
           // No sticker without points: a member's challenge gives a medal only
-          quest.rule && (quest.rewardPoints ?? 0) > 0 && (
+          (quest.rule || quest.plan) && (quest.rewardPoints ?? 0) > 0 && (
             <span className={`absolute -top-2.5 -left-1.5 ${XP_TILTS[index % XP_TILTS.length]} inline-flex items-center gap-0.5 rounded-full bg-[#7C3AED] text-white px-2.5 py-1 text-xs font-bold shadow-md tabular-nums`}>
-              <Zap className="w-3 h-3 fill-current" aria-hidden="true" />+{(quest.rewardPoints ?? 0).toLocaleString()}
+              <Zap className="w-3 h-3 fill-current" aria-hidden="true" />+{(quest.rewardPoints ?? 0).toLocaleString()} XP
             </span>
           )
         )}
@@ -131,6 +123,13 @@ export function ChallengeTile({ quest, index, reason, mine, isJoined = false, sh
         </span>
       ) : isJoined && !isEnded ? (
         <span className="mt-1 block text-xs font-bold text-[#5B21B6]">ร่วมอยู่</span>
+      ) : plain && !isEnded ? (
+        <>
+          <span className="mt-1 block text-[13px] leading-snug text-slate-700 line-clamp-2">{questTodo(quest)}</span>
+          {partner.type === 'brand_partner' && <span className="mt-0.5 block text-[13px] font-semibold text-amber-800 truncate">ได้ของจาก {partner.partnerName}</span>}
+          {(quest.rule || quest.plan) && !quest.rewardPoints && <span className="mt-0.5 block text-[13px] font-semibold text-[#5B21B6]">ได้เหรียญ</span>}
+          <span className={`mt-0.5 block text-[13px] font-semibold ${closing.tone === 'urgent' ? 'text-rose-700' : closing.tone === 'soon' ? 'text-[#5B21B6]' : 'text-slate-500'}`}>{closing.text}</span>
+        </>
       ) : (
         !isEnded &&
         reason && (

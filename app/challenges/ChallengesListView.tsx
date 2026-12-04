@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { PageSwipe, SWIPE_HOME } from '@/components/PageSwipe';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, Plus, Search, Zap } from 'lucide-react';
+import { ChevronRight, Plus, Search, SlidersHorizontal, Zap } from 'lucide-react';
 import { useAuth } from '@/lib/useAuth';
 import { Navbar } from '@/components/Navbar';
 import { SiteFooter } from '@/components/SiteFooter';
@@ -12,14 +12,13 @@ import { MobileNav } from '@/components/MobileNav';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
 import { getQuestBrandReward, isFirstStep, isFunActivity } from '@/lib/questDisplay';
 import { matchesQuery, questSearchText } from '@/lib/discoverMatch';
-import { ChallengeTile, prizeReasons } from '@/components/ChallengeTile';
-import { SponsoredBadge } from '@/components/SponsoredBadge';
+import { ChallengeTile } from '@/components/ChallengeTile';
+import { CHALLENGE_ROWS, ChallengeHowTo, ChallengePickRow, DoingChallenges } from '@/components/ChallengeRows';
 import { withSponsored } from '@/lib/sponsored/types';
 import { ShowMoreButton } from '@/components/discover/ShowMoreButton';
 import { useShownBatches } from '@/lib/useShownBatches';
 import { useCampaigns } from '@/components/campaigns/useCampaigns';
 import type { CampaignView } from '@/lib/campaigns/types';
-import { ChallengeList } from '@/components/ChallengeList';
 import { ActiveChip, ChoiceGroup, FilterButton, FilterSheet, QuickChip } from '@/components/discover/FilterControls';
 import { COMMUNITY_LIFESTYLE_CATEGORIES } from '@/components/CommunityCategoryRail';
 import { DiscoverCategoryTabs } from '@/components/discover/DiscoverCategoryTabs';
@@ -54,7 +53,12 @@ type WhenFilter ='open' | 'running' | 'upcoming' | 'ended';
 const whenOf = (quest: ChallengeQuest): Exclude<WhenFilter, 'open'> =>
   quest.status === 'ended' || (quest.daysRemaining !== undefined && quest.daysRemaining <= 0) ? 'ended' : quest.startsInDays ? 'upcoming' : 'running';
 
-const WHEN_ORDER = { running: 0, upcoming: 1, ended: 2 } as const;
+/** How many of "เริ่มเร็วๆ นี้" show while others can be done now */
+const SOON_SHOWN = 4;
+
+const ICON_BUTTON = 'w-11 h-11 rounded-full border flex items-center justify-center transition-colors cursor-pointer';
+const ICON_OFF = 'bg-white border-slate-200 text-slate-700';
+const ICON_ON = 'bg-[#F5F3FF] border-[#7C3AED] text-[#5B21B6]';
 
 /** A catalog challenge as this page lists it */
 const toListQuest = (quest: ChallengeQuest): QuestWithDuration => ({
@@ -68,22 +72,21 @@ const toListQuest = (quest: ChallengeQuest): QuestWithDuration => ({
 const WHEN_LABELS = { open: 'เปิดอยู่ทั้งหมด', running: 'ทำได้เลยตอนนี้', upcoming: 'เริ่มเร็วๆ นี้', ended: 'จบไปแล้ว' } as const;
 const BY_LABELS = { all: 'ทุกแบบ', spot: 'ไปที่เที่ยว', community: 'ร่วมตี้', fair: 'ไปอีเวนต์' } as const;
 
-export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = '', campaigns = [], sponsoredId = null }: { initialQuests?: ChallengeQuest[]; initialQuery?: string; campaigns?: CampaignView[]; sponsoredId?: string | null }) {
+export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = '', campaigns = [], sponsoredId = null, hasSession = false }: { initialQuests?: ChallengeQuest[]; initialQuery?: string; campaigns?: CampaignView[]; sponsoredId?: string | null; /** The request came with a member cookie: no "how to" that goes away a moment later */ hasSession?: boolean }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('challenges');
-  // Filters folded into pills: when it runs, how it is done, what it gives, and only the member's own
+  // Filters folded into pills: when it runs, how it is done, what it gives
   const [whenFilter, setWhenFilter] = useState<WhenFilter>('open');
   const [byFilter, setByFilter] = useState<'all' | 'spot' | 'community' | 'fair'>('all');
   const [rewardFilter, setRewardFilter] = useState<'all' | 'partner' | 'hub'>('all');
-  const [mineOnly, setMineOnly] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  // Phones: a dated list by default (like the schedule in My Hub). Wide screens: cards (2026-11-30: the list's rows
-  // were mostly empty space at desktop width). The choice is remembered either way
-  const [viewMode, setViewMode] = useState<'list' | 'cards'>('list');
+  // Cards by default, as on อีเวนต์ and ที่เที่ยว (owner 2026-12-04); the choice is remembered
+  const [viewMode, setViewMode] = useState<'list' | 'cards'>('cards');
+  // Phones: the search box opens from its icon; ?q= arrives with it open
+  const [isSearchOpen, setIsSearchOpen] = useState(Boolean(initialQuery));
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('cch_challenges_view');
-      if (saved === 'cards' || (saved !== 'list' && window.matchMedia('(min-width: 768px)').matches)) setViewMode('cards');
+      if (localStorage.getItem('cch_challenges_view') === 'list') setViewMode('list');
     } catch {}
   }, []);
   // The top bar box (computers) and the box on the page (phones) both search challenges here
@@ -104,7 +107,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   
   // Auth state
-  const { isLoggedIn, isAuthReady, handleSetIsLoggedIn, userProfile } = useAuth();
+  const { isLoggedIn, isAuthReady, handleSetIsLoggedIn, member } = useAuth();
   // The member's สาย from onboarding: their tabs come first, marked (owner 2026-10-23)
   const myInterests = useMyInterests(isLoggedIn);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -118,8 +121,8 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
   const userXp = myRewards.balance;
   const allQuests = useMemo(() => withRealProgress(storedQuestList, myRewards.quests), [storedQuestList, myRewards.quests]);
   // Only real challenges here (owner 2026-11-29): กิจกรรมสนุกๆ live on กิจกรรม (/this-week), first steps in onboarding
-  // and My Hub. "ที่ฉันทำอยู่" still shows everything the member joined.
-  const questList = useMemo(() => (mineOnly ? allQuests : allQuests.filter((quest) => !isFunActivity(quest) && !isFirstStep(quest))), [allQuests, mineOnly]);
+  // and My Hub.
+  const questList = useMemo(() => allQuests.filter((quest) => !isFunActivity(quest) && !isFirstStep(quest)), [allQuests]);
 
   useEffect(() => {
     if (initialQuests) return;
@@ -139,20 +142,19 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
 
   // Which challenges the member joined comes from the account; the browser copy only keeps progress noted by hand
   const joinedQuestIds = myRewards.joinedQuestIds;
-  // Joined, running and not finished: a finished, ended or not yet started challenge is not being done now
-  const doingCount = joinedQuestIds.filter((id) => {
-    const quest = storedQuestList.find((item) => item.id === id);
-    if (quest && ((quest.startsInDays ?? 0) > 0 || quest.status === 'ended' || quest.daysRemaining <= 0)) return false;
-    return !myRewards.quests.some((progress) => progress.questId === id && progress.completed);
-  }).length;
-  // Joined, running and not finished, for the card view's order
-  const doingIds = useMemo(() => new Set(storedQuestList.filter((quest) => joinedQuestIds.includes(quest.id) && whenOf(quest) === 'running' && !myRewards.quests.some((p) => p.questId === quest.id && p.completed)).map((quest) => quest.id)), [storedQuestList, joinedQuestIds, myRewards.quests]);
-  // "ที่ฉันทำอยู่" only when the member joined something (or the filter is on), so it never leads to an empty list
-  const hasMine = isLoggedIn && (joinedQuestIds.length > 0 || mineOnly);
-  const toggleMine = () => {
-    setMineOnly(!mineOnly);
-    setCurrentPage(1);
-  };
+  // What the member is doing now, the soonest to close first: on top of the page, whatever the filters say
+  const doing = useMemo(
+    () =>
+      questList
+        .filter((quest) => joinedQuestIds.includes(quest.id) && whenOf(quest) === 'running' && !myRewards.quests.some((p) => p.questId === quest.id && p.completed))
+        .sort((a, b) => a.daysRemaining - b.daysRemaining),
+    [questList, joinedQuestIds, myRewards.quests]
+  );
+  // Not a member, or a member who has not started any: how it works and one easy challenge come first
+  const isLoadingMine = isAuthReady ? isLoggedIn && !myRewards.isLoaded : hasSession;
+  const isNew = !isLoadingMine && joinedQuestIds.length === 0;
+  // From the ค้นพบ search ("ชาเลนจ์ที่ตรงกับ…"): what was searched for comes first
+  const cameSearching = Boolean(initialQuery) && searchQuery === initialQuery;
 
   useEffect(() => {
     if (isLoggedIn && myRewards.isLoaded && storedQuestList.length > 0) syncMyChallenges(myRewards.joinedQuestIds, storedQuestList);
@@ -195,51 +197,72 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
       if (whenFilter === 'open' ? when === 'ended' : when !== whenFilter) return false;
       if (byFilter !== 'all' && !quest.rule?.targetTypes.includes(byFilter)) return false;
       if (rewardFilter !== 'all' && (getQuestBrandReward(quest).type === 'brand_partner') !== (rewardFilter === 'partner')) return false;
-      if (mineOnly && !joinedQuestIds.includes(quest.id)) return false;
       return true;
     });
-  }, [questList, whenFilter, byFilter, rewardFilter, mineOnly, joinedQuestIds]);
+  }, [questList, whenFilter, byFilter, rewardFilter]);
 
-  // Filtered Quests, in the list view's order so the card view starts with what can be done today (owner 2026-10-27):
-  // running ones by closing day, then those starting soon by starting day, then ended ones
-  const filteredQuests = useMemo(() => {
-    return relevantQuests
-      .filter((quest) => {
+  const filteredQuests = useMemo(
+    () =>
+      relevantQuests.filter((quest) => {
         if (selectedCategory && quest.category !== selectedCategory) return false;
         // The same match as the ค้นพบ search, so its "ชาเลนจ์ที่ตรงกับ…" count is what this list shows
         return matchesQuery(questSearchText(quest), searchQuery);
-      })
-      .sort((a, b) => {
-        // What the member is doing now comes first, as the list view's "ที่คุณทำอยู่" (2026-11-30)
-        const da = Number(doingIds.has(a.id));
-        const db = Number(doingIds.has(b.id));
-        if (da !== db) return db - da;
-        const wa = WHEN_ORDER[whenOf(a)];
-        const wb = WHEN_ORDER[whenOf(b)];
-        if (wa !== wb) return wa - wb;
-        if (wa === 0) return (a.daysRemaining ?? Infinity) - (b.daysRemaining ?? Infinity);
-        if (wa === 1) return (a.startsInDays ?? 0) - (b.startsInDays ?? 0);
-        return 0;
-      });
-  }, [relevantQuests, selectedCategory, searchQuery, doingIds]);
+      }),
+    [relevantQuests, selectedCategory, searchQuery]
+  );
   const filterCount = [whenFilter !== 'open', byFilter !== 'all', rewardFilter !== 'all'].filter(Boolean).length;
   const clearFilters = () => {
     setWhenFilter('open');
     setByFilter('all');
     setRewardFilter('all');
-    setMineOnly(false);
     setSelectedCategory(null);
     setSearchQuery('');
     setCurrentPage(1);
   };
 
-  // "แสดงเพิ่มเติม" grows the grid: currentPage = how many batches are on screen
-  // A sponsored challenge that fits the filters takes the third card (lib/sponsored)
-  const shownQuests = useMemo(
-    () => withSponsored(filteredQuests, filteredQuests.find((quest) => quest.id === sponsoredId)).slice(0, currentPage * itemsPerPage),
-    [filteredQuests, sponsoredId, currentPage, itemsPerPage]
-  );
-  const tileReasons = useMemo(() => prizeReasons(filteredQuests), [filteredQuests]);
+  const isFiltered = filterCount > 0 || Boolean(selectedCategory) || Boolean(searchQuery.trim());
+
+  // "เริ่มจากอันนี้": one that is done in one go, for someone who has not started any. The welcome ones come first while they still count
+  const [openedAt] = useState(() => Date.now());
+  const starter = useMemo(() => {
+    if (!isNew || isFiltered) return undefined;
+    const ageDays = member ? (openedAt - Date.parse(member.createdAt)) / 86_400_000 : 0;
+    const score = (quest: ChallengeQuest) => Number(Boolean(quest.rule?.newMemberDays)) * 2 + Number(Boolean(quest.rule?.targetTypes.includes('spot')));
+    return questList
+      .filter((quest) => whenOf(quest) === 'running' && quest.isOfficial !== false && quest.rule?.count === 1 && !quest.rule.asHost && !quest.rule.withFriends && quest.rule.minEvidence !== 'checkin')
+      .filter((quest) => !quest.rule?.newMemberDays || ageDays < quest.rule.newMemberDays)
+      .sort((a, b) => score(b) - score(a) || (b.rewardPoints ?? 0) - (a.rewardPoints ?? 0))[0];
+  }, [isNew, isFiltered, member, openedAt, questList]);
+
+  // The list in groups a newcomer can read at once; "แสดงเพิ่มเติม" grows it across them: currentPage = how many batches are on screen
+  const { groups, total } = useMemo(() => {
+    const doneIds = new Set(myRewards.quests.filter((p) => p.joined && p.completed).map((p) => p.questId));
+    // What already stands on top is not repeated, except when looking for something: a search must find it
+    const above = new Set(isFiltered ? [] : [...doing.map((quest) => quest.id), starter?.id]);
+    const rest = filteredQuests.filter((quest) => !above.has(quest.id));
+    const open = rest.filter((quest) => whenOf(quest) !== 'ended' && !doneIds.has(quest.id));
+    const running = open.filter((quest) => whenOf(quest) === 'running').sort((a, b) => a.daysRemaining - b.daysRemaining);
+    const upcoming = open.filter((quest) => whenOf(quest) === 'upcoming').sort((a, b) => (a.startsInDays ?? 0) - (b.startsInDays ?? 0));
+    const all = [
+      // One flow, the soonest to close first: the card says the time left, a heading of its own broke the rows (owner 2026-12-04)
+      { key: 'running', title: 'ทำได้เลยตอนนี้', items: running },
+      // A few to look forward to while others can be done now; "ดูทั้งหมด" shows the rest
+      { key: 'upcoming', title: 'เริ่มเร็วๆ นี้', items: running.length > 0 ? upcoming.slice(0, SOON_SHOWN) : upcoming, hidden: running.length > 0 ? Math.max(0, upcoming.length - SOON_SHOWN) : 0 },
+      { key: 'done', title: 'ทำครบแล้ว', items: rest.filter((quest) => doneIds.has(quest.id) && whenOf(quest) !== 'ended') },
+      { key: 'ended', title: 'จบไปแล้ว', items: rest.filter((quest) => whenOf(quest) === 'ended') },
+    ].filter((group) => group.items.length > 0);
+    // A sponsored challenge that fits the filters takes the third place of the first group (lib/sponsored)
+    const sponsored = open.find((quest) => quest.id === sponsoredId);
+    let budget = currentPage * itemsPerPage;
+    const shown = all.flatMap((group, i) => {
+      const items = !sponsored ? group.items : i === 0 ? withSponsored(group.items, sponsored) : group.items.filter((quest) => quest.id !== sponsored.id);
+      const visible = items.slice(0, Math.max(0, budget));
+      budget -= visible.length;
+      return visible.length > 0 ? [{ ...group, items: visible, isWhole: visible.length === items.length }] : [];
+    });
+    return { groups: shown, total: all.reduce((n, group) => n + group.items.length, 0) };
+  }, [filteredQuests, isFiltered, doing, starter, myRewards.quests, sponsoredId, currentPage, itemsPerPage]);
+  const shownCount = groups.reduce((n, group) => n + group.items.length, 0);
 
   return (
     <div className="min-h-screen bg-white text-[#1E293B] flex flex-col font-sans selection:bg-purple-600 selection:text-white">
@@ -264,76 +287,101 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
       <main className="flex-1 max-w-7xl 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-28 sm:pt-4 xl:pb-12 space-y-4 sm:space-y-5 w-full">
         
 
-        {/* 1. What this page is, with the side actions. No box: the cards below carry the weight */}
-        {/* The side actions stay on the title's row at every width, so nothing takes a row of its own on a phone (owner 2026-10-27) */}
-        <header className="flex items-end justify-between gap-3 pt-1 sm:pt-3">
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">ชาเลนจ์ชวนออกไปใช้ชีวิต</h1>
-            <p className="mt-1 text-sm font-medium text-slate-600">
-              ไปให้ครบ แล้วรับ XP กับของรางวัลกลับมา
-              {/* The rewards are a link in the sentence that promises them, for guests and members alike */}
-              <Link href="/rewards" className="relative after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] ml-1.5 inline-flex items-center gap-0.5 font-medium text-[#2563EB] hover:text-[#1D4ED8] hover:underline whitespace-nowrap">
-                ดูของรางวัล
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-            </p>
-          </div>
-          {isLoggedIn && (
-            <div className="flex items-center gap-2 shrink-0">
-              {/* "ที่ฉันทำอยู่" is in the filter row on every screen since 2026-11-07, so the XP pill shows on phones again */}
-              <Link
-                href={joinedQuestIds.length > 0 ? '/myhub?tab=quests_rewards' : '/rewards'}
-                className={`inline-flex items-center gap-1.5 min-h-10 px-3.5 sm:px-4 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold whitespace-nowrap transition-colors cursor-pointer`}
-              >
-                <Zap className="w-4 h-4 text-[#7C3AED]" aria-hidden="true" />
-                <span className="tabular-nums">{userXp.toLocaleString()} XP</span>
-                {doingCount > 0 && <span className="hidden sm:inline text-slate-500 tabular-nums">· กำลังทำ {doingCount}</span>}
-              </Link>
-              {/* Members only (owner 2026-10-25); just the + on a phone */}
+        {/* 1. What this page is, and the way to the rewards */}
+        <header className="flex items-center justify-between gap-3 pt-1 sm:pt-3">
+          <h1 className="min-w-0 text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">ชาเลนจ์ชวนออกไปใช้ชีวิต</h1>
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Nothing earned yet: "0 XP" says nothing, the rewards do */}
+            <Link
+              href={userXp > 0 && joinedQuestIds.length > 0 ? '/myhub?tab=quests_rewards' : '/rewards'}
+              className="inline-flex items-center gap-1 min-h-11 pl-3.5 pr-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold whitespace-nowrap transition-colors"
+            >
+              {userXp > 0 ? (
+                <>
+                  <Zap className="w-4 h-4 text-[#7C3AED]" aria-hidden="true" />
+                  <span className="tabular-nums">{userXp.toLocaleString()} XP</span>
+                </>
+              ) : 'ดูของรางวัล'}
+              <ChevronRight className="w-4 h-4 text-slate-500" aria-hidden="true" />
+            </Link>
+            {/* Members only (owner 2026-10-25). On a phone the ＋ in the bottom bar opens the same form, and the list ends with a link to it */}
+            {isLoggedIn && (
               <button
                 type="button"
                 onClick={() => setIsProposeOpen(true)}
-                aria-label="เสนอชาเลนจ์"
-                className="inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10 sm:px-4 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-bold cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-bold cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span className="hidden sm:inline">เสนอชาเลนจ์</span>
+                เสนอชาเลนจ์
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </header>
+
+        {/* 2. Mine first; for someone who has not started any, how it works and one easy challenge */}
+        {cameSearching ? null : isLoadingMine ? (
+          <div className="space-y-3 pt-1" aria-hidden="true">
+            {[0, 1, 2].map((i) => <div key={i} className={`h-20 rounded-2xl bg-slate-100 animate-pulse ${i > 0 ? 'sm:hidden' : ''}`} />)}
+          </div>
+        ) : doing.length > 0 ? (
+          <DoingChallenges quests={doing} progress={myRewards.quests} />
+        ) : isNew ? (
+          <>
+            <ChallengeHowTo />
+            {starter && (
+              <section aria-labelledby="challenges-start">
+                <h2 id="challenges-start" className="pb-2 text-lg font-bold text-slate-900">เริ่มจากอันนี้</h2>
+                <div className="max-w-xl"><ChallengePickRow quest={starter} note="ครั้งเดียวจบ" /></div>
+              </section>
+            )}
+          </>
+        ) : null}
 
         {/* No campaign/rewards strip here (owner 2026-11-14): campaigns live on home, /rewards and My Hub; this page is for choosing a challenge.
             ?campaign= links still open the campaign popup (useCampaigns) */}
 
-        {/* 2. Choosing, laid out like the ค้นพบ pages: filters on the left, what is mine and how to view on the right,
-            then the category tabs right above the list (owner 2026-10-19) */}
-        <section className="space-y-4 sm:space-y-5">
+        {/* 3. Choosing: search and ตัวกรอง stay on the heading's row on a phone, so the categories never push them off the screen */}
+        <section aria-labelledby="challenges-all" className="space-y-4 sm:space-y-5 pt-1">
           <div className="space-y-3">
-            {/* Searches challenges in place; computers have the same box in the top bar */}
-            {/* Below md the view switch sits beside the box, so it does not take a row of its own (owner 2026-10-27) */}
-            {/* Phones (UX walk 2026-12-02): ตัวกรอง sits in this row too, so the first challenge is two rows down, not three */}
-            <div className="flex items-center gap-2 md:hidden">
-              <ChallengeSearch idPrefix="challenge-phone" query={searchQuery} onQueryChange={changeSearch} className="flex-1 min-w-0" />
-              <FilterButton kind="challenges" count={filterCount} onClick={() => setIsFilterOpen(true)} />
-              <ViewModeToggle viewMode={viewMode === 'cards' ? 'grid' : 'list'} onChange={(mode) => chooseView(mode === 'grid' ? 'cards' : 'list')} />
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="challenges-all" className="scroll-mt-24 text-lg font-bold text-slate-900">{doing.length > 0 ? 'หาอันใหม่' : 'เลือกชาเลนจ์'}</h2>
+              <div className="flex items-center gap-2 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isSearchOpen) changeSearch('');
+                    // The results come under the box, so the box goes to the top
+                    else document.getElementById('challenges-all')?.scrollIntoView({ block: 'start' });
+                    setIsSearchOpen(!isSearchOpen);
+                  }}
+                  aria-expanded={isSearchOpen}
+                  aria-label={isSearchOpen ? 'ปิดการค้นหา' : 'ค้นหาชาเลนจ์'}
+                  className={`${ICON_BUTTON} ${isSearchOpen ? ICON_ON : ICON_OFF}`}
+                >
+                  <Search className="w-5 h-5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsFilterOpen(true)}
+                  aria-haspopup="dialog"
+                  aria-label={filterCount > 0 ? `ตัวกรอง (ใช้อยู่ ${filterCount})` : 'ตัวกรอง'}
+                  className={`${ICON_BUTTON} ${filterCount > 0 ? ICON_ON : ICON_OFF}`}
+                >
+                  <SlidersHorizontal className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
+            {/* Searches challenges in place; computers have the same box in the top bar */}
+            {isSearchOpen && <ChallengeSearch idPrefix="challenge-phone" query={searchQuery} onQueryChange={changeSearch} autoFocus={!initialQuery} className="md:hidden" />}
             {/* ตัวกรอง, the filters people use most, then a chip for each filter set in the sheet (owner 2026-11-07); one row that scrolls on phones */}
-            {/* On phones this row shows only while a filter is on (its chips clear it); "ทำได้เลยตอนนี้" is the list's first
-                group now, so it left the quick chips (UX walk 2026-12-02) and stays in the sheet */}
-            <div className={`items-center gap-2 max-sm:overflow-x-auto no-scrollbar max-sm:-mx-4 max-sm:px-4 sm:flex-wrap ${filterCount || mineOnly ? 'flex' : 'hidden md:flex'}`}>
+            {/* On phones this row shows only while a filter is on; its chips clear it */}
+            <div className={`items-center gap-2 max-sm:overflow-x-auto no-scrollbar max-sm:-mx-4 max-sm:px-4 sm:flex-wrap ${filterCount ? 'flex' : 'hidden md:flex'}`}>
               <span className="hidden md:contents">
                 <FilterButton kind="challenges" count={filterCount} onClick={() => setIsFilterOpen(true)} />
               </span>
               <span className={rewardFilter === 'partner' ? 'contents' : 'hidden md:contents'}>
                 <QuickChip kind="challenges" on={rewardFilter === 'partner'} onToggle={() => { setRewardFilter(rewardFilter === 'partner' ? 'all' : 'partner'); setCurrentPage(1); }}>ของรางวัลแบรนด์</QuickChip>
               </span>
-              {/* What I am doing, only when there is something of mine to show */}
-              {hasMine && (
-                <span className={mineOnly ? 'contents' : 'hidden md:contents'}>
-                  <QuickChip kind="challenges" on={mineOnly} onToggle={toggleMine}>ที่ฉันทำอยู่</QuickChip>
-                </span>
-              )}
               {whenFilter !== 'open' && <ActiveChip kind="challenges" label={WHEN_LABELS[whenFilter]} onClear={() => { setWhenFilter('open'); setCurrentPage(1); }} />}
               {byFilter !== 'all' && <ActiveChip kind="challenges" label={BY_LABELS[byFilter]} onClear={() => { setByFilter('all'); setCurrentPage(1); }} />}
               {rewardFilter === 'hub' && <ActiveChip kind="challenges" label="XP และเหรียญจาก Hub" onClear={() => { setRewardFilter('all'); setCurrentPage(1); }} />}
@@ -357,6 +405,10 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
                 />
                 <ChoiceGroup kind="challenges" title="ทำอย่างไร" options={(Object.keys(BY_LABELS) as (keyof typeof BY_LABELS)[]).map((value) => [BY_LABELS[value], value])} value={byFilter} onChange={(value) => { setByFilter(value); setCurrentPage(1); }} />
                 <ChoiceGroup kind="challenges" title="ของรางวัล" options={[['ทุกแบบ', 'all'], ['ของรางวัลจากร้านหรือแบรนด์', 'partner'], ['XP และเหรียญจาก Hub', 'hub']]} value={rewardFilter} onChange={(value) => { setRewardFilter(value); setCurrentPage(1); }} />
+                {/* Computers have the switch beside the filters */}
+                <div className="md:hidden">
+                  <ChoiceGroup kind="challenges" title="แสดงแบบ" options={[['การ์ด', 'cards'], ['รายการ', 'list']]} value={viewMode} onChange={chooseView} />
+                </div>
               </FilterSheet>
             )}
 
@@ -377,8 +429,8 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
             />
           </div>
 
-          <div id="catalog-section" className="space-y-4">
-              {filteredQuests.length === 0 ? (
+          <div id="catalog-section" className="space-y-7 sm:space-y-9">
+              {total === 0 ? (
                 <div className="w-full bg-slate-50/80 rounded-2xl p-4 sm:p-5 border border-dashed border-slate-200/90 flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 text-slate-500 flex items-center justify-center shrink-0 shadow-2xs">
@@ -404,41 +456,63 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
                   </button>
                 </div>
               ) : (
-                viewMode === 'list' ? (
-                  <ChallengeList
-                    // A new choice starts again from the first rows
-                    key={`${whenFilter}|${byFilter}|${rewardFilter}|${mineOnly}|${selectedCategory}|${searchQuery}`}
-                    pageSize={10}
-                    mineFirst
-                    quests={filteredQuests}
-                    joinedIds={joinedQuestIds}
-                    progress={myRewards.quests}
-                    onBrowseAllSoon={() => {
-                      setWhenFilter('upcoming');
-                      setCurrentPage(1);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                  />
-                ) : (
                 <>
-                  {/* The landing's tiles at the landing's widths, so moving between the pages feels the same (owner 2026-10-27) */}
-                  <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-4">
-                  {shownQuests.map((quest, i) => {
-                    const isJoined = joinedQuestIds.includes(quest.id);
-                    const mine = isJoined ? myRewards.quests.find((progress) => progress.questId === quest.id) : undefined;
-                    return (
-                      <li key={quest.id}>
-                        <ChallengeTile quest={quest} index={i} reason={tileReasons.get(quest.id)} mine={mine} isJoined={isJoined} showDates sponsored={quest.id === sponsoredId} />
-                      </li>
-                    );
-                  })}
-                </ul>
+                  {groups.map((group) => (
+                    <section key={group.key} aria-labelledby={`challenges-${group.key}`}>
+                      <div className="flex items-center justify-between gap-3 min-h-8">
+                        <h3 id={`challenges-${group.key}`} className="text-base sm:text-lg font-bold text-slate-900">{group.title}</h3>
+                        {group.isWhole && Boolean(group.hidden) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWhenFilter('upcoming');
+                              setCurrentPage(1);
+                              document.getElementById('challenges-all')?.scrollIntoView({ block: 'start' });
+                            }}
+                            className="min-h-11 -my-2 text-sm font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline cursor-pointer whitespace-nowrap"
+                          >
+                            ดูทั้งหมด
+                          </button>
+                        )}
+                      </div>
+                      {viewMode === 'list' ? (
+                        <ul className={`mt-1 ${CHALLENGE_ROWS}`}>
+                          {group.items.map((quest) => (
+                            <li key={quest.id}>
+                              <ChallengePickRow
+                                quest={quest}
+                                note={doing.includes(quest) ? 'กำลังทำอยู่' : group.key === 'done' ? 'ครบแล้ว' : group.key === 'ended' ? 'จบแล้ว' : quest.startsInDays && joinedQuestIds.includes(quest.id) ? `ร่วมแล้ว · อีก ${quest.startsInDays} วันเริ่ม` : undefined}
+                                sponsored={quest.id === sponsoredId}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        // The landing's tiles at the landing's widths, so moving between the pages feels the same (owner 2026-10-27)
+                        <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8 pt-4">
+                          {group.items.map((quest, i) => {
+                            const isJoined = joinedQuestIds.includes(quest.id);
+                            return (
+                              <li key={quest.id}>
+                                <ChallengeTile quest={quest} index={i} plain isJoined={isJoined} mine={isJoined ? myRewards.quests.find((p) => p.questId === quest.id) : undefined} sponsored={quest.id === sponsoredId} />
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </section>
+                  ))}
 
-                {/* The grid grows in place, like the other ค้นพบ pages */}
-                <ShowMoreButton shown={shownQuests.length} total={filteredQuests.length} onClick={() => setCurrentPage(currentPage + 1)} />
-              </>
-                )
-            )}
+                  {/* The list grows in place, like the other ค้นพบ pages */}
+                  <ShowMoreButton shown={shownCount} total={total} onClick={() => setCurrentPage(currentPage + 1)} />
+                  {isLoggedIn && (
+                    <p className="sm:hidden text-center text-sm text-slate-600">
+                      มีไอเดียสนุกๆ ไหม
+                      <button type="button" onClick={() => setIsProposeOpen(true)} className="min-h-11 px-2 font-bold text-[#2563EB] cursor-pointer">เสนอชาเลนจ์</button>
+                    </p>
+                  )}
+                </>
+              )}
           </div>
 
         </section>
@@ -451,7 +525,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
 
       {/* Mobile Bottom Navigation */}
       <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />
-      <PageSwipe prev={SWIPE_HOME} />
+      <PageSwipe prev={SWIPE_HOME} next={{ label: 'แลกของรางวัล', href: '/rewards' }} />
 
       {/* A member proposes a challenge */}
       <CreateEventModal
