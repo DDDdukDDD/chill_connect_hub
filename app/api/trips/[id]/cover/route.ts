@@ -23,7 +23,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const url = new URL(src);
     if (url.protocol !== 'https:' || !(OWN_MEDIA_HOSTS as readonly string[]).includes(url.hostname)) return new NextResponse(null, { status: 404 });
     const picture = await fetch(url, { cache: 'no-store' });
-    if (!picture.ok || !picture.body) return new NextResponse(null, { status: 404 });
+    // Pictures only: a clip saved without its still would send the whole clip through here
+    if (!picture.ok || !picture.body || !picture.headers.get('content-type')?.startsWith('image/')) return new NextResponse(null, { status: 404 });
     return new NextResponse(picture.body, { headers: { 'Content-Type': picture.headers.get('content-type') ?? 'image/jpeg', 'Cache-Control': 'private, max-age=300' } });
   } catch (error) {
     return tripFailure(error, 'cover');

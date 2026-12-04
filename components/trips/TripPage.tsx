@@ -162,7 +162,8 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
               <TripLikeButton key={`${likes.liked}-${likes.likeCount}`} trip={{ ...fullTrip, ...likes }} chrome={{ isLoggedIn, requireLogin, showToast }} onChange={(liked, likeCount) => setLikes({ liked, likeCount })} />
               <TripCommentsLink count={fullTrip.commentCount} />
               {!leg && <TripCardButton trip={fullTrip} onToast={showToast} />}
-              {!leg && count > 0 && <TripVideoButton trip={fullTrip} onToast={showToast} />}
+              {/* The author only: the clip carries up to 8 of their photos out of the app, and a memory may be for followers */}
+              {!leg && count > 0 && fullTrip.isOwner && <TripVideoButton trip={fullTrip} onToast={showToast} />}
               {!fullTrip.isOwner && <TripReportButton trip={fullTrip} chrome={{ isLoggedIn, requireLogin, showToast }} />}
             </div>
           )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { findTrack } from '@/lib/media/musicLibrary';
 import {
   cleanTheme,
@@ -49,7 +49,8 @@ interface PhotoSlide {
 function pickMimeType(): { mimeType: string; ext: 'mp4' | 'webm' } | null {
   if (typeof MediaRecorder === 'undefined') return null;
   const candidates: { mimeType: string; ext: 'mp4' | 'webm' }[] = [
-    { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
+    // Level 3.1: 720×1280 at 30 frames is more than level 3.0 (42E01E) holds
+    { mimeType: 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', ext: 'mp4' },
     { mimeType: 'video/mp4', ext: 'mp4' },
     { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
     { mimeType: 'video/webm;codecs=vp8,opus', ext: 'webm' },
@@ -79,6 +80,35 @@ function drawCoverFit(ctx: CanvasRenderingContext2D, img: HTMLImageElement, scal
   ctx.drawImage(img, (W - w) / 2 + panX, (H - h) / 2 + panY, w, h);
 }
 
+/**
+ * The blurred copy behind a photo, made once per picture: drawn tiny and stretched, which looks the same in every browser
+ * (Safari's canvas has no `filter`, so on iPhone the photo stayed sharp and bright behind the text) and costs far less
+ * than blurring every frame.
+ */
+const backdrops = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function drawBackdrop(ctx: CanvasRenderingContext2D, img: HTMLImageElement, shade: string) {
+  let small = backdrops.get(img);
+  if (!small) {
+    small = document.createElement('canvas');
+    small.width = 27;
+    small.height = 48;
+    const c = small.getContext('2d');
+    if (c) {
+      c.imageSmoothingQuality = 'high';
+      const scale = Math.max(small.width / img.width, small.height / img.height) * 1.12;
+      c.drawImage(img, (small.width - img.width * scale) / 2, (small.height - img.height * scale) / 2, img.width * scale, img.height * scale);
+    }
+    backdrops.set(img, small);
+  }
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(small, 0, 0, W, H);
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
 function drawPhotoFrame(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -105,10 +135,7 @@ function drawPhotoFrame(
   }
 
   // Wide / 3:4 photo on blurred background (or Polaroid frame in Film theme)
-  ctx.save();
-  ctx.filter = theme === 'film' ? 'blur(26px) sepia(0.16) brightness(0.55)' : 'blur(26px) brightness(0.5)';
-  drawCoverFit(ctx, img, 1.15);
-  ctx.restore();
+  drawBackdrop(ctx, img, theme === 'film' ? 'rgba(25,21,18,0.5)' : 'rgba(0,0,0,0.5)');
 
   const ease = 1 - Math.pow(1 - progress, 2);
   const scaleAnim = slideIdx % 2 === 0 ? 0.96 + 0.04 * ease : 1.0 - 0.03 * ease;
@@ -199,10 +226,7 @@ function drawAnimatedRoute(
   logo: HTMLImageElement | null,
 ) {
   if (cover) {
-    ctx.save();
-    ctx.filter = 'blur(22px) brightness(0.32)';
-    drawCoverFit(ctx, cover, 1.12);
-    ctx.restore();
+    drawBackdrop(ctx, cover, 'rgba(0,0,0,0.55)');
   } else {
     ctx.fillStyle = '#0F172A';
     ctx.fillRect(0, 0, W, H);
@@ -342,6 +366,8 @@ export async function renderTripHighlightVideo(
   trip: TripView,
   onProgress?: (pct: number) => void,
   signal?: AbortSignal,
+  /** Made during the tap (`soundFromTap`): iPhone keeps one made later silent, and waiting for it would never end */
+  audioCtx: AudioContext | null = null,
 ): Promise<{ blob: Blob; ext: 'mp4' | 'webm' } | null> {
   const codec = pickMimeType();
   if (!codec) return null;
@@ -430,15 +456,13 @@ export async function renderTripHighlightVideo(
   const tracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
 
   // Mix trip soundtrack if present
-  let audioCtx: AudioContext | null = null;
   let audioSource: AudioBufferSourceNode | null = null;
   const track = findTrack(trip.musicId);
-  if (track && typeof AudioContext !== 'undefined') {
+  if (track && audioCtx?.state === 'running') {
     try {
       const res = await fetch(track.src);
       if (res.ok) {
         const buf = await res.arrayBuffer();
-        audioCtx = new AudioContext();
         const decoded = await audioCtx.decodeAudioData(buf);
         const dest = audioCtx.createMediaStreamDestination();
         const gain = audioCtx.createGain();
@@ -456,16 +480,12 @@ export async function renderTripHighlightVideo(
         tracks.push(...dest.stream.getAudioTracks());
       }
     } catch {
-      audioCtx?.close().catch(() => undefined);
-      audioCtx = null;
+      // Without its song the clip is still worth sharing
       audioSource = null;
     }
   }
 
-  if (signal?.aborted) {
-    audioCtx?.close().catch(() => undefined);
-    return null;
-  }
+  if (signal?.aborted) return null;
 
   const combined = new MediaStream(tracks);
   const chunks: BlobPart[] = [];
@@ -475,7 +495,7 @@ export async function renderTripHighlightVideo(
   };
 
   const stopped = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => resolve(new Blob(chunks, { type: codec.mimeType }));
+    recorder.onstop = () => resolve(new Blob(chunks, { type: codec.mimeType.split(';')[0] }));
     recorder.onerror = () => reject(new Error('record-error'));
   });
 
@@ -589,10 +609,7 @@ export async function renderTripHighlightVideo(
 
     // Outro card
     if (coverImg) {
-      ctx.save();
-      ctx.filter = 'blur(24px) brightness(0.32)';
-      drawCoverFit(ctx, coverImg, 1.12);
-      ctx.restore();
+      drawBackdrop(ctx, coverImg, 'rgba(0,0,0,0.55)');
     }
     ctx.fillStyle = theme === 'film' ? 'rgba(25,21,18,0.62)' : 'rgba(15,23,42,0.62)';
     ctx.fillRect(0, 0, W, H);
@@ -632,10 +649,7 @@ export async function renderTripHighlightVideo(
   };
 
   recorder.start(250);
-  if (audioSource && audioCtx) {
-    await audioCtx.resume().catch(() => undefined);
-    audioSource.start();
-  }
+  audioSource?.start();
 
   const startWall = performance.now();
   await new Promise<void>((resolve) => {
@@ -658,13 +672,23 @@ export async function renderTripHighlightVideo(
 
   if (recorder.state !== 'inactive') recorder.stop();
   audioSource?.stop();
-  await audioCtx?.close().catch(() => undefined);
   tracks.forEach((t) => t.stop());
 
   if (signal?.aborted) return null;
   const blob = await stopped.catch(() => null);
   onProgress?.(100);
   return blob ? { blob, ext: codec.ext } : null;
+}
+
+/** The sound output, opened while the tap still counts. Null when the browser has none */
+function soundFromTap(): AudioContext | null {
+  try {
+    const audio = new AudioContext();
+    void audio.resume().catch(() => undefined);
+    return audio;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -705,6 +729,9 @@ export function useTripVideo(trip: TripView, toast: (message: string) => void) {
     [trip.title, toast],
   );
 
+  // Leaving the page stops the work: it used to finish on the next page and open the share sheet or save a file there
+  useEffect(() => () => abortRef.current?.abort(), []);
+
   const cancel = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -720,12 +747,26 @@ export function useTripVideo(trip: TripView, toast: (message: string) => void) {
     }
     const controller = new AbortController();
     abortRef.current = controller;
+    const audio = findTrack(trip.musicId) ? soundFromTap() : null;
+    // A hidden page draws no frames, so the rest of the clip would be one frozen picture
+    let left = false;
+    const onHide = () => {
+      if (!document.hidden) return;
+      left = true;
+      controller.abort();
+    };
+    document.addEventListener('visibilitychange', onHide);
     setBusy(true);
     setProgress(0);
-    const result = await renderTripHighlightVideo(trip, setProgress, controller.signal).catch(() => null);
+    const result = await renderTripHighlightVideo(trip, setProgress, controller.signal, audio).catch(() => null);
+    document.removeEventListener('visibilitychange', onHide);
+    void audio?.close().catch(() => undefined);
+    // A newer run (cancelled, then tapped again) owns the button now
+    if (abortRef.current !== controller && abortRef.current) return;
     abortRef.current = null;
     setBusy(false);
     setProgress(0);
+    if (left) toast('คลิปหยุดไปตอนสลับหน้าจอ กดทำใหม่แล้วเปิดหน้านี้ค้างไว้สักครู่นะ');
     if (controller.signal.aborted) return;
     if (!result) {
       toast('ทำคลิปไม่สำเร็จ ลองอีกครั้งนะ');

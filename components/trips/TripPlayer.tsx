@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- member photos load their phone-made small copy through optimizedImage, not the paid image optimizer */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Compass, Footprints, Music, RotateCcw, Share2, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Compass, Footprints, Music, RotateCcw, Share2, Volume2, VolumeX, X } from 'lucide-react';
 import { DEFAULT_MUSIC_VOLUME, findTrack } from '@/lib/media/musicLibrary';
 import { TripLikeButton } from '@/components/trips/TripSocial';
 import { optimizedImage, safeImageSrc } from '@/lib/optimizedImage';
@@ -153,8 +153,6 @@ export interface TripPlayerActions {
   /** "ไปตามรอยทริปนี้"; missing = the button is not shown */
   onFollow?: () => void;
   onShare?: () => void;
-  /** "บันทึกคลิปสั้น"; opens the highlight video exporter */
-  onVideo?: () => void;
   /** The owner's draft preview: publish from the end screen, where the choice is made */
   onPublish?: () => void;
   /** The example story (components/trips/ExampleTrip.tsx): on to making one's own */
@@ -302,6 +300,8 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
       volumeRafRef.current = requestAnimationFrame(step);
     };
     audio.play().then(ramp).catch((error: unknown) => {
+      // Paused again before it began (a quick hold, the day list): not a refusal, so the song stays on
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       // Opened after a fetch (a Circle), iPhone Safari may refuse sound without a fresh tap: the next tap on the story starts it
       if (error instanceof DOMException && error.name === 'NotAllowedError') musicBlocked.current = true;
       setMusicOn(false);
@@ -426,8 +426,8 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
         @keyframes trip-settle-out { from { transform: scale(1.01) } to { transform: scale(0.96) } }
         @keyframes trip-rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
         @keyframes trip-draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+        @keyframes trip-travel { from { stroke-dashoffset: 0 } to { stroke-dashoffset: -1 } }
         @keyframes trip-fade { from { opacity: 0 } to { opacity: 1 } }
-        @keyframes trip-pulse { 0%, 100% { opacity: 0.45; transform: scale(1) } 50% { opacity: 0.1; transform: scale(1.9) } }
         @media (prefers-reduced-motion: reduce) { .trip-motion { animation: none !important } }
       `}</style>
 
@@ -525,7 +525,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
                   onPointerDown={(e) => e.stopPropagation()}
                   onPointerUp={(e) => e.stopPropagation()}
                   aria-expanded={jumpOpen}
-                  className="pointer-events-auto -ml-1 mt-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium text-white backdrop-blur transition hover:bg-white/25"
+                  className="pointer-events-auto relative -ml-1 mt-0.5 inline-flex after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] max-w-full cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium text-white backdrop-blur transition hover:bg-white/25"
                 >
                   <span className="truncate">
                     {chapterOf
@@ -596,7 +596,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
             >
               <div className="flex items-center justify-between px-1 pb-3">
                 <p className="text-base font-bold text-slate-900">ข้ามไปยังวันในทริป</p>
-                <button type="button" onClick={() => setJumpOpen(false)} aria-label="ปิดรายการวัน" className="flex size-9 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100">
+                <button type="button" onClick={() => setJumpOpen(false)} aria-label="ปิดรายการวัน" className="flex size-11 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100">
                   <X className="size-4" />
                 </button>
               </div>
@@ -740,8 +740,8 @@ function Picture({
     <>
       <img src={optimizedImage(src, 640)} alt="" aria-hidden className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" />
       <div className="absolute inset-0 bg-black/35" />
-      <div className={motion ? 'trip-motion absolute inset-x-0 top-[44%] -translate-y-1/2' : 'absolute inset-x-0 top-[44%] -translate-y-1/2'}>
-        <div style={motion}>
+      <div className="absolute inset-x-0 top-[44%] -translate-y-1/2">
+        <div className={motion ? 'trip-motion' : ''} style={motion}>
           <img src={optimizedImage(src, STAGE_SIZES)} alt={alt} onLoad={measure} className="w-full shadow-2xl" />
         </div>
       </div>
@@ -840,12 +840,18 @@ function FrameView({
               </g>
             );
           })}
-          {/* Animated traveler beacon gliding smoothly along the exact route path */}
-          {d && (
-            <circle r={2.2} fill={theme === 'film' ? '#FDE68A' : '#60A5FA'}>
-              <animateMotion dur={`${drawMs}ms`} fill="freeze" path={d} />
-            </circle>
-          )}
+          {/* The traveller: a dash with no length and round ends on the same path, so it keeps the line's pace and stops when held */}
+          <path
+            className="trip-motion"
+            d={d}
+            pathLength={1}
+            fill="none"
+            stroke={theme === 'film' ? '#FDE68A' : '#60A5FA'}
+            strokeWidth={4.4}
+            strokeLinecap="round"
+            strokeDasharray="0 2"
+            style={{ strokeDashoffset: -1, animation: `trip-travel ${drawMs}ms ease-in-out both`, ...playState }}
+          />
         </svg>
         <div className="absolute inset-x-6 bottom-[max(36px,env(safe-area-inset-bottom))] flex items-center justify-between border-t border-white/15 pt-4 text-xs text-white/75">
           <span>{stops.length} เมือง</span>
@@ -951,7 +957,7 @@ function FrameView({
       {frame.kind === 'part' && (
         <div className={`absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-white ${theme === 'film' ? 'bg-[#191512]/65' : 'bg-black/58'}`}>
           <p className="trip-motion text-xs font-semibold tracking-wider text-white/75" style={rise()}>
-            {theme === 'magazine' ? `PART 0${frame.part.number} / 0${frame.of}` : `ทริปย่อย ${frame.part.number} จาก ${frame.of}`}
+            ทริปย่อย {frame.part.number} จาก {frame.of}
           </p>
           <p className={`trip-motion mt-2 text-4xl font-bold tracking-tight ${theme === 'film' ? 'text-[#FAF7F2]' : 'text-white'}`} style={rise(80)}>
             {frame.part.city || 'ระหว่างทาง'}
@@ -1110,11 +1116,6 @@ function EndActions({ trip, distanceKm, actions, onReplay, onJump }: { trip: Tri
             onChange={like.onChange}
             chrome={{ isLoggedIn: like.isLoggedIn, requireLogin: like.requireLogin, showToast: setNote }}
           />
-        )}
-        {actions.onVideo && (
-          <button type="button" onClick={actions.onVideo} className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 px-3 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
-            <Clapperboard className="size-4 shrink-0" aria-hidden /> คลิปสั้น
-          </button>
         )}
         {actions.onShare && (
           <button type="button" onClick={actions.onShare} className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white/15 px-3 py-3 text-sm font-medium text-white backdrop-blur transition hover:bg-white/25">
