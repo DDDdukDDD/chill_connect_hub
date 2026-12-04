@@ -93,11 +93,14 @@ function toSpotItem(spot: LifestyleSpotItem): ReviewItem {
     title: spot.title,
     province: spot.province,
     source: spot.sourceName || (spot.id.startsWith('spot-custom-') ? 'แอดมิน / สมาชิก' : 'ไม่ระบุ'),
-    submittedAt: null,
+    submittedAt: Date.parse(spot.suggestedAt ?? '') || null,
     quality: checkSpotQuality(spot),
     data: spot,
   };
 }
+
+/** Somebody is waiting for the answer, and the form promised 1-3 days */
+const isFromMember = ({ data }: ReviewItem) => Boolean(('createdByMemberId' in data && data.createdByMemberId) || ('suggestedByMemberId' in data && data.suggestedByMemberId));
 
 // Data health signals for the overview page
 async function buildHealth(events: AdminEventItem[], spots: LifestyleSpotItem[]) {
@@ -150,14 +153,17 @@ export async function GET(request: Request) {
     quests: all.filter((item) => item.pillar === 'quests').length,
   };
 
-  // Most complete first, so quick approvals surface; then newest
+  // Members' own first, the longest wait on top: one place was lost among thousands of imported drafts (BE-532).
+  // The rest most complete first, so quick approvals surface; then newest
   const filtered = all
     .filter((item) =>
       (!pillar || item.pillar === pillar) &&
       (!province || province === 'all' || item.province === province) &&
       (!q || item.title.toLowerCase().includes(q) || item.source.toLowerCase().includes(q))
     )
-    .sort((a, b) => b.quality.score - a.quality.score || (b.submittedAt ?? 0) - (a.submittedAt ?? 0));
+    .sort((a, b) => Number(isFromMember(b)) - Number(isFromMember(a)) ||
+      (isFromMember(a) ? (a.submittedAt ?? 0) - (b.submittedAt ?? 0) : 0) ||
+      b.quality.score - a.quality.score || (b.submittedAt ?? 0) - (a.submittedAt ?? 0));
   const result = paginateArray(filtered, page, limit);
 
   return NextResponse.json(

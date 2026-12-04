@@ -14,6 +14,9 @@ const KEEP: Array<[RegExp, string]> = [
   [/ศูนย์บริการนักท่องเที่ยว/, 'ศูนย์บริการนักท่องเที่ยว'],
   [/มัคคุเทศก์|ไกด์/, 'มีไกด์ท้องถิ่น'],
   [/wi-?fi|ไวไฟ/i, 'Wi-Fi'],
+  // As the place form writes them (lib/spotForm.ts); the Directory's pet lodging is another thing
+  [/^ปลั๊กไฟ$/, 'ปลั๊กไฟ'],
+  [/^พาสัตว์เลี้ยงเข้าได้$/, 'พาสัตว์เลี้ยงเข้าได้'],
 ];
 
 export function visitorFacilities(list: string[] | undefined): string[] {

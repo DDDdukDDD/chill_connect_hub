@@ -69,6 +69,19 @@ export function parseEventPrice(rawPrice?: string | null, fallbackFreeText: stri
 
   const clean = rawPrice.trim();
 
+  // What the อีเวนต์ form writes (lib/fairForm.ts): every row is "name amount บาท", small amounts too
+  const rows = clean.split(' / ').map((row) => row.match(/^(\S.{0,59}) (\d{1,3}(?:,?\d{3})*) บาท$/));
+  if (rows.length > 1 && rows.every(Boolean)) {
+    const tiers = rows.map((row) => {
+      const value = Number(row![2].replace(/,/g, ''));
+      return { label: cleanTierLabel(row![1]), price: `฿${value.toLocaleString()}`, value, isOnline: /live|streaming|rerun/i.test(row![1]) };
+    });
+    const min = Math.min(...tiers.map((tier) => tier.value));
+    const max = Math.max(...tiers.map((tier) => tier.value));
+    const badge = max > min ? `฿${min.toLocaleString()} - ฿${max.toLocaleString()}` : `฿${min.toLocaleString()}`;
+    return { isFree: false, badge, displayPrice: badge, min, max, hasMultipleTiers: true, tiers, rawText: clean };
+  }
+
   // 1. Free detection
   if (isPriceFree(clean)) {
     const remark = clean

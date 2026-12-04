@@ -25,7 +25,7 @@ const quiet = 'inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rou
  * Search first, our own places before the map's, so the same place is not written five ways and every ตี้ has a pin, a
  * province and a working map (BE-530). Only a place neither list knows is named by hand, with a pin on the map.
  */
-export function TeePlaceField({ value, onChange, error, near, startQuery = '' }: { value: TeePlace | null; onChange: (place: TeePlace | null) => void; error?: string; near?: string; /** A name the page already knows */ startQuery?: string }) {
+export function TeePlaceField({ value, onChange, error, near, startQuery = '', isNewPlace, hint = 'นัดในที่สาธารณะที่มีคนอื่นอยู่ด้วยเสมอ', placeholder = 'ค้นหาสถานที่ เช่น สวนเบญจกิติ', children }: { value: TeePlace | null; onChange: (place: TeePlace | null) => void; error?: string; near?: string; /** A name the page already knows */ startQuery?: string; /** Sending a place we do not have: ours are shown to open, not to pick (BE-532) */ isNewPlace?: boolean; hint?: string; placeholder?: string; /** Under the search box while nothing is picked */ children?: React.ReactNode }) {
   const uid = useId();
   const [query, setQuery] = useState(startQuery);
   const [spots, setSpots] = useState<Spot[]>([]);
@@ -50,15 +50,16 @@ export function TeePlaceField({ value, onChange, error, near, startQuery = '' }:
       const rank = (spot: Spot) => (spot.province === near ? 0 : 2) + (spot.title.toLowerCase().startsWith(lower) ? 0 : 1);
       const found = (ours?.spots ?? []).filter((spot) => spot.title.toLowerCase().includes(lower) && spot.latitude && spot.longitude).sort((a, b) => rank(a) - rank(b)).slice(0, 4);
       setSpots(found);
-      // A map place next to one of ours is the same place
-      setMapPlaces((map?.places ?? []).filter((place) => place.province && !found.some((spot) => Math.abs(spot.latitude! - place.latitude) < 0.004 && Math.abs(spot.longitude! - place.longitude) < 0.004)).slice(0, 5));
+      // A map place next to one of ours is the same place; when sending a new one, the shop next door is not
+      const apart = isNewPlace ? 0.0005 : 0.004;
+      setMapPlaces((map?.places ?? []).filter((place) => place.province && !found.some((spot) => Math.abs(spot.latitude! - place.latitude) < apart && Math.abs(spot.longitude! - place.longitude) < apart)).slice(0, 5));
       setSearched(word);
     }, 400);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [word, near]);
+  }, [word, near, isNewPlace]);
 
   const pick = (place: TeePlace) => {
     onChange(place);
@@ -90,9 +91,10 @@ export function TeePlaceField({ value, onChange, error, near, startQuery = '' }:
   if (own) return <OwnPlace startName={query} error={error} onBack={() => setOwn(false)} onDone={pick} />;
 
   const isWaiting = word.length >= 2 && searched !== word;
-  const row = (key: string, title: string, detail: string, image: string | undefined, onPick: () => void) => (
-    <li key={key}>
-      <button type="button" onClick={onPick} className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50 cursor-pointer">
+  const rowClass = 'w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50 cursor-pointer';
+  const row = (key: string, title: string, detail: string, image: string | undefined, onPick: () => void, openUrl?: string) => {
+    const inside = (
+      <>
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={optimizedImage(image, 96)} alt="" className="w-10 h-10 shrink-0 rounded-lg object-cover bg-slate-100" />
@@ -103,21 +105,29 @@ export function TeePlaceField({ value, onChange, error, near, startQuery = '' }:
           <span className="block text-sm font-bold text-slate-900 truncate">{title}</span>
           <span className="block text-xs font-medium text-slate-600 truncate">{detail}</span>
         </span>
-      </button>
-    </li>
-  );
+        {openUrl && <span className="ml-auto shrink-0 text-sm font-bold text-[#2563EB]">เปิดดู</span>}
+      </>
+    );
+    return (
+      <li key={key}>
+        {/* A new tab, so what is typed in the form stays */}
+        {openUrl ? <a href={openUrl} target="_blank" rel="noopener" className={rowClass}>{inside}</a> : <button type="button" onClick={onPick} className={rowClass}>{inside}</button>}
+      </li>
+    );
+  };
   return (
-    <Field label="สถานที่" htmlFor={`${uid}-q`} error={error} hint="นัดในที่สาธารณะที่มีคนอื่นอยู่ด้วยเสมอ">
+    <>
+    <Field label="สถานที่" htmlFor={`${uid}-q`} error={error} hint={hint}>
       <div className="relative">
         <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" aria-hidden="true" />
         <input id={`${uid}-q`} type="search" autoComplete="off" autoFocus={reopened} value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
-          placeholder="ค้นหาสถานที่ เช่น สวนเบญจกิติ" className={`${inputClass(Boolean(error))} !pl-11`} />
+          placeholder={placeholder} className={`${inputClass(Boolean(error))} !pl-11`} />
         {isWaiting && <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-slate-500" aria-hidden="true" />}
       </div>
       {word.length >= 2 && searched && (
         <div className="mt-2 rounded-2xl border border-slate-200 overflow-hidden" aria-live="polite">
-          {spots.length > 0 && <p className="px-3 pt-2.5 text-xs font-bold text-slate-600">มีใน Chillwaa</p>}
-          {spots.length > 0 && <ul>{spots.map((spot) => row(spot.id, spot.title, [spot.district, spot.province].filter(Boolean).join(' '), spot.image, () => pick({ name: spot.title, placeId: spot.id, province: spot.province, district: spot.district ?? '', pin: { latitude: spot.latitude!, longitude: spot.longitude! }, image: spot.image })))}</ul>}
+          {spots.length > 0 && <p className="px-3 pt-2.5 text-xs font-bold text-slate-600">{isNewPlace ? 'มีบนเว็บแล้ว ไม่ต้องส่งซ้ำ' : 'มีใน Chillwaa'}</p>}
+          {spots.length > 0 && <ul>{spots.map((spot) => row(spot.id, spot.title, [spot.district, spot.province].filter(Boolean).join(' '), spot.image, () => pick({ name: spot.title, placeId: spot.id, province: spot.province, district: spot.district ?? '', pin: { latitude: spot.latitude!, longitude: spot.longitude! }, image: spot.image }), isNewPlace ? `/spots/${encodeURIComponent(spot.id)}` : undefined))}</ul>}
           {mapPlaces.length > 0 && <p className="px-3 pt-2.5 text-xs font-bold text-slate-600">จากแผนที่</p>}
           {mapPlaces.length > 0 && <ul>{mapPlaces.map((place) => row(`${place.latitude},${place.longitude}`, place.name, place.detail, undefined, () => pick({ name: place.name, province: place.province!, district: place.district ?? '', pin: { latitude: place.latitude, longitude: place.longitude } })))}</ul>}
           {!isWaiting && spots.length === 0 && mapPlaces.length === 0 && <p className="px-3 py-3 text-sm font-medium text-slate-600">ไม่เจอชื่อนี้ ลองพิมพ์ให้สั้นลง หรือปักหมุดเอง</p>}
@@ -125,6 +135,8 @@ export function TeePlaceField({ value, onChange, error, near, startQuery = '' }:
         </div>
       )}
     </Field>
+    {word.length < 2 && children}
+    </>
   );
 }
 
