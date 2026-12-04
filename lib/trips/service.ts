@@ -11,6 +11,7 @@ import {
   cleanDay,
   cleanLegs,
   cleanPace,
+  cleanTheme,
   followedLegs,
   subTrip,
   cleanLocalTime,
@@ -178,6 +179,7 @@ export async function getTrip(id: string, viewer: Member | null): Promise<TripVi
     commentCount: social.comments,
     ...(findTrack(row.music_id as string | null) ? { musicId: row.music_id as string } : {}),
     pace: cleanPace(row.pace),
+    theme: cleanTheme(row.theme),
     hideTimes: Boolean(row.hide_times),
     // Cut on the server, not only hidden on screen: the times never reach a reader's browser
     items: items.map((r) => toItem(r, owner, Boolean(row.hide_times) && !owner)),
@@ -264,6 +266,7 @@ export async function updateTrip(member: Member, id: string, input: Record<strin
     set.music_id = input.musicId;
   }
   if ('pace' in input) set.pace = cleanPace(input.pace);
+  if ('theme' in input) set.theme = cleanTheme(input.theme);
   if ('hideTimes' in input) set.hide_times = input.hideTimes === true;
   if ('coverItemId' in input) {
     const cover = typeof input.coverItemId === 'string' && UUID.test(input.coverItemId) ? input.coverItemId : null;
