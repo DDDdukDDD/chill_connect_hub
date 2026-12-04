@@ -50,7 +50,15 @@ export async function readClipRecordedAt(file: File): Promise<number | null> {
   return ms > Date.UTC(2005, 0, 1) && ms < Date.now() + 86_400_000 ? ms : null;
 }
 
-async function readMovieHeader(file: File): Promise<{ seconds: number | null; created: number } | null> {
+/**
+ * Wall-clock local time where the clip was filmed ("YYYY-MM-DDTHH:MM"), preserving the camera's original timezone
+ * offset (e.g. China UTC+8) even when uploaded back in Thailand (UTC+7). Falls back to null if only UTC mvhd exists.
+ */
+export async function readClipRecordedLocal(file: File): Promise<string | null> {
+  return (await readMovieHeader(file).catch(() => null))?.localTime ?? null;
+}
+
+async function readMovieHeader(file: File): Promise<{ seconds: number | null; created: number; localTime: string | null } | null> {
   const bytes = async (from: number, length: number) => new DataView(await file.slice(from, from + length).arrayBuffer());
   const typeAt = (view: DataView, at: number) => String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3));
   let at = 0;
@@ -65,6 +73,15 @@ async function readMovieHeader(file: File): Promise<{ seconds: number | null; cr
     if (size < headLength) return null;
     if (type === 'moov') {
       const moov = await bytes(at + headLength, Math.min(size - headLength, MAX_HEADER_BYTES));
+      // QuickTime creationdate (iPhone / Android) embeds an ISO-8601 timestamp with its filming timezone offset
+      let localTime: string | null = null;
+      try {
+        const ascii = new TextDecoder('latin1').decode(new Uint8Array(moov.buffer, moov.byteOffset, moov.byteLength));
+        const match = /(20\d{2}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}[+-]\d{2}:?\d{2}/.exec(ascii);
+        if (match) localTime = `${match[1]}T${match[2]}`;
+      } catch {
+        localTime = null;
+      }
       for (let inner = 0; inner + 8 <= moov.byteLength; ) {
         const innerSize = moov.getUint32(inner);
         if (typeAt(moov, inner + 4) === 'mvhd') {
@@ -72,7 +89,7 @@ async function readMovieHeader(file: File): Promise<{ seconds: number | null; cr
           const created = isLong ? Number(moov.getBigUint64(inner + 12)) : moov.getUint32(inner + 12);
           const timescale = moov.getUint32(inner + (isLong ? 28 : 20));
           const duration = isLong ? Number(moov.getBigUint64(inner + 32)) : moov.getUint32(inner + 24);
-          return { seconds: timescale > 0 && duration > 0 ? duration / timescale : null, created };
+          return { seconds: timescale > 0 && duration > 0 ? duration / timescale : null, created, localTime };
         }
         if (innerSize < 8) return null;
         inner += innerSize;

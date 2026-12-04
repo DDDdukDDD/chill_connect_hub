@@ -1,0 +1,98 @@
+import type { EventItem } from '@/data/mockData';
+import { containsContactInfo, containsPrivateContact } from '../contactInfo';
+import { isThaiCoordinate } from '../contentQuality';
+import { meetupTimes } from '../dateUtils';
+import { db } from '../db';
+import { MemberAuthError } from '../members/accounts';
+import { areaAt, type PlaceArea } from '../placeArea';
+import { readTeeDetails, TEE_LIMITS, teeDescription, teeExtraProblem, teeMeetingPointProblem, teeMissingAnswer, teeOverviewProblem, teeTitleProblem } from '../teeForm';
+
+/**
+ * The server's side of the ตี้ standard (lib/teeForm.ts): a member's ตี้ that does not meet it is refused with the reason,
+ * never saved for staff to finish (owner 2026-12-04). Spot Buddy trips have their own form and rules (spotTrips.ts).
+ */
+const refuse = (message: string): never => {
+  throw new MemberAuthError(message, 400);
+};
+const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+
+const SUITS = ['isSoloFriendly', 'isBeginnerFriendly', 'isIntrovertFriendly', 'canBringFriend', 'isEnglishFriendly', 'isPetFriendly', 'isKidFriendly'] as const;
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Every text a visitor reads on the page, kept apart so two numbers side by side do not read as a phone number */
+function textsOf(event: Partial<EventItem>): string[] {
+  return [
+    event.title, (event.description ?? '').replace(/<[^<>]+>/g, ' | '), event.location, event.meetingPoint, event.transportation, event.price, event.zone,
+    ...(Array.isArray(event.whatToBring) ? event.whatToBring : []),
+    ...(Array.isArray(event.itinerary) ? event.itinerary.map((row) => row?.title) : []),
+  ].filter((value): value is string => typeof value === 'string');
+}
+
+/** Phone numbers and LINE ids are refused in both; links only in a ตี้ (an อีเวนต์ may name its official pages in the text) */
+export function refuseContactInfo(event: Partial<EventItem>): void {
+  const has = event.eventType === 'public_venue' ? containsPrivateContact : containsContactInfo;
+  if (textsOf(event).some(has)) {
+    refuse(event.eventType === 'public_venue' ? 'เอาเบอร์มือถือหรือไอดีไลน์ออกก่อนนะ ใส่ลิงก์ทางการของงานแทนได้' : 'เอาเบอร์โทร ไลน์ หรือลิงก์ออกก่อนนะ คุยกันในแชตกลุ่มของตี้ได้เลย');
+  }
+}
+
+/** Where a ตี้ meets: a place of ours brings its own pin; any other needs a pin on land, and its province comes from the pin */
+export async function checkedTeePlace(input: { placeId?: unknown; latitude?: unknown; longitude?: unknown; province?: unknown }): Promise<Pick<EventItem, 'placeId' | 'placeTitle' | 'latitude' | 'longitude' | 'province'>> {
+  const placeId = text(input.placeId, 80);
+  const place = placeId ? await db.findSpotById(placeId) : null;
+  const ours = place && place.publicationStatus !== 'draft' ? place : null;
+  if (ours && isThaiCoordinate(Number(ours.latitude), Number(ours.longitude))) {
+    return { placeId: ours.id, placeTitle: ours.title, latitude: ours.latitude, longitude: ours.longitude, province: ours.province };
+  }
+  const latitude = Number(input.latitude);
+  const longitude = Number(input.longitude);
+  if (!isThaiCoordinate(latitude, longitude)) return refuse('เลือกสถานที่จากรายการ หรือปักหมุดบนแผนที่ก่อนนะ');
+  let area: PlaceArea | null = null;
+  try {
+    area = await areaAt(latitude, longitude);
+    if (!area) refuse('หมุดไม่ได้อยู่บนพื้นที่ในไทย ขยับหมุดให้ตรงกับสถานที่ก่อนนะ');
+  } catch (error) {
+    if (error instanceof MemberAuthError) throw error;
+    // The map service is down: the pin is inside Thailand, so the province the form read from it stands
+    console.warn('[tee] pin area not checked:', error);
+  }
+  return { placeId: ours?.id, placeTitle: ours?.title, latitude: Number(latitude.toFixed(6)), longitude: Number(longitude.toFixed(6)), province: ours?.province ?? area?.province ?? text(input.province, 60) };
+}
+
+/** Checks a new ตี้ from a member and returns the fields the server writes itself */
+export async function prepareTee(event: Record<string, unknown>): Promise<Partial<EventItem>> {
+  const stop = (problem: string | null | undefined) => { if (problem) refuse(problem); };
+  const details = readTeeDetails(event.teeDetails);
+  // A page opened before this version sends none
+  if (!details) return refuse('ฟอร์มตั้งตี้มีเวอร์ชันใหม่แล้ว โหลดหน้านี้ใหม่แล้วลองอีกครั้งนะ');
+  const category = text(event.lifestyleCategory, 60);
+  if (!category) refuse('เลือกหมวดตี้ก่อนนะ');
+  stop(teeTitleProblem(text(event.title, 200)));
+  stop(teeOverviewProblem(details.overview));
+  const missing = teeMissingAnswer(category, details.answers);
+  if (missing) refuse(`ตอบคำถาม "${missing.ask}" ก่อนนะ`);
+  stop(teeExtraProblem(details.takeaway) ?? teeExtraProblem(details.goodFor) ?? teeExtraProblem(details.knowBefore) ?? teeExtraProblem(text(event.transportation, 120)));
+  if (!SUITS.some((key) => event[key] === true)) refuse('เลือกว่าตี้นี้เหมาะกับใครอย่างน้อย 1 ข้อ');
+  if (!text(event.price, 60)) refuse('บอกค่าใช้จ่ายก่อนนะ');
+
+  const people = Number(event.maxParticipants);
+  if (!Number.isInteger(people) || people < 2 || people > 15) refuse('รับได้ 2 ถึง 15 คนนะ');
+
+  if (event.scheduleType !== 'recurring') {
+    const times = meetupTimes({ eventType: 'community', date: text(event.date, 40), time: text(event.time, 40) });
+    if (!times || times.start <= Date.now()) refuse('เลือกวันและเวลาที่ยังมาไม่ถึงนะ');
+    else if (times.start > Date.now() + (TEE_LIMITS.daysAhead + 1) * 24 * 60 * 60 * 1000) refuse('เลือกวันภายใน 6 เดือนนี้นะ');
+  }
+
+  const itinerary = (Array.isArray(event.itinerary) ? event.itinerary : [])
+    .map((row: { time?: unknown; title?: unknown } | null) => ({ time: text(row?.time, 5), title: text(row?.title, 80) }))
+    .filter((row) => CLOCK.test(row.time) && row.title)
+    .slice(0, 8);
+  const whatToBring = (Array.isArray(event.whatToBring) ? event.whatToBring : []).map((item) => text(item, 60)).filter(Boolean).slice(0, 8);
+  const written = { description: teeDescription(details, category), itinerary, whatToBring };
+
+  if (event.locationType === 'online') return { ...written, latitude: undefined, longitude: undefined, placeId: undefined, placeTitle: undefined };
+  const place = await checkedTeePlace(event);
+  stop(teeMeetingPointProblem(text(event.meetingPoint, 100), place.placeTitle ?? text(event.location, 200).replace(/\s*\(จุดนัดพบ:.*$/, '')));
+  return { ...written, ...place, meetingPoint: text(event.meetingPoint, 100) };
+}

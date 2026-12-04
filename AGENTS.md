@@ -80,7 +80,8 @@ Pillar facts every agent needs (data side):
 ## 📝 3. Form Validation & Safety Standards
 
 - **All Entities**: `title` >= 5 chars, `province` required, `locationName` required, `description` >= 15 chars plain text, and `isSafetyAccepted` checked.
-- **Community Meetups**: Date, start/end time, landmark meeting point, and max participants (2-15) required.
+- **Community Meetups**: Date, start/end time, landmark meeting point, and max participants (2-15) required. The standard is `lib/teeForm.ts`, used by the form and the server (BE-530).
+- **The system holds the standard (owner 2026-12-04)**: what does not meet it cannot be sent, with the reason said beside the field. Never plan for staff to complete or fix a submission.
 - **Fairs & Expos**: Start date, end date, and official organizer required.
 - **Spots**: Open hours required.
 - **Dedicated Spot Buddy Dialog**: Spot buddy trips triggered from `/spots/[id]` must use `SpotBuddyGatheringModal.tsx`.

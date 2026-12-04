@@ -2,13 +2,13 @@
 
 import React, { useId, useState } from 'react';
 import type { EventItem } from '@/data/mockData';
-import { MASTER_77_PROVINCES } from '@/data/masterHub';
 import { DialogShell, dialogButton } from '@/components/auth/DialogShell';
-import { DateInput, Field, PlaceSuggest, TimeInput, inputClass } from '@/components/CreateEventModal';
-import { useMasterData } from '@/lib/useMasterData';
+import { DateInput, Field, TimeInput, inputClass } from '@/components/create/fields';
+import { TeePlaceField, type TeePlace } from '@/components/create/TeePlaceField';
 import { formatThaiDateBE, isValidTimeRange } from '@/lib/dateUtils';
 import { placeName } from '@/lib/placeName';
 import { parseThaiDateRange } from '@/lib/scrapers/dates';
+import { teeMeetingPointProblem } from '@/lib/teeForm';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -33,18 +33,22 @@ interface EditTeeDialogProps {
 /** The host moves the date, time or place of their own ตี้; the people in it are told (lib/social/editTee.ts) */
 export function EditTeeDialog({ event, onClose, onSaved }: EditTeeDialogProps) {
   const uid = useId();
-  const { venues } = useMasterData();
   const online = event.locationType === 'online' || event.province === 'ออนไลน์';
   const clocks = [...(event.time ?? '').matchAll(/(\d{1,2})[:.](\d{2})/g)].map((m) => `${pad(Number(m[1]))}:${m[2]}`);
 
   const [date, setDate] = useState(() => isoOf(event.date));
   const [startTime, setStartTime] = useState(clocks[0] ?? '');
   const [endTime, setEndTime] = useState(clocks[1] ?? '');
-  const [province, setProvince] = useState(event.province ?? '');
   const [district, setDistrict] = useState(event.zone ?? '');
-  const [locationName, setLocationName] = useState(() => placeName(event.location));
+  // A ตี้ from before BE-530 may have no pin; it keeps its place until the host changes it
+  const [place, setPlace] = useState<TeePlace | null>(() => ({
+    name: placeName(event.location),
+    placeId: event.placeId,
+    province: event.province ?? '',
+    district: event.zone ?? '',
+    pin: event.latitude != null && event.longitude != null ? { latitude: event.latitude, longitude: event.longitude } : null,
+  }));
   const [meetingPoint, setMeetingPoint] = useState(event.meetingPoint ?? '');
-  const [placeId, setPlaceId] = useState(event.placeId ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,9 +63,15 @@ export function EditTeeDialog({ event, onClose, onSaved }: EditTeeDialogProps) {
         ? 'ใส่เวลาเริ่มและเวลาเลิกให้ครบก่อนนะ'
         : !isValidTimeRange(startTime, endTime)
           ? 'เวลาเลิกต้องไม่ตรงกับเวลาเริ่ม'
-          : !online && (district.trim().length < 2 || locationName.trim().length < 2 || meetingPoint.trim().length < 2)
-            ? 'บอกย่าน สถานที่ และจุดนัดพบให้ครบก่อนนะ'
-            : null;
+          : online
+            ? null
+            : !place
+              ? 'เลือกสถานที่ก่อนนะ'
+              : district.trim().length < 2
+                ? 'บอกย่านหรือเขตก่อนนะ'
+                : meetingPoint.trim() !== (event.meetingPoint ?? '')
+                  ? teeMeetingPointProblem(meetingPoint, place.name)
+                  : null;
     setError(problem);
     if (problem) return;
     setSaving(true);
@@ -69,7 +79,7 @@ export function EditTeeDialog({ event, onClose, onSaved }: EditTeeDialogProps) {
       const res = await fetch('/api/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'edit_tee', eventId: event.id, edit: { date, startTime, endTime, province, district, locationName, meetingPoint, placeId } }),
+        body: JSON.stringify({ action: 'edit_tee', eventId: event.id, edit: { date, startTime, endTime, province: place?.province, district, locationName: place?.name, meetingPoint, placeId: place?.placeId, ...place?.pin } }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
@@ -100,34 +110,19 @@ export function EditTeeDialog({ event, onClose, onSaved }: EditTeeDialogProps) {
         </div>
         {!online && (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="จังหวัด" htmlFor={`${uid}-province`}>
-                <select id={`${uid}-province`} value={province} onChange={(e) => setProvince(e.target.value)} className={inputClass()}>
-                  {MASTER_77_PROVINCES.map((name) => <option key={name} value={name}>{name}</option>)}
-                </select>
-              </Field>
-              <Field label="ย่านหรือเขต" htmlFor={`${uid}-district`}>
-                <input id={`${uid}-district`} value={district} maxLength={40} onChange={(e) => setDistrict(e.target.value)} className={inputClass()} />
-              </Field>
-            </div>
-            <Field label="สถานที่" htmlFor={`${uid}-place`} hint="นัดในที่สาธารณะที่มีคนอื่นอยู่ด้วยเสมอ">
-              <PlaceSuggest
-                id={`${uid}-place`}
-                value={locationName}
-                linked={Boolean(placeId)}
-                venues={venues}
-                province={province}
-                onType={(text) => {
-                  setLocationName(text);
-                  setPlaceId('');
-                }}
-                onPick={(pick) => {
-                  setLocationName(pick.name);
-                  setPlaceId(pick.placeId ?? '');
-                  if (pick.province && MASTER_77_PROVINCES.includes(pick.province)) setProvince(pick.province);
-                  if (pick.district) setDistrict(pick.district);
-                }}
-              />
+            <TeePlaceField
+              value={place}
+              near={event.province}
+              onChange={(next) => {
+                setPlace(next);
+                if (!next) return;
+                setDistrict(next.district);
+                // The old spot is not at the new place; choosing the same place again brings it back
+                setMeetingPoint(next.name === placeName(event.location) ? event.meetingPoint ?? '' : '');
+              }}
+            />
+            <Field label="ย่านที่คนรู้จัก" htmlFor={`${uid}-district`}>
+              <input id={`${uid}-district`} value={district} maxLength={40} onChange={(e) => setDistrict(e.target.value)} className={inputClass()} />
             </Field>
             <Field label="จุดนัดพบ" htmlFor={`${uid}-meet`}>
               <input id={`${uid}-meet`} value={meetingPoint} maxLength={100} onChange={(e) => setMeetingPoint(e.target.value)} className={inputClass()} />

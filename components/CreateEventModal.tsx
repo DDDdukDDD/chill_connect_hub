@@ -2,11 +2,11 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Building, Calendar, Check, ChevronRight, Globe, Loader2, Lock, MapPin, Plus, Target, Trash2, Upload, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building, Check, ChevronRight, Globe, Loader2, Lock, MapPin, Plus, Target, Trash2, Upload, Users } from 'lucide-react';
 import { DayOfWeek, EventItem } from '@/data/mockData';
 // From masterHub, not spotsData: importing spotsData ships its ~400 KB of sample places to the browser
-import { MASTER_77_PROVINCES as ALL_THAI_PROVINCES } from '@/data/masterHub';
-import { formatThaiDateBE, isValidTimeRange } from '@/lib/dateUtils';
+import { getCommunityEventCategory, MASTER_77_PROVINCES as ALL_THAI_PROVINCES } from '@/data/masterHub';
+import { formatThaiDateBE } from '@/lib/dateUtils';
 import {
   ALL_CHALLENGE_COVER_URLS,
   ALL_COMMUNITY_COVER_URLS,
@@ -24,15 +24,19 @@ import { SPOT_CATEGORY_OPTIONS } from '@/lib/spotCategories';
 import { useAuth } from '@/lib/useAuth';
 import { useMemberSession } from '@/lib/useMemberSession';
 import { NIGHTLIFE_CATEGORY, nightlifeAgeMessage } from '@/lib/members/nightlife';
+import { TEE_LIMITS, teeDescription } from '@/lib/teeForm';
 import { activityActions } from '@/lib/useMyActivity';
 import { DialogShell, dialogButton } from './auth/DialogShell';
 import { OrganizerGateDialog } from './auth/OrganizerGateDialog';
 import { useMasterData } from '@/lib/useMasterData';
+import { Chip, DateInput, Field, inputClass, Segmented, TimeInput } from './create/fields';
+import { CANCEL_OPTIONS, TeeReview, TeeStory, TeeWhereWhen } from './create/TeeSteps';
+import { costOfIdea, minutesBetween, teeDetailsOf, teePrice, teeStepErrors, type CostMode } from './create/teeState';
 import { LocationPinPicker, Pin } from './LocationPinPicker';
 import { SUBMISSION_SENT_EVENT } from './MySubmissions';
 import { CreateStepGuide } from './CreateStepGuide';
 import { CoverPreview } from './CoverPreview';
-import { teeIdeaCover, teeIdeaDescription, type TeeIdea } from '@/data/teeIdeas';
+import { teeIdeaCover, type TeeIdea } from '@/data/teeIdeas';
 import { CHALLENGE_IDEAS, type ChallengeIdea } from '@/data/challengeIdeas';
 import { CategoryIconComponent, fairCategoryIcon, meetupCategoryIcon, placeTypeIcon } from './icons/CategoryIcons';
 import { RichTextEditor, renderDescriptionContent, stripHtmlToPlainText } from './RichTextEditor';
@@ -69,15 +73,7 @@ const VENUES = [
   { id: 'other', label: 'สถานที่อื่น', tag: 'park' as const, province: '' },
 ];
 
-const BRING_OPTIONS = ['ขวดน้ำส่วนตัว', 'รองเท้าผ้าใบ', 'ครีมกันแดด', 'เสื้อกันฝน', 'เงินสดเล็กน้อย'];
 const VERIFY_OPTIONS = ['ถ่ายรูปแล้วโพสต์ลงโมเมนต์', 'เช็กอินที่สถานที่', 'ถ่ายรูปและเช็กอินที่สถานที่'];
-const CANCEL_OPTIONS = [
-  { id: 'free_anytime', label: 'ยกเลิกได้ตลอด' },
-  { id: 'free_24h', label: 'ยกเลิกได้ก่อน 24 ชั่วโมง' },
-  { id: 'free_48h', label: 'ยกเลิกได้ก่อน 48 ชั่วโมง' },
-  { id: 'chat_notice', label: 'แจ้งในแชตกลุ่มก่อน' },
-] as const;
-
 const photo = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=800&q=80`;
 const COMMUNITY_PRESET_URL_SET = new Set<string>(ALL_COMMUNITY_COVER_URLS);
 const CHALLENGE_PRESET_URL_SET = new Set<string>(ALL_CHALLENGE_COVER_URLS);
@@ -109,11 +105,14 @@ const PRESET_IMAGES: Record<CreationEntityType, Array<{ label: string; url: stri
 };
 
 const TYPE_INFO: Record<CreationEntityType, { title: string; text: string; steps: string[]; icon: React.ElementType }> = {
-  community: { title: 'ตี้', text: 'นัดกลุ่มเล็ก เช่น วิ่งเช้า บอร์ดเกม เวิร์กช็อป', steps: ['เรื่องพื้นฐาน', 'วันเวลาและสถานที่', 'รายละเอียด', 'ตรวจและส่ง'], icon: Users },
+  community: { title: 'ตี้', text: 'นัดกลุ่มเล็ก เช่น วิ่งเช้า บอร์ดเกม เวิร์กช็อป', steps: ['ชวนไปทำอะไร', 'ที่ไหน เมื่อไหร่', 'เล่าให้คนอยากไป', 'คนอื่นจะเห็นแบบนี้'], icon: Users },
   fair: { title: 'อีเวนต์', text: 'งานจัดแสดง นิทรรศการ เอ็กซ์โป งานวิ่ง', steps: ['เรื่องพื้นฐาน', 'วันและสถานที่', 'รายละเอียด', 'ตรวจและส่ง'], icon: Building },
   spot: { title: 'แนะนำสถานที่', text: 'ที่เที่ยว คาเฟ่ หรือมุมพักใจที่อยากให้คนอื่นรู้จัก', steps: ['เรื่องพื้นฐาน', 'ที่ตั้งและเวลาเปิด', 'รายละเอียด', 'ตรวจและส่ง'], icon: MapPin },
   challenge: { title: 'เสนอชาเลนจ์', text: 'ภารกิจให้คนในคอมมูนิตี้ทำร่วมกัน', steps: ['เรื่องพื้นฐาน', 'ภารกิจ', 'ช่วงเวลาและเหรียญ', 'ตรวจและส่ง'], icon: Target },
 };
+
+/** The shorter side of a cover, in pixels */
+const MIN_COVER_SIDE = 600;
 
 const isoDay = (daysAhead: number): string => {
   const d = new Date();
@@ -131,6 +130,7 @@ function recurrenceText(days: DayOfWeek[], frequency: 'weekly' | 'biweekly' | 'm
   return `${names}${frequency === 'biweekly' ? ' (เว้นสัปดาห์)' : frequency === 'monthly' ? ' (เดือนละครั้ง)' : ''}`;
 }
 
+export type PlacePick = { placeId?: string; name: string; province?: string; district?: string; pin?: Pin };
 type Seed = { title?: string; location?: string; category?: Category; image?: string; place?: PlacePick; itinerary?: Array<{ time: string; title: string }>; date?: string; province?: string; idea?: TeeIdea };
 
 // A ไอเดียตี้ (data/teeIdeas.ts) fills what it knows; the day, place and meeting point stay for the member
@@ -144,12 +144,18 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
       : type === 'challenge'
         ? challengeCategoryCover(seed.category)
         : PRESET_IMAGES[type][0].url),
-  description: seed.idea ? teeIdeaDescription(seed.idea) : '',
+  // Rich text for an อีเวนต์ and a place; for a ตี้ the plain answer to "ไปทำอะไรกันบ้าง" (lib/teeForm.ts)
+  description: seed.idea?.overview ?? '',
+  answers: {} as Record<string, string>,
+  takeaway: seed.idea?.takeaway ?? '',
+  goodFor: seed.idea?.goodFor.join('\n') ?? '',
+  knowBefore: seed.idea?.knowBefore ?? '',
+  ...(costOfIdea(seed.idea) as { costMode: CostMode; costAmount: string; costFor: string }),
   province: seed.place?.province && ALL_THAI_PROVINCES.includes(seed.place.province) ? seed.place.province : seed.province && ALL_THAI_PROVINCES.includes(seed.province) ? seed.province : 'กรุงเทพฯ',
   district: seed.place?.district ?? '',
   locationName: seed.location ?? seed.place?.name ?? '',
-  priceMode: (seed.idea?.priceText ? 'paid' : 'free') as 'free' | 'paid',
-  priceText: seed.idea?.priceText ?? '',
+  priceMode: 'free' as 'free' | 'paid',
+  priceText: '',
   itinerary: seed.itinerary ?? seed.idea?.itinerary.map((row) => ({ ...row })) ?? ([] as Array<{ time: string; title: string }>),
   // community
   scheduleType: 'single' as 'single' | 'recurring',
@@ -164,6 +170,7 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   meetingPoint: '',
   // A place picked from the suggestions (our catalog); typing the name again unlinks it
   placeId: seed.place?.placeId ?? '',
+  placeImage: '',
   onlinePlatform: (seed.idea?.online ?? 'zoom') as string,
   onlineJoinUrl: '',
   maxParticipants: seed.idea?.maxParticipants ?? 8,
@@ -171,8 +178,8 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   targetAge: '',
   whatToBring: (seed.idea?.whatToBring ?? []) as string[],
   transportation: '',
-  isSoloFriendly: true,
-  isBeginnerFriendly: seed.idea?.beginnerFriendly ?? true,
+  isSoloFriendly: Boolean(seed.idea && !seed.idea.online),
+  isBeginnerFriendly: seed.idea?.beginnerFriendly ?? false,
   isPetFriendly: seed.idea?.petFriendly ?? false,
   isIntrovertFriendly: seed.idea?.introvertFriendly ?? false,
   canBringFriend: false,
@@ -208,21 +215,11 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
   // Who a member's challenge is for (owner 2026-11-26): only me and a friend group start at once, public waits for staff
   audience: 'friends' as 'me' | 'friends' | 'public',
 });
-type Form = ReturnType<typeof initialForm>;
+export type Form = ReturnType<typeof initialForm>;
 type Errors = Partial<Record<keyof Form, string>>;
 
 /** A starting structure for the description; the bracketed lines are prompts the writer replaces */
 const DESCRIPTION_TEMPLATES: Partial<Record<CreationEntityType, string>> = {
-  community: [
-    '<p><strong>ภาพรวมกิจกรรม</strong></p>',
-    '<p>[เล่าสั้นๆ ว่าจะทำอะไรกัน ที่ไหน และบรรยากาศเป็นแบบไหน]</p>',
-    '<p><strong>เหมาะกับใคร</strong></p>',
-    '<ul><li>[เช่น มือใหม่ร่วมได้ ไม่ต้องมีประสบการณ์]</li><li>[เช่น มาคนเดียวได้ มีคนคอยต้อนรับ]</li></ul>',
-    '<p><strong>สิ่งที่จะได้กลับไป</strong></p>',
-    '<p>[เช่น เพื่อนใหม่ที่ชอบเรื่องเดียวกัน หรือทักษะที่ได้ลอง]</p>',
-    '<p><strong>ข้อควรรู้ก่อนมา</strong></p>',
-    '<p>[เช่น การแต่งกาย ค่าใช้จ่ายที่ต้องจ่ายเอง หรือกรณีฝนตก]</p>',
-  ].join(''),
   fair: [
     '<p><strong>ภาพรวมของงาน</strong></p>',
     '<p>[เล่าว่างานนี้คืองานอะไร จัดเพื่อใคร และมีผู้ร่วมออกบูธประมาณเท่าไร]</p>',
@@ -249,38 +246,15 @@ const DESCRIPTION_TEMPLATES: Partial<Record<CreationEntityType, string>> = {
 const hasTemplatePrompt = (description: string): boolean => /\[[^\]]{3,}\]/.test(stripHtmlToPlainText(description));
 
 /** What must be filled in on each step; the server checks again */
-function validate(type: CreationEntityType, step: number, f: Form, minDate: string, publishesNow = false, birthYear?: number): Errors {
+function validate(type: CreationEntityType, step: number, f: Form, minDate: string, maxDate: string, publishesNow = false, birthYear?: number): Errors {
+  if (type === 'community') return teeStepErrors(step, f, minDate, maxDate, publishesNow, birthYear);
   const e: Errors = {};
   const need = (key: keyof Form, ok: boolean, message: string) => { if (!ok && !e[key]) e[key] = message; };
   if (step === 0) {
     need('title', f.title.trim().length >= 5, 'ตั้งชื่ออย่างน้อย 5 ตัวอักษร');
-    if (type === 'community') need('lifestyleCategory', Boolean(f.lifestyleCategory), 'เลือกหมวดตี้');
-    // Said here, not after all four steps (the server decides in the end)
-    const barRule = type === 'community' && f.lifestyleCategory === NIGHTLIFE_CATEGORY ? nightlifeAgeMessage(birthYear) : null;
-    if (barRule) e.lifestyleCategory = barRule;
     if (type === 'fair') need('fairCategory', Boolean(f.fairCategory), 'เลือกประเภทงาน');
     if (type === 'fair') need('organizer', f.organizer.trim().length >= 2, 'ใส่ชื่อผู้จัดงาน');
     if (type === 'spot') need('spotCategory', Boolean(f.spotCategory), 'เลือกประเภทสถานที่');
-  }
-  if (step === 1 && type === 'community') {
-    if (f.scheduleType === 'single') {
-      need('date', Boolean(f.date), 'เลือกวันที่');
-      need('date', !f.date || f.date >= minDate, publishesNow ? 'เลือกวันตั้งแต่พรุ่งนี้ เพื่อให้คนมีเวลาเห็นและสมัคร' : 'เลือกวันล่วงหน้าอย่างน้อย 3 วัน เพื่อให้ทีมงานตรวจทัน');
-    } else {
-      need('days', f.days.length > 0, 'เลือกอย่างน้อย 1 วัน');
-    }
-    need('startTime', Boolean(f.startTime), 'ใส่เวลาเริ่ม');
-    need('endTime', Boolean(f.endTime), 'ใส่เวลาเลิก');
-    need('endTime', !f.startTime || !f.endTime || isValidTimeRange(f.startTime, f.endTime), 'เวลาเลิกต้องไม่ตรงกับเวลาเริ่ม');
-    if (f.locationType === 'physical') {
-      need('province', Boolean(f.province), 'เลือกจังหวัด');
-      need('locationName', f.locationName.trim().length >= 2, 'ใส่ชื่อสถานที่');
-      // The tile shows the day and this area in one line, so every ตี้ names one (owner 2026-10-27)
-      need('district', f.district.trim().length >= 2, 'บอกย่านหรือเขต เช่น อารีย์ หรือ คลองเตย');
-      need('meetingPoint', f.meetingPoint.trim().length >= 2, 'บอกจุดนัดพบที่หาง่าย');
-    } else {
-      need('onlineJoinUrl', !f.onlineJoinUrl.trim() || f.onlineJoinUrl.trim().startsWith('https://'), 'ลิงก์ต้องขึ้นต้นด้วย https://');
-    }
   }
   if (step === 1 && type === 'fair') {
     need('startDate', Boolean(f.startDate), 'เลือกวันเริ่มงาน');
@@ -303,7 +277,6 @@ function validate(type: CreationEntityType, step: number, f: Form, minDate: stri
     need('description', stripHtmlToPlainText(f.description).length >= 15, 'เล่ารายละเอียดอย่างน้อย 15 ตัวอักษร');
     need('description', !hasTemplatePrompt(f.description), 'แตะข้อความในวงเล็บ [ ] แล้วพิมพ์รายละเอียดจริงทับได้เลย');
     if (type !== 'spot' && f.priceMode === 'paid') need('priceText', f.priceText.trim().length >= 1, 'ใส่ราคา เช่น 150 บาท');
-    if (type === 'community') need('maxParticipants', f.maxParticipants >= 2 && f.maxParticipants <= 15, 'รับได้ 2 ถึง 15 คน');
     if (type === 'fair') need('ticketUrl', !f.ticketUrl.trim() || f.ticketUrl.trim().startsWith('https://'), 'ลิงก์ต้องขึ้นต้นด้วย https://');
   }
   if (step === 2 && type === 'challenge') {
@@ -313,222 +286,6 @@ function validate(type: CreationEntityType, step: number, f: Form, minDate: stri
     need('badgeLabel', f.badgeLabel.trim().length >= 2, 'ตั้งชื่อเหรียญ');
   }
   return e;
-}
-
-export const inputClass = (bad?: boolean) =>
-  `w-full px-4 py-3 border rounded-2xl text-base sm:text-sm font-semibold text-slate-900 bg-white placeholder:text-slate-500 placeholder:font-medium focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 ${bad ? 'border-rose-400' : 'border-slate-300'}`;
-
-export function Field({ label, optional, hint, error, children, htmlFor }: { label: string; optional?: boolean; hint?: string; error?: string; children: React.ReactNode; htmlFor?: string }) {
-  return (
-    <div data-field-error={error ? 'true' : undefined}>
-      <label htmlFor={htmlFor} className="block text-sm font-bold text-slate-900 mb-1.5">
-        {label}
-        {optional && <span className="ml-1.5 text-xs font-medium text-slate-500">(ไม่บังคับ)</span>}
-      </label>
-      {children}
-      {error ? <p className="mt-1.5 text-xs font-bold text-rose-600">{error}</p> : hint ? <p className="mt-1.5 text-xs font-medium text-slate-500 leading-relaxed">{hint}</p> : null}
-    </div>
-  );
-}
-
-const isoToDmy = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
-function dmyToIso(text: string): string {
-  const m = text.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!m) return '';
-  const [, dd, mm, yyyy] = m;
-  const date = new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd)));
-  return date.getUTCDate() === Number(dd) && date.getUTCMonth() === Number(mm) - 1 ? `${yyyy}-${mm}-${dd}` : '';
-}
-/** "2569-12-04" → "2026-12-04": many people type the Buddhist year, though the box asks for C.E. (BE-524) */
-const toCeIso = (iso: string) => (Number(iso.slice(0, 4)) > 2400 ? `${Number(iso.slice(0, 4)) - 543}${iso.slice(4)}` : iso);
-
-/**
- * A date typed as DD/MM/YYYY whatever the browser's language (the browser's own date box follows the device and showed
- * MM/DD/YYYY; owner 2026-10-25). The calendar button opens the browser's picker. The value stays YYYY-MM-DD.
- */
-export function DateInput({ id, value, min, bad, onChange }: { id: string; value: string; min?: string; bad?: boolean; onChange: (iso: string) => void }) {
-  // What is being typed, until it is a whole date; otherwise the box shows the value (also one set by the picker or a draft)
-  const [typed, setTyped] = useState<string | null>(null);
-  const text = typed ?? isoToDmy(value);
-  const type = (raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, 8);
-    const next = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join('/');
-    const iso = toCeIso(dmyToIso(next));
-    setTyped(iso ? null : next);
-    onChange(iso);
-  };
-  return (
-    <div className="relative">
-      <input id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="วว/ดด/ปปปป (ค.ศ.)" value={text} onChange={(e) => type(e.target.value)} className={`${inputClass(bad)} pr-12 tabular-nums`} />
-      {/* The calendar icon is the browser's own date box made see-through and laid over the icon (2026-11-29): iPhone
-          Safari ignored a hidden box opened from code, so the finger has to land on the real one. A tap there opens the
-          phone's picker; computers open it through showPicker. 16 px text so iPhone does not zoom the page on focus */}
-      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-xl text-slate-600" aria-hidden="true">
-        <Calendar className="w-5 h-5" />
-      </span>
-      <input
-        type="date"
-        aria-label="เลือกจากปฏิทิน"
-        min={min}
-        value={value}
-        onChange={(e) => {
-          setTyped(null);
-          onChange(toCeIso(e.target.value));
-        }}
-        onClick={(e) => {
-          try {
-            e.currentTarget.showPicker?.();
-          } catch {
-            // Already open, or the browser opens it by itself on the tap
-          }
-        }}
-        className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 cursor-pointer rounded-xl text-base opacity-0"
-      />
-    </div>
-  );
-}
-
-/**
- * A time typed as 24-hour HH:MM (the browser's own time box showed 06:00 AM on English devices; owner 2026-10-25).
- * Digits only, the colon comes by itself; the value stays HH:MM, or '' until it is a whole time.
- */
-export function TimeInput({ id, value, bad, ariaLabel, onChange }: { id?: string; value: string; bad?: boolean; ariaLabel?: string; onChange: (hhmm: string) => void }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  const text = typed ?? value;
-  const type = (raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, 4);
-    const next = digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
-    const whole = /^([01]\d|2[0-3]):[0-5]\d$/.test(next) ? next : '';
-    setTyped(whole ? null : next);
-    onChange(whole);
-  };
-  return (
-    <input id={id} type="text" inputMode="numeric" autoComplete="off" aria-label={ariaLabel} placeholder="ชช:นน" value={text} onChange={(e) => type(e.target.value)}
-      className={`${inputClass(bad)} tabular-nums`} />
-  );
-}
-
-type PlaceSpot = { id: string; title: string; province: string; district?: string; latitude?: number; longitude?: number };
-type PlaceVenue = { id: string; label: string; province: string };
-export type PlacePick = { placeId?: string; name: string; province?: string; district?: string; pin?: Pin };
-
-/**
- * The place of a ตี้: typing suggests places from our catalog and the event venues, so a ตี้ can link to the place's
- * page and fill the province, area and map pin; anything else can still be typed (owner 2026-10-25).
- */
-export function PlaceSuggest({ id, value, linked, bad, venues, province, onType, onPick }: {
-  id: string; value: string; linked: boolean; bad?: boolean; venues: PlaceVenue[]; province: string;
-  onType: (text: string) => void; onPick: (pick: PlacePick) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [spots, setSpots] = useState<PlaceSpot[]>([]);
-  const [active, setActive] = useState(-1);
-  const word = value.trim();
-  useEffect(() => {
-    if (!open || linked || word.length < 2) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      fetch(`/api/spots?q=${encodeURIComponent(word)}&limit=40`, { signal: controller.signal })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((json: { spots?: PlaceSpot[] } | null) => setSpots(json?.spots ?? []))
-        .catch(() => {});
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [word, open, linked]);
-  const lower = word.toLowerCase();
-  // The search also reads descriptions; only names that hold the word are offered, the chosen province first
-  const rank = (title: string, place: string) => (place === province ? 0 : 2) + (title.toLowerCase().startsWith(lower) ? 0 : 1);
-  const spotHits = spots
-    .filter((s) => s.title.toLowerCase().includes(lower))
-    .sort((a, b) => rank(a.title, a.province) - rank(b.title, b.province))
-    .slice(0, 5);
-  const venueHits = word.length < 2 ? [] : venues.filter((v) => v.label.toLowerCase().includes(lower)).slice(0, 3);
-  const options: Array<{ key: string; title: string; detail: string; pick: PlacePick }> = word.length < 2 || linked ? [] : [
-    ...spotHits.map((s) => ({
-      key: `spot-${s.id}`, title: s.title, detail: [s.district, s.province].filter(Boolean).join(' · '),
-      pick: { placeId: s.id, name: s.title, province: s.province, district: s.district, pin: s.latitude && s.longitude ? { latitude: s.latitude, longitude: s.longitude } : undefined },
-    })),
-    ...venueHits.map((v) => ({ key: `venue-${v.id}`, title: v.label, detail: `${v.province} · สถานที่จัดงาน`, pick: { name: v.label, province: v.province } })),
-  ];
-  const choose = (pick: PlacePick) => {
-    onPick(pick);
-    setOpen(false);
-    setActive(-1);
-  };
-  const listId = `${id}-list`;
-  return (
-    <div className="relative">
-      <input
-        id={id}
-        role="combobox"
-        aria-expanded={open && options.length > 0}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        autoComplete="off"
-        value={value}
-        maxLength={100}
-        placeholder="พิมพ์ชื่อสถานที่ เช่น สวนเบญจกิติ"
-        onChange={(e) => {
-          onType(e.target.value);
-          setOpen(true);
-          setActive(-1);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={(e) => {
-          if (!open || options.length === 0) return;
-          if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % options.length); }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i <= 0 ? options.length - 1 : i - 1)); }
-          else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(options[active].pick); }
-          else if (e.key === 'Escape') setOpen(false);
-        }}
-        className={inputClass(bad)}
-      />
-      {open && options.length > 0 && (
-        <ul id={listId} role="listbox" className="absolute z-20 left-0 right-0 mt-1 max-h-72 overflow-auto bg-white border border-slate-200 rounded-2xl shadow-lg py-1">
-          {options.map((option, i) => (
-            <li key={option.key} role="option" aria-selected={i === active}>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => choose(option.pick)}
-                className={`w-full flex items-start gap-2.5 px-4 py-2.5 text-left cursor-pointer ${i === active ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
-                <MapPin className="w-4 h-4 mt-0.5 text-slate-500 shrink-0" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span className="block text-sm font-bold text-slate-900 truncate">{option.title}</span>
-                  {option.detail && <span className="block text-xs font-medium text-slate-500 truncate">{option.detail}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-          <li className="px-4 py-2 text-xs font-medium text-slate-500 border-t border-slate-100">ไม่มีในรายการ พิมพ์ชื่อเองได้เลย</li>
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/** Two or three options side by side */
-function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Array<{ id: T; label: string }>; onChange: (id: T) => void; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex p-1 rounded-2xl bg-slate-100">
-      {options.map((option) => (
-        <button key={option.id} type="button" role="radio" aria-checked={value === option.id} onClick={() => onChange(option.id)}
-          className={`flex-1 min-h-10 px-3 rounded-xl text-sm font-bold cursor-pointer transition-colors ${value === option.id ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}>
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" aria-pressed={selected} onClick={onClick}
-      className={`min-h-9 px-3.5 rounded-full border text-sm font-bold cursor-pointer transition-colors ${selected ? 'bg-blue-50 border-[#2563EB] text-[#1D4ED8]' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`}>
-      {children}
-    </button>
-  );
 }
 
 function SummaryRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -599,14 +356,20 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [extraInput, setExtraInput] = useState('');
+  const [allCategories, setAllCategories] = useState(false);
   const [sent, setSent] = useState<{ title: string; notifies?: boolean } | null>(null);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
   };
+  const patch = (next: Partial<Form>) => {
+    setForm((prev) => ({ ...prev, ...next }));
+    setErrors((prev) => ({ ...prev, ...Object.fromEntries(Object.keys(next).map((key) => [key, undefined])) }));
+  };
   const id = (name: string) => `${uid}-${name}`;
-  const draftKey = (t: CreationEntityType) => `chill_draft_v2_${t}`;
+  // v3 for a ตี้: its description became plain answers
+  const draftKey = (t: CreationEntityType) => `chill_draft_${t === 'community' ? 'v3' : 'v2'}_${t}`;
 
   const openType = (next: CreationEntityType) => {
     let nextForm = initialForm(next, seed);
@@ -659,21 +422,15 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
 
   const info = type ? TYPE_INFO[type] : null;
   const lastStep = info ? info.steps.length - 1 : 0;
-  const publishesNow = adminMode || (type === 'community' && isHost);
+  // The server publishes a ตี้ of anyone staff approved, as host, organizer or venue
+  const isApprovedHost = isHost || member?.trust?.hostStatus === 'approved';
+  const publishesNow = adminMode || (type === 'community' && isApprovedHost);
+  // ส่วนตัว and กลุ่มเพื่อน challenges start at once and never reach staff
+  const startsNow = type === 'challenge' && !adminMode && form.audience !== 'public';
   // An approved host's ตี้ goes live at once, so it needs no time for the team's check
   const minDate = adminMode ? isoDay(0) : isoDay(type === 'fair' ? 7 : type === 'challenge' ? 0 : publishesNow ? 1 : 3);
-  const price = form.priceMode === 'free' ? 'ฟรี' : form.priceText.trim();
-  // The "เหมาะกับ" chips as the detail page lists them, for the review step
-  const inPerson = form.locationType === 'physical';
-  const suits = [
-    inPerson && form.isSoloFriendly && 'มาคนเดียวได้',
-    form.isBeginnerFriendly && 'มือใหม่มาได้',
-    form.isIntrovertFriendly && 'สายอินโทรเวิร์ตมาได้',
-    form.canBringFriend && 'พาเพื่อนมาได้',
-    form.isEnglishFriendly && 'ใช้ภาษาอังกฤษได้',
-    inPerson && form.isPetFriendly && 'พาสัตว์เลี้ยงมาได้',
-    inPerson && form.isKidFriendly && 'พาเด็กมาได้',
-  ].filter((text): text is string => Boolean(text));
+  const maxDate = isoDay(TEE_LIMITS.daysAhead);
+  const price = type === 'community' ? teePrice(form) : form.priceMode === 'free' ? 'ฟรี' : form.priceText.trim();
   const venue = VENUES.find((item) => item.id === form.venueId) ?? VENUES[0];
   const fairLocation = form.venueId === 'other' ? form.locationName.trim() : [venue.label, form.locationName.trim()].filter(Boolean).join(' · ');
   const dateText = type === 'community'
@@ -685,7 +442,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
 
   const goNext = () => {
     if (!type) return;
-    const found = validate(type, step, form, minDate, publishesNow, member?.birthYear);
+    const found = validate(type, step, form, minDate, maxDate, publishesNow, member?.birthYear);
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       requestAnimationFrame(() => bodyRef.current?.querySelector('[data-field-error]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
@@ -723,6 +480,9 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
     if (file.size > 10 * 1024 * 1024) return setUploadError('รูปใหญ่เกิน 10MB ลองเลือกรูปที่เล็กลง');
     setIsUploading(true);
     try {
+      // A small picture is blurred on every card it fills
+      const size = await createImageBitmap(file).catch(() => null);
+      if (size && Math.min(size.width, size.height) < MIN_COVER_SIDE) return setUploadError(`รูปนี้เล็กไป (${size.width} × ${size.height}) ใช้รูปที่ด้านสั้นอย่างน้อย ${MIN_COVER_SIDE} พิกเซลนะ`);
       const compressed = await compressImage(file, { maxWidth: 1600, maxHeight: 1600, quality: 0.82 });
       const body = await photoUploadForm(compressed, type);
       const res = await fetch('/api/upload', { method: 'POST', body });
@@ -736,13 +496,15 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
     }
   };
 
+  // A ตี้ past midnight: 00:30 comes after 22:00
+  const afterStart = (time: string) => minutesBetween(form.startTime, time);
   const eventPayload = (): EventItem => {
     const base = {
       title: form.title.trim(),
       image: form.image,
       price: price || 'ฟรี',
       description: form.description.trim(),
-      itinerary: form.itinerary.filter((row) => row.title.trim()),
+      itinerary: form.itinerary.filter((row) => row.title.trim()).sort((a, b) => (type === 'community' && a.time && b.time ? afterStart(a.time) - afterStart(b.time) : 0)),
       hostAvatar: userProfile.avatar || (adminMode ? '/icons/icon-192.png' : ''),
       isNew: true,
       createdAtTimestamp: Date.now(),
@@ -772,6 +534,9 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
     const category = CATEGORIES.find((item) => item.id === form.category) ?? CATEGORIES[0];
     return {
       ...base,
+      description: teeDescription(teeDetailsOf(form), form.lifestyleCategory),
+      latitude: online ? undefined : form.pin?.latitude,
+      longitude: online ? undefined : form.pin?.longitude,
       id: `comm-user-${Date.now()}`,
       category: form.category,
       lifestyleCategory: form.lifestyleCategory || undefined,
@@ -870,7 +635,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
           ? { url: '/api/spots', body: spotBody }
           : type === 'challenge'
             ? { url: '/api/quests', body: { title: form.title, category: form.category, image: form.image, objective: form.objective, steps: questSteps, total: form.total, verificationMethod: form.verificationMethod, startDate: form.startDate, endDate: form.endDate, badgeLabel: form.badgeLabel, audience: form.audience } }
-            : { url: '/api/events', body: { eventData: eventPayload() } };
+            : { url: '/api/events', body: { eventData: { ...eventPayload(), ...(type === 'community' && { teeDetails: teeDetailsOf(form) }) } } };
       const res = await fetch(request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request.body) });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
@@ -929,7 +694,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
     </Field>
   );
 
-  const { communityCategories: questCategories, fairCategories, venues } = useMasterData();
+  const { communityCategories: questCategories, fairCategories } = useMasterData();
   // Categories as icon tiles (the owner's drawn icons, as on the list pages' category tabs): easier to scan than a wall of pills
   const categoryTiles = <T extends { id: string; name: string; desc?: string }>(items: T[], selectedId: string, iconOf: (id: string) => CategoryIconComponent | undefined, onPick: (item: T) => void) => (
     <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -970,16 +735,23 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
 
   // A meetup picks one of the categories, most popular first; the mood behind it is set from it but not shown
   // (owner 2026-10-25: kept for grouping later, not a choice members make)
+  // What the name is about comes first and the rest wait behind "ดูทั้งหมด"; the member still taps one
+  const guessed = form.title.trim().length >= 3 ? getCommunityEventCategory({ title: form.title }) : '';
+  const inFront = (item: { id: string }) => (item.id === form.lifestyleCategory ? 2 : item.id === guessed ? 1 : 0);
+  const shownTeeCategories = allCategories ? questCategories : [...questCategories].sort((a, b) => inFront(b) - inFront(a)).slice(0, 6);
   const categoryField = (
-    <Field label="หมวดตี้" error={errors.lifestyleCategory ?? (form.lifestyleCategory === NIGHTLIFE_CATEGORY ? nightlifeAgeMessage(member?.birthYear) ?? undefined : undefined)}>
-      {categoryTiles(questCategories, form.lifestyleCategory, meetupCategoryIcon, (item) => {
-        set('lifestyleCategory', item.id);
-        set('category', item.coreMood);
+    <Field label="หมวด" hint="คนที่ชอบแบบเดียวกันจะเจอตี้ของคุณจากหมวดนี้" error={errors.lifestyleCategory ?? (form.lifestyleCategory === NIGHTLIFE_CATEGORY ? nightlifeAgeMessage(member?.birthYear) ?? undefined : undefined)}>
+      {categoryTiles(shownTeeCategories, form.lifestyleCategory, meetupCategoryIcon, (item) => {
+        // The questions of step 3 belong to the category
+        patch({ lifestyleCategory: item.id, category: item.coreMood, ...(item.id !== form.lifestyleCategory && { answers: {} }) });
         // While the cover is still a system default, switch it to match the chosen meetup category
         if (COMMUNITY_PRESET_URL_SET.has(form.image)) {
           set('image', communityCategoryCover(item.id, item.coreMood));
         }
       })}
+      {shownTeeCategories.length < questCategories.length && (
+        <button type="button" onClick={() => setAllCategories(true)} className="mt-1 min-h-11 text-sm font-bold text-[#2563EB] hover:underline cursor-pointer">ดูทั้งหมด {questCategories.length} หมวด</button>
+      )}
     </Field>
   );
   const fairCategoryField = (
@@ -1062,7 +834,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
   );
 
   /** A list of short lines the member adds one at a time */
-  const listField = (key: 'whatToBring' | 'highlights', label: string, placeholder: string, max: number, suggestions: string[] = []) => (
+  const listField = (key: 'highlights', label: string, placeholder: string, max: number, suggestions: string[] = []) => (
     <Field label={label} optional>
       <div className="space-y-2">
         {(suggestions.length > 0 || form[key].length > 0) && (
@@ -1196,8 +968,8 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
           {type === 'spot' && titleField('ชื่อสถานที่', 'เช่น ไร่ชาลุงเดช')}
           {type === 'challenge' && !adminMode && challengeIdeaRow}
           {type === 'challenge' && titleField('ชื่อชาเลนจ์', 'เช่น ตะลุย 3 คาเฟ่ย่านอารีย์')}
-          {imageField}
           {type === 'community' && categoryField}
+          {imageField}
           {type === 'challenge' && questCategoryField}
           {type === 'fair' && fairCategoryField}
           {type === 'fair' && (
@@ -1210,87 +982,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
       );
     }
 
-    if (step === 1 && type === 'community') {
-      return (
-        <>
-          <Field label="จัดกี่ครั้ง">
-            <Segmented label="จัดกี่ครั้ง" value={form.scheduleType} onChange={(value) => set('scheduleType', value)} options={[{ id: 'single', label: 'ครั้งเดียว' }, { id: 'recurring', label: 'จัดเป็นประจำ' }]} />
-          </Field>
-          {form.scheduleType === 'single' ? dateInput('date', 'วันที่', minDate) : (
-            <>
-              <Field label="จัดวันไหนบ้าง" error={errors.days}>
-                <div className="flex flex-wrap gap-2">
-                  {DAYS.map((day) => <Chip key={day.id} selected={form.days.includes(day.id)} onClick={() => set('days', form.days.includes(day.id) ? form.days.filter((value) => value !== day.id) : [...form.days, day.id])}>{day.label}</Chip>)}
-                </div>
-              </Field>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="ความถี่" htmlFor={id('frequency')}>
-                  <select id={id('frequency')} value={form.frequency} onChange={(e) => set('frequency', e.target.value as Form['frequency'])} className={inputClass()}>
-                    <option value="weekly">ทุกสัปดาห์</option>
-                    <option value="biweekly">สัปดาห์เว้นสัปดาห์</option>
-                    <option value="monthly">เดือนละครั้ง</option>
-                  </select>
-                </Field>
-                {dateInput('repeatUntil', 'จัดถึงวันที่', minDate, true)}
-              </div>
-            </>
-          )}
-          <div className="grid grid-cols-2 gap-4">
-            {timeInput('startTime', 'เวลาเริ่ม')}
-            {timeInput('endTime', 'เวลาเลิก')}
-          </div>
-          <Field label="เจอกันที่ไหน">
-            <Segmented label="เจอกันที่ไหน" value={form.locationType} onChange={(value) => set('locationType', value)} options={[{ id: 'physical', label: 'นัดเจอกัน' }, { id: 'online', label: 'ออนไลน์' }]} />
-          </Field>
-          {form.locationType === 'physical' ? (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {provinceField}
-                <Field label="ย่านหรือเขต" htmlFor={id('district')} error={errors.district} hint="ขึ้นบนการ์ดตี้คู่กับวันที่ ใช้ชื่อสั้นๆ ที่คนรู้จัก">
-                  <input id={id('district')} value={form.district} maxLength={40} onChange={(e) => set('district', e.target.value)} placeholder="เช่น อารีย์ คลองเตย นิมมาน" className={inputClass(Boolean(errors.district))} />
-                </Field>
-              </div>
-              <Field label="สถานที่" htmlFor={id('locationName')} error={errors.locationName} hint="นัดในที่สาธารณะที่มีคนอื่นอยู่ด้วยเสมอ">
-                <PlaceSuggest
-                  id={id('locationName')}
-                  value={form.locationName}
-                  linked={Boolean(form.placeId)}
-                  bad={Boolean(errors.locationName)}
-                  venues={venues}
-                  province={form.province}
-                  onType={(text) => {
-                    set('locationName', text);
-                    if (form.placeId) set('placeId', '');
-                  }}
-                  onPick={(pick) => {
-                    set('locationName', pick.name);
-                    set('placeId', pick.placeId ?? '');
-                    if (pick.province && ALL_THAI_PROVINCES.includes(pick.province)) set('province', pick.province);
-                    if (pick.district) set('district', pick.district);
-                    if (pick.pin) set('pin', pick.pin);
-                  }}
-                />
-                {form.placeId && <p className="mt-1.5 text-xs font-semibold text-[#4A7C59]">เชื่อมกับหน้าสถานที่นี้แล้ว คนที่เปิดตี้จะกดไปดูที่นี่ได้</p>}
-              </Field>
-              <Field label="จุดนัดพบ" htmlFor={id('meetingPoint')} error={errors.meetingPoint}>
-                <input id={id('meetingPoint')} value={form.meetingPoint} maxLength={100} onChange={(e) => set('meetingPoint', e.target.value)} placeholder="เช่น หน้าร้านกาแฟทางเข้าฝั่งศูนย์สิริกิติ์" className={inputClass(Boolean(errors.meetingPoint))} />
-              </Field>
-            </>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="แพลตฟอร์ม" htmlFor={id('platform')}>
-                <select id={id('platform')} value={form.onlinePlatform} onChange={(e) => set('onlinePlatform', e.target.value)} className={inputClass()}>
-                  {PLATFORMS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                </select>
-              </Field>
-              <Field label="ลิงก์ห้อง" htmlFor={id('joinUrl')} optional error={errors.onlineJoinUrl} hint="ใส่ทีหลังในแชตกลุ่มก็ได้">
-                <input id={id('joinUrl')} type="url" value={form.onlineJoinUrl} maxLength={300} onChange={(e) => set('onlineJoinUrl', e.target.value)} placeholder="https://" className={inputClass(Boolean(errors.onlineJoinUrl))} />
-              </Field>
-            </div>
-          )}
-        </>
-      );
-    }
+    if (step === 1 && type === 'community') return <TeeWhereWhen form={form} patch={patch} errors={errors} minDate={minDate} maxDate={maxDate} platforms={PLATFORMS} />;
 
     if (step === 1 && type === 'fair') {
       return (
@@ -1384,66 +1076,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
       );
     }
 
-    if (step === 2 && type === 'community') {
-      return (
-        <>
-          {descriptionField('รายละเอียดกิจกรรม', 'เล่าบรรยากาศ สิ่งที่จะทำ และเหมาะกับใคร')}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="รับกี่คน" error={errors.maxParticipants} hint="รวมตัวคุณด้วย 2 ถึง 15 คน">
-              <div className="flex items-center gap-2">
-                <button type="button" aria-label="ลดจำนวนคน" disabled={form.maxParticipants <= 2} onClick={() => set('maxParticipants', form.maxParticipants - 1)} className="w-12 h-12 rounded-2xl bg-slate-100 hover:bg-slate-200 disabled:text-slate-300 text-slate-700 text-xl font-bold cursor-pointer disabled:cursor-not-allowed">−</button>
-                <output aria-live="polite" className="flex-1 h-12 rounded-2xl border border-slate-300 flex items-center justify-center text-base font-bold text-slate-900">{form.maxParticipants} คน</output>
-                <button type="button" aria-label="เพิ่มจำนวนคน" disabled={form.maxParticipants >= 15} onClick={() => set('maxParticipants', form.maxParticipants + 1)} className="w-12 h-12 rounded-2xl bg-slate-100 hover:bg-slate-200 disabled:text-slate-300 text-slate-700 text-xl font-bold cursor-pointer disabled:cursor-not-allowed">+</button>
-              </div>
-            </Field>
-            {priceField('ฟรี', 'มีค่าใช้จ่าย')}
-          </div>
-          <details open={initialItinerary?.length ? true : undefined} className="group rounded-2xl border border-slate-200">
-            <summary className="flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <span>
-                <span className="block text-sm font-bold text-slate-900">ตัวเลือกเพิ่มเติม</span>
-                <span className="block text-xs font-medium text-slate-500">ใครเข้าร่วมได้ ของที่ต้องเตรียม กำหนดการ การยกเลิก</span>
-              </span>
-              <ChevronRight className="w-5 h-5 text-slate-500 transition-transform group-open:rotate-90" aria-hidden="true" />
-            </summary>
-            <div className="px-4 pb-4 pt-1 space-y-5 border-t border-slate-100">
-              <Field label="เปิดรับ">
-                <Segmented label="เปิดรับ" value={form.targetGender} onChange={(value) => set('targetGender', value)} options={[{ id: 'all', label: 'ทุกเพศ' }, { id: 'female_only', label: 'เฉพาะผู้หญิง' }, { id: 'male_only', label: 'เฉพาะผู้ชาย' }]} />
-              </Field>
-              <Field label="ช่วงอายุ" htmlFor={id('age')} optional>
-                <input id={id('age')} value={form.targetAge} maxLength={40} onChange={(e) => set('targetAge', e.target.value)} placeholder="เช่น 20-35 ปี" className={inputClass()} />
-              </Field>
-              <Field label="เหมาะกับ" optional>
-                <div className="flex flex-wrap gap-2">
-                  <Chip selected={form.isSoloFriendly} onClick={() => set('isSoloFriendly', !form.isSoloFriendly)}>มาคนเดียวได้</Chip>
-                  <Chip selected={form.isBeginnerFriendly} onClick={() => set('isBeginnerFriendly', !form.isBeginnerFriendly)}>มือใหม่มาได้</Chip>
-                  {form.locationType === 'physical' && <Chip selected={form.isPetFriendly} onClick={() => set('isPetFriendly', !form.isPetFriendly)}>พาสัตว์เลี้ยงมาได้</Chip>}
-                  <Chip selected={form.isIntrovertFriendly} onClick={() => set('isIntrovertFriendly', !form.isIntrovertFriendly)}>สายอินโทรเวิร์ตมาได้</Chip>
-                  <Chip selected={form.canBringFriend} onClick={() => set('canBringFriend', !form.canBringFriend)}>พาเพื่อนมาได้</Chip>
-                  <Chip selected={form.isEnglishFriendly} onClick={() => set('isEnglishFriendly', !form.isEnglishFriendly)}>ใช้ภาษาอังกฤษได้</Chip>
-                  {form.locationType === 'physical' && <Chip selected={form.isKidFriendly} onClick={() => set('isKidFriendly', !form.isKidFriendly)}>พาเด็กมาได้</Chip>}
-                </div>
-              </Field>
-              {form.locationType === 'physical' && listField('whatToBring', 'ของที่ต้องเตรียม', 'พิมพ์แล้วกดเพิ่ม', 8, BRING_OPTIONS)}
-              {form.locationType === 'physical' && (
-                <Field label="การเดินทาง" htmlFor={id('transport')} optional>
-                  <input id={id('transport')} value={form.transportation} maxLength={120} onChange={(e) => set('transportation', e.target.value)} placeholder="เช่น MRT ศูนย์สิริกิติ์ ทางออก 3" className={inputClass()} />
-                </Field>
-              )}
-              {itineraryField}
-              <Field label="การยกเลิก" htmlFor={id('cancel')}>
-                <select id={id('cancel')} value={form.cancellationPolicy} onChange={(e) => set('cancellationPolicy', e.target.value as Form['cancellationPolicy'])} className={inputClass()}>
-                  {CANCEL_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-                </select>
-              </Field>
-            </div>
-          </details>
-          <p className="text-xs font-medium text-slate-600 leading-relaxed p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-            ผู้เข้าร่วมคุยกับคุณได้ในแชตกลุ่มของตี้ ซึ่งเปิดให้อัตโนมัติ จึงไม่ต้องใส่ไลน์หรือเบอร์โทร
-          </p>
-        </>
-      );
-    }
+    if (step === 2 && type === 'community') return <TeeStory form={form} patch={patch} errors={errors} />;
 
     if (step === 2 && type === 'fair') {
       return (
@@ -1519,18 +1152,20 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
     );
     return (
       <>
-        <div className="flex gap-3.5 items-center">
+        {type === 'community' && (
+          <TeeReview form={form} dateText={`${dateText}${form.scheduleType === 'recurring' && form.repeatUntil ? ` ถึง ${formatThaiDateBE(form.repeatUntil)}` : ''}`} hostName={adminMode ? 'ทีม Chillwaa' : userProfile.name} platform={PLATFORMS.find((item) => item.id === form.onlinePlatform)?.label ?? ''} isOwnPhoto={!COMMUNITY_PRESET_URL_SET.has(form.image) && !(seed.idea && form.image === teeIdeaCover(seed.idea))} goTo={setStep} />
+        )}
+        {type !== 'community' && <div className="flex gap-3.5 items-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={form.image} alt="" className="w-24 sm:w-28 aspect-[4/3] rounded-2xl object-cover bg-slate-100 shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-bold text-slate-500">{info!.title}</p>
             <p className="text-lg font-bold text-slate-900 leading-snug break-words">{form.title.trim()}</p>
           </div>
-        </div>
+        </div>}
 
-        {section(0, (
+        {type !== 'community' && section(0, (
           <>
-            {type === 'community' && <SummaryRow label="หมวด">{questCategories.find((item) => item.id === form.lifestyleCategory)?.name}</SummaryRow>}
             {type === 'challenge' && <SummaryRow label="หมวด">{questCategories.find((item) => item.id === form.category)?.name}</SummaryRow>}
             {type === 'fair' && <SummaryRow label="ประเภทงาน">{fairCategories.find((item) => item.id === form.fairCategory)?.name}</SummaryRow>}
             {type === 'fair' && <SummaryRow label="ผู้จัดงาน">{form.organizer.trim()}</SummaryRow>}
@@ -1538,18 +1173,6 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
           </>
         ))}
 
-        {type === 'community' && section(1, (
-          <>
-            <SummaryRow label="วัน">{dateText}{form.scheduleType === 'recurring' && form.repeatUntil ? ` ถึง ${formatThaiDateBE(form.repeatUntil)}` : ''}</SummaryRow>
-            <SummaryRow label="เวลา">{timeText}</SummaryRow>
-            {form.locationType === 'physical' ? (
-              <>
-                <SummaryRow label="สถานที่">{form.locationName.trim()} · {[form.district.trim(), form.province].filter(Boolean).join(' ')}</SummaryRow>
-                <SummaryRow label="จุดนัดพบ">{form.meetingPoint.trim()}</SummaryRow>
-              </>
-            ) : <SummaryRow label="สถานที่">ออนไลน์ ({PLATFORMS.find((item) => item.id === form.onlinePlatform)?.label})</SummaryRow>}
-          </>
-        ))}
         {type === 'fair' && section(1, (
           <>
             <SummaryRow label="วัน">{dateText}</SummaryRow>
@@ -1576,25 +1199,21 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
           </>
         ))}
 
-        {type === 'challenge' ? section(2, (
+        {type === 'challenge' && section(2, (
           <>
             <SummaryRow label="ช่วงเวลา">{dateText}</SummaryRow>
             <SummaryRow label="เหรียญ">{form.badgeLabel.trim()}</SummaryRow>
           </>
-        )) : section(2, (
+        ))}
+        {(type === 'fair' || type === 'spot') && section(2, (
           <>
             <SummaryRow label="รายละเอียด"><div className="font-medium text-slate-700 text-sm max-h-40 overflow-y-auto">{renderDescriptionContent(form.description)}</div></SummaryRow>
-            {type === 'community' && <SummaryRow label="รับ">{form.maxParticipants} คน · {form.targetGender === 'all' ? 'ทุกเพศ' : form.targetGender === 'female_only' ? 'เฉพาะผู้หญิง' : 'เฉพาะผู้ชาย'}{form.targetAge.trim() ? ` · ${form.targetAge.trim()}` : ''}</SummaryRow>}
             {type !== 'spot' && <SummaryRow label="ค่าใช้จ่าย">{price}</SummaryRow>}
             {type === 'fair' && form.ticketUrl.trim() && <SummaryRow label="ลิงก์เว็บไซต์หรือจองบัตร"><span className="break-all">{form.ticketUrl.trim()}</span></SummaryRow>}
-            {type === 'community' && form.locationType === 'physical' && form.whatToBring.length > 0 && <SummaryRow label="ของที่ต้องเตรียม">{form.whatToBring.join(' · ')}</SummaryRow>}
-            {type === 'community' && suits.length > 0 && <SummaryRow label="เหมาะกับ">{suits.join(' · ')}</SummaryRow>}
-            {type === 'community' && form.locationType === 'physical' && form.transportation.trim() && <SummaryRow label="การเดินทาง">{form.transportation.trim()}</SummaryRow>}
             {type === 'spot' && form.highlights.length > 0 && <SummaryRow label="จุดเด่น">{form.highlights.join(' · ')}</SummaryRow>}
             {type !== 'spot' && form.itinerary.some((row) => row.title.trim()) && (
               <SummaryRow label="กำหนดการ">{form.itinerary.filter((row) => row.title.trim()).map((row, index) => <span key={index} className="block">{row.time ? `${row.time} น. ` : ''}{row.title.trim()}</span>)}</SummaryRow>
             )}
-            {type === 'community' && <SummaryRow label="การยกเลิก">{CANCEL_OPTIONS.find((option) => option.id === form.cancellationPolicy)?.label}</SummaryRow>}
           </>
         ))}
 
@@ -1637,10 +1256,10 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
 
   if (!type || !info) {
     const options: Array<{ id: CreationEntityType; note: string; locked?: boolean }> = [
-      { id: 'community', note: isHost ? 'เผยแพร่ทันที' : 'ทีมงานตรวจก่อนเผยแพร่' },
+      { id: 'community', note: isApprovedHost ? 'เผยแพร่ทันที' : 'ทีมงานตรวจก่อนเผยแพร่' },
       { id: 'fair', note: canCreateFair ? 'ทีมงานตรวจก่อนเผยแพร่' : 'สำหรับผู้จัดงานและเจ้าของพื้นที่ที่อนุมัติแล้ว', locked: !canCreateFair },
       { id: 'spot', note: 'ทีมงานตรวจก่อนเผยแพร่' },
-      { id: 'challenge', note: 'ทีมงานตรวจและกำหนดคะแนน' },
+      { id: 'challenge', note: 'ส่วนตัวหรือกับเพื่อนเริ่มได้ทันที สาธารณะทีมงานตรวจก่อน' },
     ];
     return (
       <DialogShell onClose={onClose} size="md" bare labelledBy={titleId}>
@@ -1747,10 +1366,10 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
         )}
         {isReview && (
           <p className="text-sm font-medium text-slate-600 leading-relaxed">
-            {publishesNow ? 'ตรวจอีกครั้ง เมื่อกดเผยแพร่ กิจกรรมจะขึ้นบนเว็บทันที' : 'ตรวจอีกครั้งก่อนส่ง ทีมงานจะตรวจแล้วจึงเผยแพร่ โดยปกติใช้เวลา 1-3 วัน'}
+            {startsNow ? 'ดูอีกครั้ง กดแล้วชาเลนจ์เริ่มได้ทันที' : publishesNow ? 'ดูอีกครั้ง กดเผยแพร่แล้วจะขึ้นบนเว็บทันที' : 'ตรวจอีกครั้งก่อนส่ง ทีมงานจะตรวจแล้วจึงเผยแพร่ โดยปกติใช้เวลา 1-3 วัน'}
           </p>
         )}
-        {!isReview && <CreateStepGuide type={type} step={step} open={guideOpen} onToggle={setGuideOpen} />}
+        {!isReview && !(type === 'community' && step === 2) && <CreateStepGuide type={type} step={step} open={guideOpen} onToggle={setGuideOpen} />}
         {renderStep()}
         {serverError && <div role="alert" className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-sm font-bold text-rose-700">{serverError}</div>}
       </div>
@@ -1761,7 +1380,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
         </button>
         {isReview ? (
           <button type="button" onClick={submit} disabled={isSubmitting} className={dialogButton.primary}>
-            {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> กำลังส่ง…</> : publishesNow ? 'เผยแพร่' : 'ส่งให้ทีมงานตรวจ'}
+            {isSubmitting ? <><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> กำลังส่ง…</> : startsNow ? 'เริ่มชาเลนจ์' : publishesNow ? 'เผยแพร่' : 'ส่งให้ทีมงานตรวจ'}
           </button>
         ) : (
           <button type="button" onClick={goNext} disabled={isUploading} className={dialogButton.primary}>

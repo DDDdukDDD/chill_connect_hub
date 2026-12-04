@@ -99,6 +99,14 @@ export function parseEventPrice(rawPrice?: string | null, fallbackFreeText: stri
     };
   }
 
+  // What the ตี้ form writes (components/create/teeState.ts): small amounts count, and the page keeps who pays and how
+  const tee = clean.match(/^(?:(?:ต่างคนต่างจ่าย|หารกัน) ประมาณ )?(\d[\d,]*)(?:-(\d[\d,]*))? บาท(?: \([^)]*\))?$/);
+  if (tee) {
+    const [min, max] = [tee[1], tee[2] ?? tee[1]].map((text) => Number(text.replace(/,/g, '')));
+    const badge = max > min ? `฿${min.toLocaleString()} - ฿${max.toLocaleString()}` : `฿${min.toLocaleString()}`;
+    return { isFree: false, badge, displayPrice: clean, min, max, hasMultipleTiers: false, tiers: [], rawText: clean };
+  }
+
   // 3. Extract all valid currency numbers
   // Matches formatted numbers like 6,900 or 1200 or ฿1,500
   const numMatches = clean.match(/\b\d{1,3}(?:,\d{3})+\b|\b\d{3,6}\b/g);

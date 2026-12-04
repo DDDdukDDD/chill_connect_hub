@@ -414,6 +414,8 @@ export default function CommunityDetailPage({
     };
   }, [eventData, isSample]);
 
+  // The pin the host set; a ตี้ from before BE-530 has only the words
+  const mapQuery = eventData?.latitude != null && eventData.longitude != null ? `${eventData.latitude},${eventData.longitude}` : encodeURIComponent(eventData?.location ?? '');
   const checklist = isSample && !eventData?.whatToBring?.length
     ? [
       'แต่งกายสุภาพและสวมใส่ชุดที่เคลื่อนไหวสะดวก',
@@ -844,7 +846,7 @@ export default function CommunityDetailPage({
                 <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">{isOnline ? 'เข้าร่วมออนไลน์' : 'การเดินทาง'}</h2>
                 {!isOnline && (
                   <a
-                    href={`https://maps.google.com/?q=${encodeURIComponent(eventData.location)}`}
+                    href={`https://maps.google.com/?q=${mapQuery}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] hover:underline shrink-0"
@@ -893,7 +895,7 @@ export default function CommunityDetailPage({
                   <div className="relative w-full h-60 sm:h-72 rounded-3xl overflow-hidden bg-slate-100">
                     <iframe
                       title={`Google Map - ${cleanText(eventData.title)}`}
-                      src={`https://maps.google.com/maps?q=${encodeURIComponent(eventData.location)}&hl=th&z=15&output=embed`}
+                      src={`https://maps.google.com/maps?q=${mapQuery}&hl=th&z=15&output=embed`}
                       className="w-full h-full border-0"
                       loading="lazy"
                       allowFullScreen

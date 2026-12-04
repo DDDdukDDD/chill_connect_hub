@@ -14,7 +14,7 @@ import { HideTimes, HoldUntilBack, inputClass, VISIBILITY_OPTIONS, VisibilitySwi
 import { compressImage } from '@/lib/media/compressor';
 import { photoUploadForm } from '@/lib/media/uploadPhoto';
 import { readPhotoFacts } from '@/lib/media/exif';
-import { clipFrame, plainCover, readClipDuration, readClipRecordedAt, withClipType } from '@/lib/media/clip';
+import { clipFrame, plainCover, readClipDuration, readClipRecordedAt, readClipRecordedLocal, withClipType } from '@/lib/media/clip';
 import { canShrinkClips, compressClip, MEMORY_CLIP_SIZE } from '@/lib/media/clipCompress';
 import { uploadClip } from '@/components/moments/publishMoment';
 import { TripMomentPicker } from '@/components/trips/TripMomentPicker';
@@ -22,6 +22,8 @@ import { DateRangeField } from '@/components/DateRangeField';
 import { MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from '@/lib/moments/types';
 import { optimizedImage } from '@/lib/optimizedImage';
 import {
+  cleanTheme,
+  findBurstDuplicates,
   itemPicture,
   localNow,
   MAX_ITEM_CAPTION,
@@ -36,10 +38,12 @@ import {
   timeOf,
   suggestedLegs,
   TRIP_PACES,
+  TRIP_THEMES,
   tripParts,
   type TripItemView,
   type TripLeg,
   type TripPace,
+  type TripTheme,
   type TripView,
 } from '@/lib/trips/story';
 
@@ -100,8 +104,9 @@ async function uploadTripClip(picked: File): Promise<Record<string, unknown>> {
   if (!file) throw new Error('รองรับคลิป MP4, MOV และ WEBM');
   const seconds = await readClipDuration(file).catch(() => null);
   const end = Math.min(seconds ?? MAX_VIDEO_SECONDS, MAX_VIDEO_SECONDS);
-  const recorded = await readClipRecordedAt(file);
-  const takenLocal = localNow(new Date(recorded ?? (file.lastModified || Date.now())));
+  const recordedLocal = await readClipRecordedLocal(file);
+  const recorded = recordedLocal ? null : await readClipRecordedAt(file);
+  const takenLocal = recordedLocal ?? localNow(new Date(recorded ?? (file.lastModified || Date.now())));
   const small = canShrinkClips() ? await compressClip(file, 0, end, undefined, {}, MEMORY_CLIP_SIZE).catch(() => null) : null;
   const send = small?.file ?? file;
   if (send.size > MAX_VIDEO_BYTES) throw new Error(`คลิปใหญ่เกิน ${MAX_VIDEO_BYTES / 1024 / 1024}MB`);
@@ -505,7 +510,9 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
   const failed = pending.filter((p) => p.state === 'failed');
   const visibilityLabel = VISIBILITY_OPTIONS.find((o) => o.value === trip.visibility)?.label ?? '';
   const song = findTrack(trip.musicId);
+  const theme = cleanTheme(trip.theme);
   const captioned = trip.items.filter((i) => !i.hidden && i.caption).length;
+  const burstDupes = useMemo(() => findBurstDuplicates(trip.items, trip.coverItemId), [trip.items, trip.coverItemId]);
 
   return (
     <MomentsChrome>
@@ -662,25 +669,57 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
           )}
 
           {visibleCount > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="ความเร็วของเรื่อง">
-              <span className="text-sm font-medium text-slate-700">ความเร็ว</span>
-              {(Object.keys(TRIP_PACES) as TripPace[]).map((pace) => (
-                <button
-                  key={pace}
-                  type="button"
-                  aria-pressed={trip.pace === pace}
-                  onClick={() => trip.pace !== pace && patch({ pace }, showToast, `เล่นแบบ${TRIP_PACES[pace].label}แล้ว`)}
-                  className={`cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition ${trip.pace === pace ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
-                >
-                  {TRIP_PACES[pace].label}
-                </button>
-              ))}
-              <span className="text-xs text-slate-500">รูปละ {TRIP_PACES[trip.pace].bareMs / 1000} วินาที มีคำบรรยายนานขึ้นให้อ่านทัน</span>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="สไตล์เรื่อง">
+                <span className="text-sm font-medium text-slate-700">สไตล์</span>
+                <div className="inline-flex rounded-full bg-slate-100 p-1">
+                  {(Object.keys(TRIP_THEMES) as TripTheme[]).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={theme === t}
+                      onClick={() => theme !== t && patch({ theme: t }, showToast, `เปลี่ยนสไตล์เป็น${TRIP_THEMES[t].label}แล้ว`)}
+                      className={`cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition ${theme === t ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
+                    >
+                      {TRIP_THEMES[t].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs text-slate-500">{TRIP_THEMES[theme].hint}</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="ความเร็วของเรื่อง">
+                <span className="text-sm font-medium text-slate-700">ความเร็ว</span>
+                <div className="inline-flex rounded-full bg-slate-100 p-1">
+                  {(Object.keys(TRIP_PACES) as TripPace[]).map((pace) => (
+                    <button
+                      key={pace}
+                      type="button"
+                      aria-pressed={trip.pace === pace}
+                      onClick={() => trip.pace !== pace && patch({ pace }, showToast, `เล่นแบบ${TRIP_PACES[pace].label}แล้ว`)}
+                      className={`cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition ${trip.pace === pace ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
+                    >
+                      {TRIP_PACES[pace].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs text-slate-500">รูปละ {TRIP_PACES[trip.pace].bareMs / 1000} วิ</span>
+              </div>
             </div>
           )}
 
-          {(visibleCount > STORY_PICK || hiddenCount > 0) && (
+          {(visibleCount > STORY_PICK || burstDupes.length >= 2 || hiddenCount > 0) && (
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              {burstDupes.length >= 2 && (
+                <button
+                  type="button"
+                  disabled={Boolean(busy)}
+                  onClick={() => void bulk(burstDupes, { hidden: true }, showToast, `ซ่อนรูปถ่ายรัวซ้ำ ${burstDupes.length} รูปแล้ว แสดงกลับได้เสมอ`)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-50 px-3.5 py-1.5 font-semibold text-[#1D4ED8] transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Sparkles className="size-4" aria-hidden /> ซ่อนรูปถ่ายรัวซ้ำ ({burstDupes.length})
+                </button>
+              )}
               {visibleCount > STORY_PICK && (
                 <>
                   <span className="text-slate-700">มี {visibleCount} รูป เรื่องยาวไปนิด</span>
@@ -1127,7 +1166,19 @@ function CaptionFlow({ items, onSave, onClose }: { items: TripItemView[]; onSave
           {item.city ? ` · ${item.city}` : ''}
         </span>
       </div>
-      <div className="bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 text-slate-900">
+      <div className="bg-white px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 text-slate-900">
+        <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1">
+          {['วิวสวยมาก', 'อร่อยจนต้องซ้ำ', 'เดินจนขาลาก', 'บรรยากาศดีสุดๆ', 'มุมนี้ห้ามพลาด', 'ระหว่างทาง'].map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              onClick={() => setDrafts((d) => ({ ...d, [item.id]: value.trim() ? `${value.trim()} ${prompt}`.slice(0, MAX_ITEM_CAPTION) : prompt }))}
+              className="shrink-0 cursor-pointer whitespace-nowrap rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200"
+            >
+              + {prompt}
+            </button>
+          ))}
+        </div>
         <textarea
           key={item.id}
           autoFocus

@@ -5,6 +5,7 @@ import { getMasterData } from '../masterDataStore';
 import type { LifestyleSpotItem } from '@/data/spotsData';
 import { isThaiCoordinate } from '../contentQuality';
 import { formatThaiDateBE } from '../dateUtils';
+import { ALL_CHALLENGE_COVER_URLS } from '../eventImageResolver';
 import { db } from '../db';
 import { getQuestDateError } from '../questLifecycle';
 import { isGoogleMapsUrl, resolveMapCoordinates } from '../mapLinks';
@@ -27,13 +28,16 @@ const SPOT_CATEGORIES = new Set<string>(SPOT_CATEGORY_OPTIONS.map((option) => op
 const ISO_DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
 const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.trim().slice(0, max) : '');
-const plain = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const plain = (html: string): string => html.replace(/<[^<>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const list = (value: unknown, maxItems: number, maxLength: number): string[] =>
   (Array.isArray(value) ? value : []).map((item) => text(item, maxLength)).filter(Boolean).slice(0, maxItems);
 
+// The covers the challenge form offers are files of the site itself
+const CHALLENGE_COVERS = new Set<string>(ALL_CHALLENGE_COVER_URLS);
+
 function image(value: unknown): string {
   const url = text(value, 500);
-  if (!url) return '';
+  if (!url || CHALLENGE_COVERS.has(url)) return url;
   if (url.startsWith('/uploads/') || url.startsWith('https://')) return url;
   throw new MemberAuthError('รูปต้องเป็นรูปที่อัปโหลดหรือลิงก์ https', 400);
 }

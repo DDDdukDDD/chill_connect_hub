@@ -10,6 +10,8 @@ import { isRateLimited } from '../rateLimit';
 import { notifyTeeChanged } from './notifications';
 import { isSeries, thaiDateOf } from './recurring';
 import { waitlistStore } from './stores';
+import { checkedTeePlace, refuseContactInfo } from './teeCheck';
+import { teeMeetingPointProblem } from '../teeForm';
 
 /** Words a ตี้ may not carry, when it is created and when its place is changed */
 export const BANNED_KEYWORDS = ['เว็บพนัน', 'คาสิโน', 'บาคาร่า', 'สล็อต', 'ลูกโซ่', 'เงินกู้', 'ดอกเบี้ยโหด', 'ยาเสพติด', 'ขายตัว', 'หลอกลวง'];
@@ -26,11 +28,17 @@ export interface TeeEdit {
   locationName?: unknown;
   meetingPoint?: unknown;
   placeId?: unknown;
+  /** The pin of a place that is not in our catalog */
+  latitude?: unknown;
+  longitude?: unknown;
 }
 
 const clean = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const refuse = (message: string, status = 400): never => {
   throw new MemberAuthError(message, status);
+};
+const refuseIf = (problem: string | null) => {
+  if (problem) refuse(problem);
 };
 const isRealDate = (ymd: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
@@ -70,21 +78,26 @@ export async function editTee(member: Member, eventId: string, edit: TeeEdit): P
   const next: Partial<EventItem> = { date, time };
   const online = event.locationType === 'online' || event.province === 'ออนไลน์';
   if (!online) {
-    const province = clean(edit.province, 60);
+    let province = clean(edit.province, 60);
     const zone = clean(edit.district, 40);
     const name = clean(edit.locationName, 100);
     const meetingPoint = clean(edit.meetingPoint, 100);
     if (!MASTER_77_PROVINCES.includes(province)) refuse('เลือกจังหวัดก่อนนะ');
     if (zone.length < 2) refuse('กรุณาระบุย่านหรือเขตของตี้ เช่น อารีย์ หรือ คลองเตย');
     if (name.length < 2) refuse('ใส่ชื่อสถานที่ก่อนนะ');
-    if (meetingPoint.length < 2) refuse('บอกจุดนัดพบที่หาง่ายก่อนนะ');
+    // A ตี้ from before the standard keeps its meeting point when only the day moves
+    if (meetingPoint !== (event.meetingPoint ?? '')) refuseIf(teeMeetingPointProblem(meetingPoint, name));
+    refuseContactInfo({ eventType: 'community', location: name, meetingPoint, zone });
     const words = `${name} ${meetingPoint} ${zone}`.toLowerCase();
     if (BANNED_KEYWORDS.some((word) => words.includes(word))) refuse('ขออภัย ตรวจพบข้อความที่ไม่สอดคล้องกับข้อกำหนดความปลอดภัยของคอมมูนิตี้');
-    // Linked only to a published place; its title comes from the record
-    const placeId = clean(edit.placeId, 80);
-    const place = placeId ? await db.findSpotById(placeId) : null;
-    const linked = place && place.publicationStatus !== 'draft' ? place : null;
-    Object.assign(next, { province, zone, meetingPoint, location: `${name} (จุดนัดพบ: ${meetingPoint})`, placeId: linked?.id, placeTitle: linked?.title });
+    // A new place brings its own pin and province, so the map never shows the old one
+    const moved = name !== placeName(event.location) || clean(edit.placeId, 80) !== (event.placeId ?? '');
+    if (moved) {
+      const place = await checkedTeePlace(edit);
+      province = place.province ?? province;
+      Object.assign(next, place);
+    }
+    Object.assign(next, { province, zone, meetingPoint, location: `${name} (จุดนัดพบ: ${meetingPoint})` });
   }
 
   const changedKeys = (Object.keys(next) as Array<keyof EventItem>).filter((key) => (next[key] ?? '') !== (event[key] ?? ''));

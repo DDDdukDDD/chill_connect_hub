@@ -63,6 +63,8 @@ export interface TripView {
   musicId?: string;
   /** How fast photos move on in the player (owner 2026-11-28) */
   pace: TripPace;
+  /** Visual storytelling theme for player, share card and highlight video */
+  theme?: TripTheme;
   /** The author hides the time of day (owner 2026-11-29): readers get each photo's day only, `takenLocal` at 00:00 */
   hideTimes: boolean;
   items: TripItemView[];
@@ -140,6 +142,70 @@ export const TRIP_PACES: Record<TripPace, { label: string; bareMs: number; maxMs
   slow: { label: 'ช้า', bareMs: 3000, maxMs: 6500 },
 };
 export const cleanPace = (value: unknown): TripPace => (value === 'fast' || value === 'slow' ? value : 'normal');
+
+/** Visual storytelling looks: one tap changes typography, framing, motion and color tone across the player and exports */
+export type TripTheme = 'classic' | 'film' | 'magazine';
+export const TRIP_THEMES: Record<TripTheme, { label: string; hint: string }> = {
+  classic: { label: 'คลาสสิก', hint: 'เต็มจอ คมชัด' },
+  film: { label: 'ฟิล์ม', hint: 'โทนอุ่น กรอบโพลาลอยด์' },
+  magazine: { label: 'นิตยสาร', hint: 'เรียบเท่ แบบบันทึกเดินทาง' },
+};
+export const cleanTheme = (value: unknown): TripTheme => (value === 'film' || value === 'magazine' ? value : 'classic');
+
+/**
+ * Finds burst-shot duplicate photos taken within the same minute (excluding cover, clips and captioned photos).
+ * Ignores minutes with > 6 photos (typically bulk uploads lacking EXIF timestamps) so only real camera bursts match.
+ * Keeps the first shot of each burst and returns the extra ids so the editor can hide them in one tap.
+ */
+export function findBurstDuplicates(items: TripItemView[], coverId?: string): string[] {
+  const shown = items.filter((i) => !i.hidden && i.kind === 'photo').sort((a, b) => a.takenLocal.localeCompare(b.takenLocal));
+  const byMinute = new Map<string, TripItemView[]>();
+  for (const item of shown) {
+    const key = item.takenLocal.slice(0, 16); // YYYY-MM-DDTHH:MM
+    byMinute.set(key, [...(byMinute.get(key) ?? []), item]);
+  }
+  const duplicates: string[] = [];
+  for (const group of byMinute.values()) {
+    if (group.length < 2 || group.length > 6) continue;
+    let keptOne = false;
+    for (const item of group) {
+      const keepAlways = item.id === coverId || item.caption.trim().length > 0;
+      if (keepAlways || !keptOne) {
+        keptOne = true;
+      } else {
+        duplicates.push(item.id);
+      }
+    }
+  }
+  return duplicates;
+}
+
+/** Approximate straight-line distance (km) between consecutive GPS-located sub-trips, for the route map & stats */
+export function tripDistanceKm(trip: Pick<TripView, 'items' | 'startsOn' | 'legs'>): number {
+  const parts = tripParts(trip).filter((part) => part.city);
+  const coords = parts
+    .map((part) => {
+      const located = part.chapters.flatMap((c) => c.items).filter((i) => i.lat !== undefined && i.lng !== undefined);
+      if (!located.length) return null;
+      return {
+        lat: located.reduce((s, i) => s + i.lat!, 0) / located.length,
+        lng: located.reduce((s, i) => s + i.lng!, 0) / located.length,
+      };
+    })
+    .filter((c): c is { lat: number; lng: number } => c !== null);
+  if (coords.length < 2) return 0;
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  let total = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const a = coords[i - 1];
+    const b = coords[i];
+    const dLat = rad(b.lat - a.lat);
+    const dLng = rad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    total += 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  return total >= 5 ? Math.round(total) : 0;
+}
 
 /**
  * Past this many photos a story drags (owner 2026-11-28), so the editor offers to keep the best ones and hide the rest

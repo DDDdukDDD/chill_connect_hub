@@ -6,22 +6,25 @@ import { itemPicture, tripCover } from '@/lib/trips/story';
 import { tripFailure } from '@/lib/trips/http';
 
 /**
- * GET → the trip's cover picture from our own address, so the browser may draw it into the 9:16 share card
- * (components/trips/storyCard.ts): a canvas cannot read a picture from another address. Our own media only, as the
- * viewer may see the trip.
+ * GET → a trip's cover picture (or a specific visible item via `?item=<id>`) from our own address, so the browser may
+ * draw it onto a canvas for the 9:16 share card (storyCard.ts) and highlight video (storyVideo.ts) without CORS taint.
+ * Our own media hosts only, gated by the viewer's trip permission.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const itemId = new URL(request.url).searchParams.get('item');
   try {
     const trip = await getTrip(id, await getSessionMember(request));
-    const cover = trip ? tripCover(trip) : undefined;
-    if (!cover) return new NextResponse(null, { status: 404 });
-    const src = itemPicture(cover);
+    if (!trip) return new NextResponse(null, { status: 404 });
+    const target = itemId ? trip.items.find((i) => i.id === itemId && !i.hidden) : tripCover(trip);
+    if (!target) return new NextResponse(null, { status: 404 });
+    const src = itemPicture(target);
     // The full picture (trip photos are made 1600 px on the phone): the small copy is too soft for a 1080 px card
     const url = new URL(src);
     if (url.protocol !== 'https:' || !(OWN_MEDIA_HOSTS as readonly string[]).includes(url.hostname)) return new NextResponse(null, { status: 404 });
     const picture = await fetch(url, { cache: 'no-store' });
-    if (!picture.ok || !picture.body) return new NextResponse(null, { status: 404 });
+    // Pictures only: a clip saved without its still would send the whole clip through here
+    if (!picture.ok || !picture.body || !picture.headers.get('content-type')?.startsWith('image/')) return new NextResponse(null, { status: 404 });
     return new NextResponse(picture.body, { headers: { 'Content-Type': picture.headers.get('content-type') ?? 'image/jpeg', 'Cache-Control': 'private, max-age=300' } });
   } catch (error) {
     return tripFailure(error, 'cover');

@@ -36,7 +36,7 @@ const LISTING_PAGES = [
   /impact\.co\.th\/(th|en)\/visitors\/event-calendar\/?$/,
 ];
 
-const plainLength = (html: string | undefined) => (html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length;
+const plainLength = (html: string | undefined) => (html || '').replace(/<[^<>]+>/g, ' ').replace(/\s+/g, ' ').trim().length;
 
 function report(checks: QualityCheck[]): QualityReport {
   const weight = (c: QualityCheck) => (c.severity === 'required' ? 2 : 1);
