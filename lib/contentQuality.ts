@@ -36,7 +36,7 @@ const LISTING_PAGES = [
   /impact\.co\.th\/(th|en)\/visitors\/event-calendar\/?$/,
 ];
 
-const plainLength = (html: string | undefined) => (html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length;
+const plainLength = (html: string | undefined) => (html || '').replace(/<[^<>]+>/g, ' ').replace(/\s+/g, ' ').trim().length;
 
 function report(checks: QualityCheck[]): QualityReport {
   const weight = (c: QualityCheck) => (c.severity === 'required' ? 2 : 1);
@@ -125,7 +125,8 @@ export function checkQuestQuality(quest: Partial<ChallengeQuest>): QualityReport
     { id: 'steps', label: 'มีขั้นตอนอย่างน้อย 1 ข้อ', ok: (quest.steps?.length ?? 0) > 0, severity: 'required' },
     { id: 'badge', label: 'มีชื่อเหรียญ', ok: Boolean(quest.badgeLabel?.trim()), severity: 'required' },
     { id: 'dates', label: 'มีวันเริ่มและวันสิ้นสุด', ok: Boolean(quest.startDate && quest.endDate), severity: 'required' },
-    { id: 'points', label: 'กำหนดคะแนนแล้ว', ok: (quest.rewardPoints ?? 0) > 0, severity: 'recommended' },
+    // A member's challenge gives its medal only, on purpose; staff add XP when they want to
+    ...(quest.isOfficial === false ? [] : [{ id: 'points', label: 'กำหนดคะแนนแล้ว', ok: (quest.rewardPoints ?? 0) > 0, severity: 'recommended' as const }]),
     { id: 'image', label: 'มีรูปปก', ok: Boolean(quest.image || quest.badgeCoverImg), severity: 'recommended' },
   ]);
 }

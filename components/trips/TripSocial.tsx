@@ -3,12 +3,13 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Flag, Heart, ImageDown, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react';
+import { Clapperboard, Flag, Heart, ImageDown, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react';
 import { ReportSafetyModal } from '@/components/ReportSafetyModal';
 import { avatarImage } from '@/lib/optimizedImage';
 import { MAX_TRIP_COMMENT, type TripView } from '@/lib/trips/story';
 import type { TripCommentView } from '@/lib/trips/social';
 import { useTripCard } from '@/components/trips/storyCard';
+import { useTripVideo } from '@/components/trips/storyVideo';
 
 /**
  * Readers answer a trip (owner 2026-11-27): a heart beside the trip's buttons, and comments under the story. Before,
@@ -71,6 +72,21 @@ export function TripCardButton({ trip, onToast, className = '' }: { trip: TripVi
     >
       {card.busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImageDown className="size-4" aria-hidden />}
       {card.busy ? 'กำลังทำรูป…' : card.ready ? 'รูปพร้อมแล้ว แตะเพื่อแชร์' : 'รูปลงสตอรี่'}
+    </button>
+  );
+}
+
+/** One-tap 9:16 highlight video for IG Reels, TikTok and LINE (components/trips/storyVideo.ts) */
+export function TripVideoButton({ trip, onToast, className = '' }: { trip: TripView; onToast: (message: string) => void; className?: string }) {
+  const video = useTripVideo(trip, onToast);
+  return (
+    <button
+      type="button"
+      onClick={() => (video.busy ? video.cancel() : void video.go())}
+      className={`inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-200 ${className}`}
+    >
+      {video.busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Clapperboard className="size-4" aria-hidden />}
+      {video.busy ? `กำลังทำคลิป ${video.progress}% (แตะยกเลิก)` : video.ready ? 'คลิปพร้อมแล้ว แตะเพื่อแชร์' : 'คลิปสั้น'}
     </button>
   );
 }

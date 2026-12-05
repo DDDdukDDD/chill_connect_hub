@@ -16,6 +16,7 @@ import { useMemberSession } from '@/lib/useMemberSession';
 import { SHARE_PARAM, SHARE_REF, shareUrl } from '@/lib/social/shareLink';
 import type { FeedItem } from '@/lib/moments/service';
 import { DialogShell, dialogButton, lockPageScroll } from '@/components/auth/DialogShell';
+import { AuthorClips, type AuthorLine } from '@/components/moments/AuthorClips';
 import { CaptionText } from '@/components/moments/CaptionText';
 import { ClipPlayer } from '@/components/moments/ClipPlayer';
 import { SongBadge } from '@/components/moments/SongBadge';
@@ -27,6 +28,7 @@ import { MomentPhotos } from '@/components/moments/MomentPhotos';
 import { PhotoViewer, REPORT_REASONS, call } from '@/components/home/HomeMomentFeed';
 import { MomentsChrome, type MomentsChromeContext } from '@/components/moments/MomentsChrome';
 import { useClamped } from './useClamped';
+import { REEL_COVERS, useReelSwipe } from './useReelSwipe';
 
 import { MOMENT_TARGETS, isMomentTarget, momentHasPlace, momentTargetHref, momentTitle } from '@/components/moments/momentTargets';
 import { targetLiveText } from '@/components/moments/targetLiveText';
@@ -51,16 +53,17 @@ interface DetailProps {
   initialMoment: FeedItem;
   /** The reader tapped the clip in a feed or grid, so it opens filling the screen */
   openFullScreen?: boolean;
+  /** Opened from a profile (?by=1): the Reel stays with this member's clips */
+  authorOnly?: boolean;
 }
 
 /** The Reel (FEED_PLAN step 3): swiping up or down in full screen steps through clips without leaving the page */
 interface ReelProps {
-  /** The clip after this one, loaded ahead so it starts at once */
-  next?: FeedItem;
-  hasPrev: boolean;
-  step: (by: 1 | -1) => void;
-  /** Which way this clip came in, for its slide */
-  enteredFrom?: 1 | -1;
+  /** The clip this many places on in the line (negative: before) */
+  clipAt: (by: number) => FeedItem | undefined;
+  step: (by: number, swiped?: boolean) => void;
+  /** Which way this clip came in, for its slide; 'swipe': a finger already brought it in */
+  enteredFrom?: 1 | -1 | 'swipe';
   /** The moment first opened: the feed's saved place names it */
   returnId: string;
   /** Leaving full screen goes Back to where the first clip was tapped */
@@ -68,18 +71,27 @@ interface ReelProps {
   /** This clip came from the Reel's line, not from the server page, so it is read whole in the browser */
   fromQueue: boolean;
   onFullChange: (full: boolean) => void;
+  /** The member's clips beside the Reel (a swipe to the left, or a tap on the face); none for an author without a page */
+  aside?: { page: React.RefObject<HTMLElement | null>; near: () => void; open: () => void };
+  /** That page lies over the clip */
+  isCovered: boolean;
+  /** Playing one member's clips from that page: leaving goes back to it */
+  leaveToClips?: () => void;
+  /** Followed from the page beside the Reel, or here */
+  isFollowed: boolean;
+  onFollowed: () => void;
 }
 
-/** A swipe this far (px) and mostly upright steps to the next clip; a wheel or key step waits this long after the last */
-const SWIPE_PX = 60;
+/** One turn of a wheel or a held key sends many events: the next step waits this long after the last */
 const STEP_PAUSE_MS = 650;
 let lastStepAt = 0;
 const REEL_HINT_KEY = 'chillwaa:reel-hint-seen';
-/** The swipe hint shows once per device; with storage blocked it simply shows again next time */
-function reelHintSeen(seen?: true): boolean {
+const REEL_SIDE_HINT_KEY = 'chillwaa:reel-side-hint-seen';
+/** Each swipe hint shows once per device; with storage blocked it simply shows again next time */
+function reelHintSeen(key: string, seen?: true): boolean {
   try {
-    if (seen) localStorage.setItem(REEL_HINT_KEY, '1');
-    return Boolean(localStorage.getItem(REEL_HINT_KEY));
+    if (seen) localStorage.setItem(key, '1');
+    return Boolean(localStorage.getItem(key));
   } catch {
     return false;
   }
@@ -151,15 +163,23 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
     return lockPageScroll();
   }, [isFull]);
 
-  /** Back where the tap came from; otherwise (opened here, or a shared link) to this moment's page */
+  /** Back where the tap came from; otherwise (opened here, or a shared link) to this moment's page. True: it went back */
+  const leaveToClips = reel?.leaveToClips;
   const leaveFull = useCallback(() => {
     setCommentsOpen(false);
-    if (openedFull.current && window.history.length > 1) router.back();
+    if (leaveToClips) {
+      leaveToClips();
+      return true;
+    }
+    const isBack = openedFull.current && window.history.length > 1;
+    if (isBack) router.back();
     else setIsFull(false);
-  }, [router]);
+    return isBack;
+  }, [router, leaveToClips]);
 
+  const isCovered = Boolean(reel?.isCovered);
   useEffect(() => {
-    if (!isFull) return;
+    if (!isFull || isCovered) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (commentsOpen) setCommentsOpen(false);
@@ -167,7 +187,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isFull, commentsOpen, leaveFull]);
+  }, [isFull, isCovered, commentsOpen, leaveFull]);
 
   // Ready to type on a computer; on a phone the keyboard would cover the clip, so it waits for a tap on the box
   useEffect(() => {
@@ -202,35 +222,17 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
   }, [returnId]);
 
   // Up and down through the clips: a swipe on a phone, the wheel, the arrow keys or the buttons on a computer
-  const canStep = Boolean(reel && isFull && !commentsOpen);
+  const canStep = Boolean(reel && isFull && !commentsOpen && !isCovered);
   const stepBy = useCallback(
     (by: 1 | -1) => {
-      if (!reel || (by === 1 ? !reel.next : !reel.hasPrev) || Date.now() - lastStepAt < STEP_PAUSE_MS) return;
+      if (!reel?.clipAt(by) || Date.now() - lastStepAt < STEP_PAUSE_MS) return;
       lastStepAt = Date.now();
       reel.step(by);
     },
     [reel]
   );
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const swipeProps = canStep
-    ? {
-        onTouchStart: (e: React.TouchEvent) => {
-          // The time bar and an opened caption keep their own drag
-          touchStart.current = (e.target as HTMLElement).closest('input, [data-own-scroll]') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        },
-        onTouchEnd: (e: React.TouchEvent) => {
-          const from = touchStart.current;
-          touchStart.current = null;
-          if (!from) return;
-          const dx = e.changedTouches[0].clientX - from.x;
-          const dy = e.changedTouches[0].clientY - from.y;
-          if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx) * 1.5) stepBy(dy < 0 ? 1 : -1);
-        },
-        onWheel: (e: React.WheelEvent) => {
-          if (Math.abs(e.deltaY) > 25) stepBy(e.deltaY > 0 ? 1 : -1);
-        },
-      }
-    : {};
+  const reelBox = useRef<HTMLDivElement>(null);
+  useReelSwipe(reelBox, canStep, { has: (by) => Boolean(reel?.clipAt(by)), step: (by) => reel?.step(by, true), leave: leaveFull, aside: reel?.aside });
   useEffect(() => {
     if (!canStep) return;
     const onKey = (e: KeyboardEvent) => {
@@ -241,22 +243,28 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [canStep, stepBy]);
-  // Once per device, a phone is told it can swipe on
-  const [showHint, setShowHint] = useState(false);
-  const hasNext = Boolean(reel?.next);
+  // Swiped in, the clip's cover is already in place: only its words and buttons still have to appear
+  const swipedIn = reel?.enteredFrom === 'swipe' ? 'motion-safe:animate-reel-words' : '';
+  // Once per device each, a phone is told it can swipe on, and on a later clip that the member's clips are to the left
+  const [hint, setHint] = useState<'next' | 'side' | null>(null);
+  const hasNext = Boolean(reel?.clipAt(1));
+  const hasAside = Boolean(reel?.aside);
+  const steppedIn = reel?.enteredFrom !== undefined;
   useEffect(() => {
-    if (!canStep || !hasNext || reelHintSeen()) return;
+    if (!canStep) return;
+    const kind = hasNext && !reelHintSeen(REEL_HINT_KEY) ? 'next' : hasAside && steppedIn && !reelHintSeen(REEL_SIDE_HINT_KEY) ? 'side' : null;
+    if (!kind) return;
     // A moment after the clip starts, then gone by itself
     const show = setTimeout(() => {
-      reelHintSeen(true);
-      setShowHint(true);
+      reelHintSeen(kind === 'next' ? REEL_HINT_KEY : REEL_SIDE_HINT_KEY, true);
+      setHint(kind);
     }, 600);
-    const hide = setTimeout(() => setShowHint(false), 3200);
+    const hide = setTimeout(() => setHint(null), 3200);
     return () => {
       clearTimeout(show);
       clearTimeout(hide);
     };
-  }, [canStep, hasNext]);
+  }, [canStep, hasNext, hasAside, steppedIn]);
 
   // Hearts, saves and comments given here show on the card when the reader goes back
   useEffect(() => {
@@ -279,7 +287,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
   // "ติดตาม" by the name for someone not followed yet, like the feed (owner 2026-11-08); after the tap it reads "กำลังติดตาม"
   const [justFollowed, setJustFollowed] = useState(false);
   const [isFollowBusy, setIsFollowBusy] = useState(false);
-  const showFollow = Boolean(moment.authorId) && !moment.isMine && !moment.isSample && (!moment.isFollowingAuthor || justFollowed);
+  const showFollow = Boolean(moment.authorId) && !moment.isMine && !moment.isSample && (justFollowed || (!moment.isFollowingAuthor && !reel?.isFollowed));
   const follow = async () => {
     if (!isLoggedIn) return requireLogin('เพื่อติดตาม');
     if (!moment.authorId || isFollowBusy) return;
@@ -289,7 +297,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
     setMoment((m) => ({ ...m, isFollowingAuthor: true }));
     const result = await call(`/api/members/${encodeURIComponent(moment.authorId)}/actions`, 'POST', { action: 'follow' });
     setIsFollowBusy(false);
-    if (result.ok) return;
+    if (result.ok) return reel?.onFollowed();
     setJustFollowed(false);
     setMoment((m) => ({ ...m, isFollowingAuthor: false }));
     showToast(result.message);
@@ -437,10 +445,14 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
       <article className="mt-3 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10 items-start">
         {/* A clip fills the screen with everything on it, like a Reel; the place and the comments follow */}
         {moment.video ? (
+          <>
+          {/* Opened from a feed, a swipe to the right goes back there: plain white shows behind the clip, not this page */}
+          {canStep && reel?.backOnLeave && !leaveToClips && <div className="fixed inset-0 z-[60] bg-white" aria-hidden="true" />}
           <div
+            ref={reelBox}
             style={{ '--clip-w': `min(100vw, calc(100dvh * ${clipRatio}))` } as React.CSSProperties}
-            {...swipeProps}
-            className={`overflow-hidden bg-black ${isFull ? `fixed inset-0 z-[60] ${commentsOpen ? 'bottom-[70dvh] lg:bottom-0 lg:right-[400px]' : ''} ${reel?.enteredFrom === 1 ? 'motion-safe:animate-reel-up' : reel?.enteredFrom === -1 ? 'motion-safe:animate-reel-down' : ''}` : 'relative -mx-4 sm:mx-0 sm:rounded-3xl h-[calc(100dvh-14rem)] xl:h-[calc(100dvh-9rem)] min-h-[340px] lg:sticky lg:top-24'}`}
+            onWheel={canStep ? (e) => Math.abs(e.deltaY) > 25 && stepBy(e.deltaY > 0 ? 1 : -1) : undefined}
+            className={`bg-black ${canStep ? 'touch-none' : 'overflow-hidden'} ${isFull ? `fixed inset-0 z-[60] ${commentsOpen ? 'bottom-[70dvh] lg:bottom-0 lg:right-[400px]' : ''} ${reel?.enteredFrom === 1 ? 'motion-safe:animate-reel-up' : reel?.enteredFrom === -1 ? 'motion-safe:animate-reel-down' : ''}` : 'relative -mx-4 sm:mx-0 sm:rounded-3xl h-[calc(100dvh-14rem)] xl:h-[calc(100dvh-9rem)] min-h-[340px] lg:sticky lg:top-24'}`}
           >
             <ClipPlayer
               url={moment.video.url}
@@ -452,37 +464,44 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
               onDoubleTap={moment.likesOff ? undefined : () => !moment.isLiked && toggle('like')}
               showTime={isFull}
               fullScreen={isFull}
+              isCovered={isCovered}
               className="absolute inset-0"
             />
-            {/* The next clip loads while this one plays, so a swipe starts it at once */}
-            {isFull && reel?.next?.video && (
-              <>
-                <video src={reel.next.video.url} preload="auto" muted playsInline className="hidden" aria-hidden="true" />
-                {/* eslint-disable-next-line @next/next/no-img-element -- warms the next cover */}
-                {reel.next.images[0] && <img src={reel.next.images[0]} alt="" className="hidden" />}
-              </>
-            )}
+            {/* The clips around this one, above and below the screen: their covers come in with the finger, and the next
+                clip loads behind its cover while this one plays (off the screen, not display:none, which iPhones do not load). They take touches: a quick second swipe starts on one */}
+            {canStep &&
+              Array.from({ length: REEL_COVERS * 2 + 1 }, (_, i) => i - REEL_COVERS).map((by) => {
+                if (by === 0) return null;
+                const clip = reel?.clipAt(by);
+                return (
+                  <div key={by} aria-hidden="true" style={{ top: `${by * 100}%` }} className="absolute inset-x-0 h-full bg-black">
+                    {by === 1 && clip?.video && <video src={clip.video.url} preload="auto" muted playsInline tabIndex={-1} className="absolute inset-0 w-full h-full object-contain" />}
+                    {/* eslint-disable-next-line @next/next/no-img-element -- the same address as the player's cover, so it is already there */}
+                    {clip?.images[0] && <img src={clip.images[0]} alt="" className="absolute inset-0 w-full h-full object-contain" />}
+                  </div>
+                );
+              })}
             {canStep && (
               <div className="hidden lg:flex absolute right-6 top-1/2 -translate-y-1/2 z-10 flex-col gap-3">
-                <button type="button" onClick={() => stepBy(-1)} disabled={!reel?.hasPrev} aria-label="คลิปก่อนหน้า" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-default cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
+                <button type="button" onClick={() => stepBy(-1)} disabled={!reel?.clipAt(-1)} aria-label="คลิปก่อนหน้า" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-default cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
                   <ChevronUp className="h-6 w-6" aria-hidden="true" />
                 </button>
-                <button type="button" onClick={() => stepBy(1)} disabled={!reel?.next} aria-label="คลิปถัดไป" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-default cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
+                <button type="button" onClick={() => stepBy(1)} disabled={!reel?.clipAt(1)} aria-label="คลิปถัดไป" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-default cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
                   <ChevronDown className="h-6 w-6" aria-hidden="true" />
                 </button>
               </div>
             )}
-            {showHint && (
+            {hint && (
               <span role="status" className="lg:hidden pointer-events-none absolute left-1/2 top-[38%] z-10 -translate-x-1/2 inline-flex flex-col items-center gap-1 rounded-2xl bg-black/55 px-4 py-3 text-sm font-semibold text-white whitespace-nowrap motion-safe:animate-toast-in">
-                <ChevronUp className="h-6 w-6 motion-safe:animate-bounce" aria-hidden="true" />
-                ปัดขึ้นดูคลิปถัดไป
+                {hint === 'next' ? <ChevronUp className="h-6 w-6 motion-safe:animate-bounce" aria-hidden="true" /> : <ArrowLeft className="h-6 w-6" aria-hidden="true" />}
+                {hint === 'next' ? 'ปัดขึ้นดูคลิปถัดไป' : 'ปัดซ้ายดูคลิปของคนนี้'}
               </span>
             )}
             {/* On a phone the clip shrinks above the comments, whole and still playing; a tap on it closes them */}
             {commentsOpen && <button type="button" aria-label="ปิดความคิดเห็น" tabIndex={-1} onClick={() => setCommentsOpen(false)} className="absolute inset-0 z-[5] cursor-default lg:hidden" />}
             {isFull && (
-              <button type="button" onClick={leaveFull} aria-label="ออกจากเต็มจอ" className="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
-                <X className="h-5 w-5" aria-hidden="true" />
+              <button type="button" onClick={leaveFull} aria-label={leaveToClips ? `กลับไปคลิปของ ${moment.userName}` : 'ออกจากเต็มจอ'} className="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
+                {leaveToClips ? <ArrowLeft className="h-5 w-5" aria-hidden="true" /> : <X className="h-5 w-5" aria-hidden="true" />}
               </button>
             )}
 
@@ -490,12 +509,19 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
               className={`absolute inset-x-0 bottom-0 z-10 bg-linear-to-t from-black/80 via-black/60 to-transparent pt-16 pl-4 pr-16 sm:pl-6 sm:pr-28 text-white pointer-events-none ${
                 // In full screen the seek bar runs along the bottom (20 px): the name and the caption sit above it, as on Reels
                 isFull ? 'pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(2.25rem+env(safe-area-inset-bottom))]' : 'pb-4 sm:pb-6'
-              } ${commentsOpen ? 'max-lg:hidden' : ''} ${
+              } ${commentsOpen ? 'max-lg:hidden' : ''} ${swipedIn} ${
                 besideClip ? 'lg:inset-x-auto lg:bottom-auto lg:top-4 lg:right-[calc(50%+var(--clip-w)/2+0.75rem)] lg:w-[min(20rem,calc(50%-var(--clip-w)/2-5rem))] lg:bg-none lg:p-0' : ''
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <Avatar name={moment.userName} src={moment.userAvatar} className="w-9 h-9 text-sm" />
+                {isFull && reel?.aside ? (
+                  // The same page as the swipe to the left, for a mouse and for anyone who does not know the swipe
+                  <button type="button" onClick={reel.aside.open} aria-label={`ดูคลิปทั้งหมดของ ${moment.userName}`} className="relative shrink-0 rounded-full pointer-events-auto cursor-pointer after:absolute after:-inset-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
+                    <Avatar name={moment.userName} src={moment.userAvatar} className="w-9 h-9 text-sm" />
+                  </button>
+                ) : (
+                  <Avatar name={moment.userName} src={moment.userAvatar} className="w-9 h-9 text-sm" />
+                )}
                 <div className="min-w-0">
                   <div className="flex items-baseline gap-1.5 min-w-0">
                     {moment.authorId ? (
@@ -529,7 +555,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
               </div>
             </div>
 
-            <div className={`absolute right-[max(0.375rem,env(safe-area-inset-right))] sm:right-[max(1.5rem,env(safe-area-inset-right))] ${isFull ? 'bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:bottom-[calc(2.25rem+env(safe-area-inset-bottom))]' : 'bottom-3 sm:bottom-6'} z-10 flex flex-col items-center gap-3 ${commentsOpen ? 'max-lg:hidden' : ''} ${besideClip ? 'lg:right-auto lg:left-[calc(50%+var(--clip-w)/2+0.75rem)]' : ''}`}>
+            <div className={`absolute right-[max(0.375rem,env(safe-area-inset-right))] sm:right-[max(1.5rem,env(safe-area-inset-right))] ${isFull ? 'bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:bottom-[calc(2.25rem+env(safe-area-inset-bottom))]' : 'bottom-3 sm:bottom-6'} z-10 flex flex-col items-center gap-3 ${swipedIn} ${commentsOpen ? 'max-lg:hidden' : ''} ${besideClip ? 'lg:right-auto lg:left-[calc(50%+var(--clip-w)/2+0.75rem)]' : ''}`}>
               {!moment.likesOff && (
               // One slot: the heart, and its number under it, which opens who liked it once there is someone to see
               <div className="flex flex-col items-center">
@@ -616,10 +642,11 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
               </div>
             </div>
           </div>
+          </>
         ) : (
           // On a computer the photo stays in view while a long comment thread scrolls beside it
           <div className="-mx-4 sm:mx-0 sm:rounded-3xl overflow-hidden lg:sticky lg:top-24">
-            <MomentPhotos images={moment.images} ratio={moment.imageRatio} alt={title || `โมเมนต์จาก ${place || moment.userName}`} onOpen={(index) => setViewer(index)} onDoubleTap={moment.likesOff ? undefined : () => !moment.isLiked && toggle('like')} />
+            <MomentPhotos first images={moment.images} ratio={moment.imageRatio} alt={title || `โมเมนต์จาก ${place || moment.userName}`} onOpen={(index) => setViewer(index)} onDoubleTap={moment.likesOff ? undefined : () => !moment.isLiked && toggle('like')} />
           </div>
         )}
 
@@ -937,73 +964,201 @@ export function MomentDetailView(props: DetailProps) {
   return <MomentsChrome>{(context) => (props.initialMoment.video ? <ReelHost {...props} context={context} /> : <DetailBody {...props} {...context} />)}</MomentsChrome>;
 }
 
+const CLIPS_PER_PAGE = 30;
+/** `by=1`: the line is the author's clips, also after a reload */
+const reelUrl = (id: string, byAuthor: boolean) => `/moments/${encodeURIComponent(id)}?full=1${byAuthor ? '&by=1' : ''}`;
+const readClips = (query: string): Promise<{ moments?: FeedItem[]; pagination?: { hasNextPage?: boolean; nextCursor?: string; totalCount?: number } }> =>
+  fetch(`/api/moments?media=clip&${query}`, { cache: 'no-store' }).then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))));
+const unseen = (known: FeedItem[], found: FeedItem[]) => {
+  const ids = new Set(known.map((m) => m.id));
+  return found.filter((m) => m.video && !ids.has(m.id) && ids.add(m.id));
+};
+
 /**
  * A clip's page holds the Reel: once the clip fills the screen, the clips after it (from the feed it was tapped in,
  * then the newest clips) wait in line, and a swipe brings the next one in place, address and all.
+ * To the left of it is the author's own page of clips (AuthorClips, owner 2026-12-04); one picked there plays in a second
+ * line of only theirs. Each step in (that page, then the clip) is a history entry, so the phone's back, the arrows and a
+ * swipe to the right all undo one step, down to the clip that was playing.
  */
-function ReelHost({ initialMoment, openFullScreen = false, context }: DetailProps & { context: MomentsChromeContext }) {
+function ReelHost({ initialMoment, openFullScreen = false, authorOnly = false, context }: DetailProps & { context: MomentsChromeContext }) {
   const [clips, setClips] = useState<FeedItem[]>([initialMoment]);
   const [at, setAt] = useState(0);
-  const [enteredFrom, setEnteredFrom] = useState<1 | -1 | undefined>();
+  const [enteredFrom, setEnteredFrom] = useState<ReelProps['enteredFrom']>();
   const [isFull, setIsFull] = useState(false);
+  /** The Reel; the author's clips over it; one of those playing */
+  const [asked, setView] = useState<'reel' | 'clips' | 'clip'>('reel');
+  const [author, setAuthor] = useState<AuthorLine | null>(null);
+  // The phone's forward can ask for a step whose clips are gone (a reload in between)
+  const view = author ? asked : 'reel';
+  const [authorAt, setAuthorAt] = useState(0);
+  const [followed, setFollowed] = useState<string[]>([]);
+  /** A new page each time it is opened: the last one may still be sliding away */
+  const [round, setRound] = useState(0);
+  const asidePage = useRef<HTMLDivElement>(null);
   /** undefined: the first page not asked for yet; null: no more clips */
   const cursor = useRef<string | null | undefined>(undefined);
   const loading = useRef(false);
+  const authorLoading = useRef<string | null>(null);
+  const { isLoggedIn, requireLogin, showToast } = context;
 
   const loadMore = useCallback(async () => {
     if (loading.current || cursor.current === null) return;
     loading.current = true;
     const first = cursor.current === undefined;
+    const onlyAuthor = authorOnly && initialMoment.authorId;
     try {
       const after = cursor.current ? `&cursor=${encodeURIComponent(cursor.current)}` : '';
-      const json = await fetch(`/api/moments?media=clip&limit=10${after}`, { cache: 'no-store' }).then((res) => res.json());
-      const found: FeedItem[] = [...(first ? clipsAfter(initialMoment.id) : []), ...(Array.isArray(json?.moments) ? json.moments : [])];
-      cursor.current = json?.pagination?.hasNextPage && json.pagination.nextCursor ? json.pagination.nextCursor : null;
-      setClips((list) => {
-        const known = new Set(list.map((m) => m.id));
-        const fresh = found.filter((m) => {
-          if (!m.video || known.has(m.id)) return false;
-          known.add(m.id);
-          return true;
-        });
-        return fresh.length ? [...list, ...fresh] : list;
-      });
+      const json = await readClips(`limit=${onlyAuthor ? `${CLIPS_PER_PAGE}&author=${encodeURIComponent(onlyAuthor)}` : 10}${after}`);
+      const read = json.moments ?? [];
+      cursor.current = json.pagination?.hasNextPage && json.pagination.nextCursor ? json.pagination.nextCursor : null;
+      const here = first && onlyAuthor ? read.findIndex((m) => m.id === initialMoment.id) : -1;
+      // From a profile the newer clips are above this one and the older ones below, as on the profile
+      if (here >= 0) {
+        setClips(read.filter((m) => m.video));
+        setAt(here);
+      } else setClips((list) => [...list, ...unseen(list, [...(first && !onlyAuthor ? clipsAfter(initialMoment.id) : []), ...read])]);
     } catch {
       cursor.current = null;
     } finally {
       loading.current = false;
     }
-  }, [initialMoment.id]);
+  }, [initialMoment.id, initialMoment.authorId, authorOnly]);
 
   // The line fills when the clip first fills the screen, and again as the reader nears its end
   useEffect(() => {
-    if (isFull && at >= clips.length - 2) void loadMore();
-  }, [isFull, at, clips.length, loadMore]);
+    if (isFull && view === 'reel' && at >= clips.length - 2) void loadMore();
+  }, [isFull, view, at, clips.length, loadMore]);
 
-  const step = useCallback(
-    (by: 1 | -1) => {
-      const next = clips[at + by];
-      if (!next) return;
-      setEnteredFrom(by);
-      setAt(at + by);
-      // The address follows the clip on screen, in place of the last, so Back still leaves the Reel in one step
-      window.history.replaceState(window.history.state, '', `/moments/${encodeURIComponent(next.id)}?full=1`);
-    },
-    [clips, at]
-  );
+  const inAuthorLine = view === 'clip' && Boolean(author?.clips[authorAt]);
+  const current = inAuthorLine ? author!.clips[authorAt] : clips[at];
+  const byAuthor = inAuthorLine || authorOnly;
 
-  const current = clips[at];
+  const loadAuthor = async (line: AuthorLine) => {
+    if (authorLoading.current === line.id || line.cursor === null) return;
+    authorLoading.current = line.id;
+    setAuthor({ ...line, failed: false });
+    try {
+      const json = await readClips(`limit=${CLIPS_PER_PAGE}&author=${encodeURIComponent(line.id)}${line.cursor ? `&cursor=${encodeURIComponent(line.cursor)}` : ''}`);
+      const next = json.pagination?.hasNextPage && json.pagination.nextCursor ? json.pagination.nextCursor : null;
+      setAuthor((now) => (now?.id === line.id ? { ...now, clips: [...now.clips, ...unseen(now.clips, json.moments ?? [])], cursor: next, total: now.total ?? json.pagination?.totalCount } : now));
+    } catch {
+      setAuthor((now) => (now?.id === line.id ? { ...now, failed: true } : now));
+    } finally {
+      if (authorLoading.current === line.id) authorLoading.current = null;
+    }
+  };
+  /** The finger sets off to the left: their clips are asked for while it is still on its way */
+  const nearAside = () => {
+    if (!current.authorId || (author?.id === current.authorId && !author.failed)) return;
+    void loadAuthor({ id: current.authorId, name: current.userName, avatar: current.userAvatar, clips: [] });
+  };
+  const openAside = () => {
+    nearAside();
+    window.history.pushState({ ...(window.history.state ?? {}), reelStep: 'clips' }, '');
+    setView('clips');
+  };
+  const goBack = useCallback(() => window.history.back(), []);
+  const pick = (index: number) => {
+    const clip = author?.clips[index];
+    if (!clip) return;
+    // The one already playing underneath goes on where it was
+    if (clip.id === clips[at].id) return goBack();
+    window.history.pushState({ ...(window.history.state ?? {}), reelStep: 'clip' }, '', reelUrl(clip.id, true));
+    setAuthorAt(index);
+    setEnteredFrom(undefined);
+    setView('clip');
+  };
+  useEffect(() => {
+    const onPop = () => {
+      const step = (window.history.state as { reelStep?: 'clips' | 'clip' } | null)?.reelStep;
+      setEnteredFrom(undefined);
+      setView(step ?? 'reel');
+      if (!step) setRound((n) => n + 1);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const isClipsOpen = view === 'clips';
+  useEffect(() => {
+    if (!isClipsOpen) return;
+    asidePage.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && goBack();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isClipsOpen, goBack]);
+
+  const step = (by: number, swiped = false) => {
+    const next = inAuthorLine ? author!.clips[authorAt + by] : clips[at + by];
+    if (!next) return;
+    setEnteredFrom(swiped ? 'swipe' : by > 0 ? 1 : -1);
+    if (inAuthorLine) {
+      setAuthorAt(authorAt + by);
+      if (authorAt + by >= author!.clips.length - 2 && author!.cursor) void loadAuthor(author!);
+    } else setAt(at + by);
+    // The address follows the clip on screen, in place of the last, so Back still leaves the Reel in one step
+    window.history.replaceState(window.history.state, '', reelUrl(next.id, byAuthor));
+  };
+
+  const markFollowed = (id?: string | null) => id && setFollowed((ids) => (ids.includes(id) ? ids : [...ids, id]));
+  const followAuthor = async () => {
+    if (!author) return;
+    if (!isLoggedIn) return requireLogin('เพื่อติดตาม');
+    const { id } = author;
+    markFollowed(id);
+    const result = await call(`/api/members/${encodeURIComponent(id)}/actions`, 'POST', { action: 'follow' });
+    if (result.ok) return;
+    setFollowed((ids) => ids.filter((x) => x !== id));
+    showToast(result.message);
+  };
+  const oneOfTheirs = author?.clips[0];
+  const canFollow = oneOfTheirs && !oneOfTheirs.isMine && !oneOfTheirs.isSample;
+
   const reel: ReelProps = {
-    next: clips[at + 1],
-    hasPrev: at > 0,
+    clipAt: (by) => (inAuthorLine ? author!.clips[authorAt + by] : clips[at + by]),
     step,
     enteredFrom,
     returnId: initialMoment.id,
     backOnLeave: openFullScreen,
-    fromQueue: at > 0,
+    fromQueue: current.id !== initialMoment.id,
     onFullChange: setIsFull,
+    aside: current.authorId && !inAuthorLine ? { page: asidePage, near: nearAside, open: openAside } : undefined,
+    isCovered: isClipsOpen,
+    leaveToClips: inAuthorLine ? goBack : undefined,
+    isFollowed: Boolean(current.authorId && followed.includes(current.authorId)),
+    onFollowed: () => markFollowed(current.authorId),
   };
-  return <DetailBody key={current.id} initialMoment={current} openFullScreen={openFullScreen || at > 0} reel={reel} {...context} />;
+  return (
+    <>
+      <DetailBody key={`${inAuthorLine ? 'theirs' : 'line'}-${current.id}`} initialMoment={current} openFullScreen={openFullScreen || at > 0 || isFull} reel={reel} {...context} />
+      {isFull && (
+        // Off the screen to the right; over the Reel once open; under the clip picked on it, so a swipe shows it again
+        <div
+          ref={asidePage}
+          role={isClipsOpen ? 'dialog' : undefined}
+          aria-modal={isClipsOpen || undefined}
+          aria-label={author ? `คลิปของ ${author.name}` : undefined}
+          inert={!isClipsOpen}
+          tabIndex={-1}
+          style={view === 'reel' ? { transform: 'translateX(100%)', visibility: 'hidden' } : { transform: 'translateX(0%)', visibility: 'visible' }}
+          className={`fixed inset-0 bg-white outline-none ${view === 'clip' ? 'z-[59]' : 'z-[62]'}`}
+        >
+          {author && (
+            <AuthorClips
+              key={round}
+              author={author}
+              currentId={clips[at].id}
+              isFollowing={canFollow ? oneOfTheirs.isFollowingAuthor || followed.includes(author.id) : undefined}
+              onFollow={() => void followAuthor()}
+              onPick={pick}
+              onMore={() => void loadAuthor(author)}
+              onBack={goBack}
+            />
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** GET /api/moments/[id]/impact: what the post brought, and viewer-days (one member once a day, not the author) */

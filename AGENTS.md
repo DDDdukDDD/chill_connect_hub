@@ -79,10 +79,12 @@ Pillar facts every agent needs (data side):
 
 ## 📝 3. Form Validation & Safety Standards
 
-- **All Entities**: `title` >= 5 chars, `province` required, `locationName` required, `description` >= 15 chars plain text, and `isSafetyAccepted` checked.
-- **Community Meetups**: Date, start/end time, landmark meeting point, and max participants (2-15) required.
-- **Fairs & Expos**: Start date, end date, and official organizer required.
-- **Spots**: Open hours required.
+- **All Entities**: one file holds each standard, used by the form and the server: `lib/teeForm.ts`, `lib/spotForm.ts`, `lib/fairForm.ts`, `lib/questForm.ts` (BE-530, BE-532). Change a rule there, never in the form alone. `isSafetyAccepted` must be checked.
+- **Community Meetups**: Date, start/end time, landmark meeting point, and max participants (2-15) required. The standard is `lib/teeForm.ts`, used by the form and the server (BE-530).
+- **The system holds the standard (owner 2026-12-04)**: what does not meet it cannot be sent, with the reason said beside the field. Never plan for staff to complete or fix a submission.
+- **Fairs & Expos**: Uploaded poster, dates and times, organizer, official link, ticket prices and a pin required.
+- **Spots**: The member's own photos, opening hours, cost, highlights and a pin required.
+- **Challenges**: Every member challenge counts posts from its own page; staff have nothing to set up.
 - **Dedicated Spot Buddy Dialog**: Spot buddy trips triggered from `/spots/[id]` must use `SpotBuddyGatheringModal.tsx`.
 - **Spot Buddy safety rules**: trips open only for places staff marked `meetupAllowed`, and the server applies the rules in `lib/social/spotTrips.ts` (3 people minimum, daytime, meet at the place, no shared rides, no contact channel). Never loosen them in the form alone; see `docs/API.md` ("Spot Buddy trips").
 

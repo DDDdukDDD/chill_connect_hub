@@ -27,6 +27,8 @@ const onScreen = new Set<HTMLVideoElement>();
 const pausedByReader = new WeakSet<HTMLVideoElement>();
 /** Clips that wait for a tap: no preview to play, and the full file is too heavy to start by itself in a feed */
 const waitsForTap = new WeakSet<HTMLVideoElement>();
+/** Clips under a page that covers them: on screen for the browser, not for the reader */
+const covered = new WeakSet<HTMLVideoElement>();
 let playing: HTMLVideoElement | null = null;
 let hovered: HTMLVideoElement | null = null;
 
@@ -94,7 +96,7 @@ function start(el: HTMLVideoElement) {
 }
 
 function settle() {
-  const next = (hovered && !waitsForTap.has(hovered) ? hovered : null) ?? [...onScreen].filter((el) => !waitsForTap.has(el)).sort((a, b) => {
+  const next = (hovered && !waitsForTap.has(hovered) && !covered.has(hovered) ? hovered : null) ?? [...onScreen].filter((el) => !waitsForTap.has(el) && !covered.has(el)).sort((a, b) => {
     const [boxA, boxB] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
     // Tiles in one row are not quite level while a hovered one still leans, so the row counts first, then the leftmost
     return Math.abs(boxA.top - boxB.top) > SAME_ROW_PX ? boxA.top - boxB.top : boxA.left - boxB.left;
@@ -124,6 +126,8 @@ interface ClipPlayerProps {
   showTime?: boolean;
   /** The clip fills the screen (the Reel): the sound button keeps clear of the iPhone status bar */
   fullScreen?: boolean;
+  /** Another page lies over the clip: it waits, and goes on from there afterwards */
+  isCovered?: boolean;
   /** The library song under the clip: its name in the corner, opening the song (BE-446) */
   musicId?: string;
   className?: string;
@@ -185,7 +189,7 @@ function TimeBar({ videoRef, startS, durationS }: { videoRef: React.RefObject<HT
   );
 }
 
-export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label, fit = 'contain', interactive = true, onTap: onSingleTap, onDoubleTap, showTime = false, fullScreen = false, musicId, className = '' }: ClipPlayerProps) {
+export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label, fit = 'contain', interactive = true, onTap: onSingleTap, onDoubleTap, showTime = false, fullScreen = false, isCovered = false, musicId, className = '' }: ClipPlayerProps) {
   const video = useRef<HTMLVideoElement>(null);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isPaused, setIsPaused] = useState(true);
@@ -205,6 +209,17 @@ export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label,
     enterReel();
     return leaveReel;
   }, [fullScreen]);
+
+  useEffect(() => {
+    const el = video.current;
+    if (!isCovered || !el) return;
+    covered.add(el);
+    settle();
+    return () => {
+      covered.delete(el);
+      settle();
+    };
+  }, [isCovered]);
 
   useEffect(() => {
     const el = video.current;

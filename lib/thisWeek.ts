@@ -1,12 +1,9 @@
 import type { ChallengeQuest, EventItem } from '@/data/mockData';
-import type { LifestyleSpotItem } from '@/data/spotsData';
-import { db } from '@/lib/db';
-import { spotListItem } from '@/lib/listItems';
 import { isClosedToJoin, isEventEnded, parseEventDateToTimestamp, parseEventEndDateToTimestamp } from '@/lib/dateUtils';
 import { listPublicFairs, listPublicMeetups, listPublicQuests } from '@/lib/publicContent';
 
 /**
- * "สัปดาห์นี้" (owner 2026-11-19): the first view of กิจกรรม, laid out as a schedule of the next 7 days so the question
+ * "สัปดาห์นี้" (owner 2026-11-19): the first view of กิจกรรม, the next 7 days so the question
  * "I am free on this day, where shall I go, and who is going" is answered at a glance. It replaced the weekend-only
  * draft: weekday evenings count too, and a day-by-day schedule is a different job from the landing's category rows.
  *
@@ -15,7 +12,7 @@ import { listPublicFairs, listPublicMeetups, listPublicQuests } from '@/lib/publ
  * in the server's local frame by lib/dateUtils, so the day bounds are built in that same frame from the Bangkok day.
  */
 
-import { LATER_DAYS, WEEK_DAYS, WEEK_PLACES } from '@/lib/thisWeekRules';
+import { LATER_DAYS, WEEK_DAYS } from '@/lib/thisWeekRules';
 
 const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const WEEKDAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสฯ', 'ศุกร์', 'เสาร์'];
@@ -26,11 +23,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface WeekDay {
   /** "YYYY-MM-DD", the Bangkok calendar day (also how "ไปกัน" plans store their day) */
   iso: string;
-  /** For the day strip: "วันนี้", "พรุ่งนี้", "ส. 21" */
+  /** For the day chips: "วันนี้", "พรุ่งนี้", "ส. 21" */
   short: string;
-  /** For the section heading: "วันนี้ · พฤหัสฯ 19 พ.ย." */
-  heading: string;
-  /** For the friends row and empty days: "วันนี้", "พรุ่งนี้", "เสาร์ 21" */
+  /** For the tiles and the friends on them: "วันนี้", "พรุ่งนี้", "เสาร์ 21" */
   name: string;
   weekend: boolean;
   start: number;
@@ -45,12 +40,10 @@ export function weekDays(now = new Date()): WeekDay[] {
   return Array.from({ length: WEEK_DAYS }, (_, i) => {
     const date = new Date(y, m, d + i);
     const weekday = date.getDay();
-    const dayMonth = `${date.getDate()} ${THAI_MONTHS[date.getMonth()]}`;
     const relative = i === 0 ? 'วันนี้' : i === 1 ? 'พรุ่งนี้' : '';
     return {
       iso: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
       short: relative || `${WEEKDAYS_SHORT[weekday]} ${date.getDate()}`,
-      heading: relative ? `${relative} · ${WEEKDAYS[weekday]} ${dayMonth}` : `${WEEKDAYS[weekday]} ${dayMonth}`,
       name: relative || `${WEEKDAYS[weekday]} ${date.getDate()}`,
       weekend: weekday === 0 || weekday === 6,
       start: date.getTime(),
@@ -83,12 +76,10 @@ export interface WeekContent {
   byDay: Record<string, WeekItem[]>;
   /** อีเวนต์ that started before today and still run */
   ongoing: EventItem[];
-  /** Every open challenge, most people first: the page shows the member's own ("ชาเลนจ์ที่คุณทำอยู่") and the popular ones */
+  /** Every open challenge, most people first: the page shows the กิจกรรมสนุกๆ among them */
   quests: ChallengeQuest[];
-  /** "ที่น่าไปวันว่าง" for all of Thailand (the page asks again for a picked province): with a photo, no chain branches */
-  places: LifestyleSpotItem[];
   /**
-   * "เร็วๆ นี้" (BE-450): open ตี้ and อีเวนต์ that start after the 7 days, up to LATER_DAYS from today, soonest first.
+   * "ถัดจากสัปดาห์นี้" (BE-450): open ตี้ and อีเวนต์ that start after the 7 days, up to LATER_DAYS from today, soonest first.
    * A thin week shows them so the page always has something to go to.
    */
   later: WeekItem[];
@@ -100,11 +91,10 @@ export async function weekContent(now = new Date()): Promise<WeekContent> {
   const days = weekDays(now);
   const first = days[0].start;
   const last = days[days.length - 1].end;
-  const [allMeetups, allFairs, allQuests, placePage] = await Promise.all([
+  const [allMeetups, allFairs, allQuests] = await Promise.all([
     listPublicMeetups(),
     listPublicFairs(),
     listPublicQuests(),
-    db.findSpots({ page: 1, limit: WEEK_PLACES, hasImageOnly: true, excludeChains: true }),
   ]);
   const byDay: Record<string, WeekItem[]> = Object.fromEntries(days.map((day) => [day.iso, []]));
   const dayOf = (timestamp: number) => days.find((day) => timestamp >= day.start && timestamp <= day.end);
@@ -140,5 +130,5 @@ export async function weekContent(now = new Date()): Promise<WeekContent> {
   // Challenges are not tied to a day: the open ones most people are doing, for any free day
   const quests = allQuests.filter(isOpenQuest).sort((a, b) => (b.participantsCount ?? 0) - (a.participantsCount ?? 0));
   later.sort((a, b) => parseEventDateToTimestamp(a.event.date) - parseEventDateToTimestamp(b.event.date));
-  return { days, byDay, ongoing, quests, places: placePage.items.map(spotListItem), later };
+  return { days, byDay, ongoing, quests, later };
 }

@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useOwnProvinceDefault } from '@/lib/useOwnProvince';
+import { useKeptProvince } from '@/lib/useOwnProvince';
 import { Heart, Plus } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
@@ -54,7 +54,7 @@ function FairsPageContent({ initialEvents, initialCounts, sponsoredId = null }: 
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(searchParams.get('category'));
   const [selectedProvince, setSelectedProvince] = useState<string>(searchParams.get('province') || 'all');
-  useOwnProvinceDefault(searchParams.get('province'), selectedProvince, setSelectedProvince);
+  useKeptProvince(searchParams.get('province'), selectedProvince, setSelectedProvince);
   const [selectedVenue, setSelectedVenue] = useState<string>(searchParams.get('venue') || 'all');
   const [statusFilter, setStatusFilter] = useState<'upcoming' | 'ended' | 'all'>(() => {
     const status = searchParams.get('status');
@@ -68,6 +68,8 @@ function FairsPageContent({ initialEvents, initialCounts, sponsoredId = null }: 
   const myActivity = useMyActivity();
   const favorites = isLoggedIn ? myActivity.savedEventIds : [];
   const [eventsList, setEventsList] = useState<EventItem[]>(initialEvents ?? []);
+  // Saved ตี้ and อีเวนต์ share one list on the account; the number by the heart counts only what this page shows (BE-533)
+  const savedCount = eventsList.filter((ev) => favorites.includes(ev.id) && ev.eventType === 'public_venue' && !isEventEnded(ev)).length;
   // Set after mount, so the server HTML and the first browser render show the same tiles
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => setNow(new Date()), []);
@@ -318,7 +320,7 @@ function FairsPageContent({ initialEvents, initialCounts, sponsoredId = null }: 
         }
       />
 
-      <main className="flex-1 max-w-7xl 2xl:max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 xl:pb-12 space-y-6">
+      <main className="flex-1 max-w-7xl 2xl:max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-28 xl:pb-12 space-y-4 sm:space-y-6">
         <DiscoverHeader
           kind="fairs"
           query={searchQuery}
@@ -349,10 +351,10 @@ function FairsPageContent({ initialEvents, initialCounts, sponsoredId = null }: 
               onClick={() => setIsCreateEventModalOpen(true)}
               aria-label="เพิ่มอีเวนต์"
               title="เพิ่มอีเวนต์"
-              className="inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:w-auto sm:px-4 rounded-full bg-[#2B527A] hover:bg-[#1F3D5C] text-white text-[13px] font-semibold whitespace-nowrap cursor-pointer active:scale-95 transition-all"
+              className="inline-flex items-center justify-center gap-1 sm:gap-1.5 h-9 px-3.5 sm:px-4 rounded-full bg-[#2B527A] hover:bg-[#1F3D5C] text-white text-[13px] font-semibold whitespace-nowrap cursor-pointer active:scale-95 transition-all"
             >
               <Plus className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
-              <span className="hidden sm:inline">เพิ่มอีเวนต์</span>
+              <span>เพิ่มอีเวนต์</span>
             </button>
           }
           summary={
@@ -384,14 +386,14 @@ function FairsPageContent({ initialEvents, initialCounts, sponsoredId = null }: 
                   setCurrentPage(1);
                 }}
                 aria-pressed={sortBy === 'favorites'}
-                aria-label={`ที่บันทึกไว้ (${favorites.length})`}
+                aria-label={`ที่บันทึกไว้ (${savedCount})`}
                 className={filterPillClass('fairs', sortBy === 'favorites')}
               >
                 <Heart className={`w-4 h-4 ${sortBy === 'favorites' ? 'fill-current' : ''}`} aria-hidden="true" />
-                <span className="hidden sm:inline">ที่บันทึกไว้ ({favorites.length})</span>
-                <span className="sm:hidden tabular-nums">{favorites.length}</span>
+                <span className="hidden sm:inline">ที่บันทึกไว้ ({savedCount})</span>
+                {savedCount > 0 && <span className="sm:hidden tabular-nums">{savedCount}</span>}
               </button>
-              <ViewModeToggle viewMode={viewMode} onChange={handleViewModeChange} />
+              <ViewModeToggle single viewMode={viewMode} onChange={handleViewModeChange} />
             </>
           }
         >

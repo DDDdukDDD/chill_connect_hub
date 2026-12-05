@@ -4,13 +4,22 @@ import React, { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { isStoreApp } from '@/lib/appClient';
-import { scrollsSideways, SWIPE_AT, SWIPE_EDGE, SWIPE_LOCK } from '@/lib/useSwipeRight';
+import { SwipePill } from '@/components/SwipePill';
+import { fingerSpeed, sidewaysScroller, SWIPE_AT, SWIPE_EDGE, SWIPE_LOCK, swipeDone } from '@/lib/swipe';
 
 /** Where a swipe goes: another page, or a tab inside this one */
 export type SwipeTo = { label: string; href: string } | { label: string; go: () => void };
 
 /** A swipe to the right on a page's first tab, or on a page without tabs (owner 2026-12-03) */
 export const SWIPE_HOME: SwipeTo = { label: 'หน้าหลัก', href: '/' };
+
+/** The tab a swipe went to comes in from the side it was pulled from */
+const LAND_MS = 220;
+let landing: { side: 'prev' | 'next'; at: number } | null = null;
+function land(el: Element | null, side: 'prev' | 'next') {
+  if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate([{ transform: `translateX(${side === 'prev' ? -32 : 32}px)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: LAND_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+}
 
 type Sides = { prev?: SwipeTo; next?: SwipeTo };
 
@@ -19,8 +28,9 @@ type Sides = { prev?: SwipeTo; next?: SwipeTo };
  * Right is `prev` (home on the first tab), left is `next`. A pill comes in from the side the finger pulls from and says
  * where it goes; it turns dark once letting go will go there, so a swipe can still be taken back.
  * `inside`: a swipe starting in that part of the page goes by its own sides (the tabs lower down on a profile).
- * Anything that scrolls sideways itself, an open dialog and the phone's own edges are left alone. Home has its own swipes
- * (SwipeToChat, HomeMomentFeed).
+ * A row of cards keeps its swipe until it is at its end that way (owner 2026-12-03: they fill much of สัปดาห์นี้); from
+ * there it takes a full swipe, not a flick. Text boxes, an open dialog and the phone's own edges are left alone. Home has its own swipes
+ * (SwipeToChat, SwipeLook).
  */
 export function PageSwipe({ prev, next, inside }: Sides & { inside?: Sides & { selector: string } }) {
   const router = useRouter();
@@ -44,7 +54,14 @@ export function PageSwipe({ prev, next, inside }: Sides & { inside?: Sides & { s
   }, []);
 
   useEffect(() => {
-    let start: { x: number; y: number; sides: Sides; to?: SwipeTo; side?: 'prev' | 'next' } | null = null;
+    // Long after the swipe, it was not that swipe that opened this page
+    if (landing && Date.now() - landing.at < 8000) land(document.querySelector('main'), landing.side);
+    landing = null;
+  }, []);
+
+  useEffect(() => {
+    let start: { x: number; y: number; sides: Sides; row?: { left: number; right: number }; part?: Element; to?: SwipeTo; side?: 'prev' | 'next' } | null = null;
+    const speed = fingerSpeed();
     const drop = () => {
       start = null;
       setPull(null);
@@ -54,13 +71,24 @@ export function PageSwipe({ prev, next, inside }: Sides & { inside?: Sides & { s
       const t = e.touches[0];
       // The iPhone app has no back of its own at the edge, so there the edge counts
       const atEdge = !isStoreApp() && (t.clientX < SWIPE_EDGE || t.clientX > window.innerWidth - SWIPE_EDGE);
-      if (atEdge || scrollsSideways(e.target) || document.querySelector('[role="dialog"], [data-dialog-shell]')) return drop();
+      const row = sidewaysScroller(e.target);
+      if (atEdge || row === 'field' || document.querySelector('[role="dialog"], [data-dialog-shell]')) return drop();
       const { inside: part, ...page } = latest.current;
-      start = { x: t.clientX, y: t.clientY, sides: part && e.target instanceof Element && e.target.closest(part.selector) ? part : page };
+      const inPart = (part && e.target instanceof Element && e.target.closest(part.selector)) || undefined;
+      start = {
+        x: t.clientX,
+        y: t.clientY,
+        sides: part && inPart ? part : page,
+        part: inPart,
+        // How far the row can still go each way, as the finger came down
+        row: row ? { left: row.scrollLeft, right: row.scrollWidth - row.clientWidth - row.scrollLeft } : undefined,
+      };
+      speed.add(e);
     };
     const onMove = (e: TouchEvent) => {
       if (!start) return;
       if (e.touches.length !== 1) return drop();
+      speed.add(e);
       const dx = e.touches[0].clientX - start.x;
       const dy = e.touches[0].clientY - start.y;
       if (!start.side) {
@@ -68,6 +96,7 @@ export function PageSwipe({ prev, next, inside }: Sides & { inside?: Sides & { s
         const side = dx > 0 ? 'prev' : 'next';
         const to = start.sides[side];
         if (Math.abs(dx) <= Math.abs(dy) * 1.5 || !to) return drop();
+        if (start.row && start.row[side === 'prev' ? 'left' : 'right'] > 2) return drop();
         start.side = side;
         start.to = to;
       }
@@ -77,10 +106,15 @@ export function PageSwipe({ prev, next, inside }: Sides & { inside?: Sides & { s
       const s = start;
       drop();
       if (!s?.to || e.type !== 'touchend') return;
-      const dx = e.changedTouches[0].clientX - s.x;
-      if ((s.side === 'prev' ? dx : -dx) <= SWIPE_AT) return;
+      const way = s.side === 'prev' ? 1 : -1;
+      const far = way * (e.changedTouches[0].clientX - s.x);
+      if (!swipeDone(far, way * speed.at(e).x) || (s.row && far <= SWIPE_AT)) return;
       const to = s.to;
-      if ('go' in to) return to.go();
+      if ('go' in to) {
+        to.go();
+        return land(s.part ?? null, s.side!);
+      }
+      landing = { side: s.side!, at: Date.now() };
       // The pill stays until the page is there
       setPull({ to, side: s.side!, far: SWIPE_AT + 1 });
       startGoing(() => {
@@ -101,21 +135,6 @@ export function PageSwipe({ prev, next, inside }: Sides & { inside?: Sides & { s
   }, [router]);
 
   if (!pull) return null;
-  const ready = pull.far > SWIPE_AT;
   const isPrev = pull.side === 'prev';
-  // In from off the screen to 12px inside it, in step with the finger
-  const shown = Math.min(1, pull.far / SWIPE_AT);
-  const Arrow = isPrev ? ArrowLeft : ArrowRight;
-  return (
-    <div
-      aria-hidden="true"
-      style={{ transform: `translate(${(isPrev ? -1 : 1) * (1 - shown) * 110}%, -50%)` }}
-      className={`fixed top-1/2 z-50 pointer-events-none inline-flex items-center gap-1.5 h-11 px-4 rounded-full border text-sm font-semibold shadow-md transition-colors ${isPrev ? 'left-3' : 'right-3 flex-row-reverse'} ${
-        ready ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-700'
-      } ${going ? 'animate-pulse' : ''}`}
-    >
-      <Arrow className="w-4 h-4" />
-      {pull.to.label}
-    </div>
-  );
+  return <SwipePill label={pull.to.label} Icon={isPrev ? ArrowLeft : ArrowRight} side={isPrev ? 'left' : 'right'} far={pull.far} going={going} />;
 }

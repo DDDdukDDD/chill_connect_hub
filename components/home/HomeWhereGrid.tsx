@@ -14,7 +14,9 @@ import { optimizedImage, safeImageSrc } from '@/lib/optimizedImage';
 import type { FeedItem } from '@/lib/moments/service';
 import type { WhereFeed, WhereTile } from '@/lib/moments/whereToGo';
 
-const GRID = 'grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5';
+// The same grid and the same 3:4 tiles as โมเมนต์ and ความทรงจำ (owner 2026-12-03): the first place had a whole row before
+const GRID = 'grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-x-1 gap-y-4 sm:gap-x-3 sm:gap-y-5';
+const FRAME = 'aspect-[3/4] rounded-xl lg:rounded-2xl bg-slate-100';
 const FOCUS = 'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2';
 
 /**
@@ -31,13 +33,13 @@ function Photo({ src, width, alt = '', className }: { src: string; width: number
   return <img src={url} alt={alt} loading="lazy" onError={() => setStep((s) => s + 1)} className={className} />;
 }
 
-/** A place's photos in one frame: one big, and two more when people took enough. `wide`: the first place on a phone */
-function Photos({ images, name, wide }: { images: string[]; name: string; wide?: boolean }) {
+/** A place's photos in one frame: one big, and two more when people took enough */
+function Photos({ images, name }: { images: string[]; name: string }) {
   const [big, ...rest] = images;
-  if (rest.length === 0) return <Photo src={big} width={wide ? 828 : 640} alt={name} className="block h-full w-full object-cover" />;
+  if (rest.length === 0) return <Photo src={big} width={640} alt={name} className="block h-full w-full object-cover" />;
   return (
-    <span className={`grid h-full w-full gap-[3px] ${wide ? 'grid-cols-[2fr_1fr] grid-rows-2 sm:grid-cols-2 sm:grid-rows-[1fr_32%]' : 'grid-cols-2 grid-rows-[1fr_32%]'}`}>
-      <Photo src={big} width={640} alt={name} className={`block h-full min-h-0 w-full object-cover ${wide ? 'row-span-2 sm:row-span-1 sm:col-span-2' : 'col-span-2'}`} />
+    <span className="grid h-full w-full gap-[3px] grid-cols-2 grid-rows-[1fr_32%]">
+      <Photo src={big} width={640} alt={name} className="col-span-2 block h-full min-h-0 w-full object-cover" />
       {rest.map((src) => (
         <Photo key={src} src={src} width={384} className="block h-full min-h-0 w-full object-cover" />
       ))}
@@ -181,16 +183,14 @@ export function HomeWhereGrid({ active, onToast, refreshRef, onLeave }: { active
   if (!feed) {
     if (failed) return <RetryLine roomy onRetry={() => void load()} />;
     return (
-      <div className={`mt-4 ${GRID} gap-x-2.5 gap-y-6`} aria-hidden="true">
+      <div className={`mt-4 -mx-3 sm:mx-0 ${GRID}`} aria-hidden="true">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="aspect-[5/6] animate-pulse rounded-2xl bg-slate-100" />
+          <div key={i} className={`${FRAME} animate-pulse`} />
         ))}
       </div>
     );
   }
 
-  // The first place gets the width on a phone, as long as more follow it
-  const lead = feed.tiles.length > 2 && feed.tiles[0].images.length > 1;
   const inviteButton = (tile: WhereTile, className: string) =>
     tile.invite && (
       <button
@@ -211,38 +211,30 @@ export function HomeWhereGrid({ active, onToast, refreshRef, onLeave }: { active
 
   return (
     <div onClickCapture={leaving}>
-      <div className={`mt-4 -mx-1 sm:mx-0 ${open ? 'lg:hidden' : ''}`}>
+      <div className={`mt-4 -mx-3 sm:mx-0 ${open ? 'lg:hidden' : ''}`}>
+        {/* One line saying what the tab is, as on ความทรงจำ (owner 2026-12-04) */}
+        {feed.tiles.length > 0 && <p className="mb-3 px-3 text-sm font-medium text-slate-500 sm:px-0">ที่ที่คนใน Chillwaa ไปมาจริง</p>}
         {feed.tiles.length > 0 && (
-          <ul className={`${GRID} gap-x-2.5 gap-y-6 sm:gap-x-4`}>
-            {feed.tiles.map((tile, i) => {
-              const wide = lead && i === 0;
-              return (
-                <li key={tile.key} className={`min-w-0 ${wide ? 'col-span-2 sm:col-span-1' : ''}`}>
-                  <button type="button" onClick={() => openPlace(tile)} className={`group block w-full cursor-pointer rounded-2xl text-left ${FOCUS}`}>
-                    <span className={`block overflow-hidden rounded-2xl bg-slate-100 transition-[filter] duration-200 group-hover:brightness-95 ${wide ? 'aspect-[4/3] sm:aspect-[5/6]' : 'aspect-[5/6]'}`}>
-                      <Photos images={tile.images} name={tile.name} wide={wide} />
-                    </span>
-                    <span className="mt-2 block px-1">
-                      <span className={`block truncate text-slate-900 ${wide ? 'text-lg font-bold sm:text-[15px] sm:font-semibold' : 'text-[15px] font-semibold'}`}>{tile.name}</span>
-                      {tile.sub && <span className="block truncate text-[13px] text-slate-600">{tile.sub}</span>}
-                      <span className="mt-0.5 flex min-w-0 items-center gap-2">
-                        {wide && (
-                          <span className="sm:hidden">
-                            <Faces faces={tile.faces} size="w-6 h-6 text-[11px]" />
-                          </span>
-                        )}
-                        <span className="min-w-0 truncate text-[13px] font-semibold text-slate-900">{tile.who}</span>
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+          <ul className={GRID}>
+            {feed.tiles.map((tile) => (
+              <li key={tile.key} className="min-w-0">
+                <button type="button" onClick={() => openPlace(tile)} className={`group block w-full cursor-pointer rounded-xl text-left lg:rounded-2xl ${FOCUS}`}>
+                  <span className={`block overflow-hidden ${FRAME} transition-[filter] duration-200 group-hover:brightness-95`}>
+                    <Photos images={tile.images} name={tile.name} />
+                  </span>
+                  <span className="mt-2 block px-1">
+                    <span className="block truncate text-[15px] font-semibold text-slate-900">{tile.name}</span>
+                    {tile.sub && <span className="block truncate text-[13px] text-slate-600">{tile.sub}</span>}
+                    <span className="mt-0.5 block truncate text-[13px] font-semibold text-slate-900">{tile.who}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
           </ul>
         )}
 
         {feed.fresh.length > 0 && (
-          <section aria-labelledby="where-fresh" className={feed.tiles.length > 0 ? 'mt-9' : ''}>
+          <section aria-labelledby="where-fresh" className={`px-2 sm:px-0 ${feed.tiles.length > 0 ? 'mt-9' : ''}`}>
             <h3 id="where-fresh" className="px-1 text-lg font-bold leading-snug text-slate-900">
               {feed.near ? 'ใกล้คุณ ยังไม่มีใครไป' : 'ยังไม่มีใครไป'}
               <br />
@@ -302,9 +294,9 @@ export function HomeWhereGrid({ active, onToast, refreshRef, onLeave }: { active
             </div>
             <div className="px-1 lg:px-0">
               {open.moments ? (
-                <MomentGrid items={open.moments} onLike={toggleLike} className={`${GRID} gap-x-1 gap-y-4 sm:gap-x-3 sm:gap-y-5`} />
+                <MomentGrid items={open.moments} onLike={toggleLike} className={GRID} />
               ) : (
-                <div className={`${GRID} gap-x-1 gap-y-4`} role="status" aria-label="กำลังโหลดโมเมนต์">
+                <div className={GRID} role="status" aria-label="กำลังโหลดโมเมนต์">
                   {Array.from({ length: Math.min(4, Math.max(2, open.tile.people)) }, (_, i) => (
                     <div key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-slate-100" />
                   ))}

@@ -103,8 +103,9 @@ export function DiscoverCategoryTabs({ kind, categories, counts, selectedId, onS
                 <Icon className={`${isDrawn ? 'w-9 h-9' : 'w-6 h-6'} transition-transform group-hover:-translate-y-0.5 ${iconColor}`} strokeWidth={1.75} aria-hidden="true" />
                 {/* The member's own สาย: a dot on the left, the count sticker keeps the right corner */}
                 {isMine && <span className="absolute -top-0.5 -left-1.5 w-2 h-2 rounded-full bg-[#F26430] ring-2 ring-white" aria-hidden="true" />}
-                {/* How many the tab holds, on the corner (owner 2026-11-01): quiet grey, the picked tab's in its color */}
-                {count !== undefined && count > 0 && (
+                {/* How many the tab holds, on the corner (owner 2026-11-01): quiet grey, the picked tab's in its color.
+                    Not on ชาเลนจ์ (owner 2026-12-04): the numbers did not help choosing */}
+                {kind !== 'challenges' && count !== undefined && count > 0 && (
                   <span
                     className={`absolute -top-2 -right-3 min-w-5 h-5 px-1 rounded-full border-2 border-white text-[11px] font-semibold flex items-center justify-center tabular-nums transition-colors ${
                       !isPicked ? 'bg-slate-100 text-slate-600' : id === null ? 'bg-slate-600 text-white' : STICKER[kind]

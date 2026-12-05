@@ -13,7 +13,8 @@ import { handleAdminUnauthorized } from './adminAuthUtils';
 import { useMasterData } from '@/lib/useMasterData';
 import { SPOT_CATEGORY_OPTIONS } from '@/lib/spotCategories';
 import { ImageField } from './masterAdmin';
-import { ChallengeList } from '@/components/ChallengeList';
+import { ChallengePickRow } from '@/components/ChallengeRows';
+import { ChallengeTile } from '@/components/ChallengeTile';
 import { WEEKDAY_NAMES, parseQuestPlan, planNeeded, planSummary, planTotal } from '@/lib/social/questPlan';
 
 type QuestStatus = 'draft' | 'active' | 'ended';
@@ -988,11 +989,12 @@ export function QuestsManagerView({ initialQuery = '' }: { initialQuery?: string
                   <ImageField id="quest-cover" value={draft.image} onChange={(url) => setDraft({ ...draft, image: url })} folder="quests" />
                 </div>
               </fieldset>
-              {/* The row as members will see it on /challenges (tapping it does nothing here) */}
+              {/* The card and the row as members will see them on /challenges (tapping it does nothing here) */}
               <section aria-label="ตัวอย่างบนหน้าชาเลนจ์" className="space-y-2 border-t border-slate-200 pt-4">
                 <p className="text-sm font-bold text-slate-900">ตัวอย่างบนหน้าชาเลนจ์</p>
-                <div className="pointer-events-none" aria-hidden="true">
-                  <ChallengeList quests={[previewQuest(draft)]} joinedIds={[]} progress={[]} />
+                <div className="pointer-events-none grid sm:grid-cols-[176px_1fr] items-start gap-6 pt-3" aria-hidden="true">
+                  <div className="w-44"><ChallengeTile quest={previewQuest(draft)} index={0} plain /></div>
+                  <ChallengePickRow quest={previewQuest(draft)} />
                 </div>
               </section>
               {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}

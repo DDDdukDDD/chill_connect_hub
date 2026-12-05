@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { PullToRefresh } from '@/components/home/PullToRefresh';
 import { PageSwipe, SWIPE_HOME, type SwipeTo } from '@/components/PageSwipe';
 import { InviteFriendsCard } from '@/components/InviteFriendsCard';
 import {
@@ -84,7 +85,12 @@ interface MomentThumb {
   id: string;
   image: string;
   caption: string;
+  /** Opens as a Reel that stays with this member's clips */
+  isClip?: boolean;
 }
+/** A post as the answer of /api/moments gives it */
+type MomentRow = { id: string; images: string[]; caption: string; video?: unknown };
+const toThumb = (m: MomentRow): MomentThumb => ({ id: m.id, image: m.images[0], caption: m.caption, isClip: Boolean(m.video) });
 
 const GENDER_LABELS: Record<NonNullable<MemberPreferences['gender']>, string> = { female: 'หญิง', male: 'ชาย', lgbtq: 'LGBTQ+' };
 const HOST_KIND_LABELS: Record<HostApplication['kind'], string> = { host: 'เปิดตี้', venue: 'ร้านหรือพื้นที่', organizer: 'ผู้จัดงานหรือแบรนด์' };
@@ -617,7 +623,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     return () => {
       live = false;
     };
-  }, [tripsOfId]);
+  }, [tripsOfId, reload]);
 
   // Events this member created: the owner sees every one, visitors only the published ones
   useEffect(() => {
@@ -637,9 +643,8 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     if (!isAuthReady) return;
     let active = true;
     const load = async () => {
-      type MomentsAnswer = { moments: { id: string; images: string[]; caption: string }[]; pagination?: { totalCount: number } };
-      const toThumbs = (json: { moments?: { id: string; images: string[]; caption: string }[] } | null) =>
-        (json?.moments ?? []).filter((m) => m.images?.[0]).map((m) => ({ id: m.id, image: m.images[0], caption: m.caption }));
+      type MomentsAnswer = { moments: MomentRow[]; pagination?: { totalCount: number } };
+      const toThumbs = (json: { moments?: MomentRow[] } | null) => (json?.moments ?? []).filter((m) => m.images?.[0]).map(toThumb);
       if (wantsOwn) {
         if (!memberId) return { status: 'signin' as const, moments: [] };
         const [own, mine] = await Promise.all([
@@ -660,9 +665,15 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
       if (!pub.ok || !pub.json?.profile) return { status: 'missing' as const, moments: [] };
       return { status: 'ready' as const, profile: pub.json.profile, moments: toThumbs(posts.json), momentsTotal: posts.json?.pagination?.totalCount, momentsSource: `/api/moments?author=${encodeURIComponent(profileId)}` };
     };
-    load().then((next) => {
-      if (active) setState(next);
-    });
+    load()
+      .then((next) => {
+        if (active) setState(next);
+      })
+      .finally(() => {
+        if (!active) return;
+        pulled.current?.();
+        pulled.current = null;
+      });
     return () => {
       active = false;
     };
@@ -681,6 +692,13 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
   }, [isAuthReady, wantsOwn, memberId, reload]);
 
   const refresh = () => setReload((n) => n + 1);
+  // Pulled down: the circle turns until the profile is here again; what is on screen stays meanwhile
+  const pulled = useRef<(() => void) | null>(null);
+  const pullRefresh = () =>
+    new Promise<void>((resolve) => {
+      pulled.current = resolve;
+      refresh();
+    });
 
   // "ดูเพิ่ม" on moments: show what is loaded, then read the next page
   const showMoreMoments = async () => {
@@ -690,8 +708,8 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     if (next <= state.moments.length || state.moments.length >= total || !state.momentsSource) return;
     setIsLoadingMoments(true);
     const page = Math.floor(state.moments.length / PAGE_MOMENTS) + 1;
-    const res = await getJson<{ moments: { id: string; images: string[]; caption: string }[] }>(`${state.momentsSource}&limit=${PAGE_MOMENTS}&page=${page}`);
-    const more = (res.json?.moments ?? []).filter((m) => m.images?.[0]).map((m) => ({ id: m.id, image: m.images[0], caption: m.caption }));
+    const res = await getJson<{ moments: MomentRow[] }>(`${state.momentsSource}&limit=${PAGE_MOMENTS}&page=${page}`);
+    const more = (res.json?.moments ?? []).filter((m) => m.images?.[0]).map(toThumb);
     setState((now) => ({ ...now, moments: [...now.moments, ...more.filter((m) => !now.moments.some((had) => had.id === m.id))] }));
     setIsLoadingMoments(false);
   };
@@ -1175,7 +1193,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
                             <ul className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2">
                               {state.moments.slice(0, momentsShown).map((m) => (
                                 <li key={m.id} className="aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
-                                  <Link href={`/moments/${encodeURIComponent(m.id)}`} className="block w-full h-full group">
+                                  <Link href={`/moments/${encodeURIComponent(m.id)}${m.isClip ? '?full=1&by=1' : ''}`} className="block w-full h-full group">
                                     {/* eslint-disable-next-line @next/next/no-img-element -- remote content images */}
                                     <img src={optimizedImage(m.image, 384)} alt={m.caption.slice(0, 60)} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
                                   </Link>
@@ -1298,6 +1316,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
         )}
       </main>
       <MobileNav activeTab="profile" setActiveTab={() => undefined} />
+      <PullToRefresh onRefresh={pullRefresh} />
       <PageSwipe prev={swipeHome} inside={{ selector: '#profile-tabs', prev: swipeTo(tabs[tabAt - 1]) ?? swipeHome, next: swipeTo(tabs[tabAt + 1]) }} />
 
       {/* Owner only: the invite link (ตั๋วเพื่อนซี้) and friends who signed up with it, opened from the small link */}

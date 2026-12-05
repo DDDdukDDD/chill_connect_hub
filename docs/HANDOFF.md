@@ -20,6 +20,95 @@ Item template:
 
 ---
 
+### BE-533 · The challenge page starts from what you do next; heart counts per page (owner 2026-12-04)
+- **Status: not approved yet. Do not merge into `main`.** The owner tried it, is not happy with it yet, and will go on with it after a trip to China. Ask what is not right before changing anything.
+- **What changed:**
+  - **`/challenges`:** on top, what the member is doing (the 3 soonest to close, the rest in place), or three steps and one easy challenge for someone who has not started any (`components/ChallengeRows.tsx`). Then one list: ทำได้เลยตอนนี้ (soonest to close first), เริ่มเร็วๆ นี้ (4, then all), ทำครบแล้ว.
+  - **Cards** say what to do and the time left (`questTodo`, `questClosing` in `lib/questDisplay.ts`), no medal or reason lines. The corner sticker reads "+250 XP" everywhere `ChallengeTile` is used. Categories there have no counts.
+  - On phones search, filters and cards/list sit behind two icons; the bottom ＋ and a link at the end open the form.
+  - **Swipe:** left on `/challenges` opens `/rewards`, right comes back.
+  - **Heart count:** `/community` and `/events` counted each other's saves; each counts its own now.
+- **What to do about it:** `ChallengeList` is only for My Hub now (`mineFirst`, `pageSize` and `onBrowseAllSoon` are gone).
+- No migration.
+
+### BE-532 · The forms for places, อีเวนต์ and challenges hold the standard too (owner 2026-12-04)
+- **What changed:**
+  - **The rules** are in `lib/spotForm.ts`, `lib/fairForm.ts` and `lib/questForm.ts` (shared helpers in `lib/formText.ts`, which `lib/teeForm.ts` uses too), checked in the form and again on the server. The server writes the description, hours, price and dates from the answers and reads the province from the pin. See API.md.
+  - **Places:** the member's own photos only, opening days and times tapped (the code can read them), highlights, who it suits. Names we already have are shown to open, not to send again.
+  - **อีเวนต์:** an uploaded poster, tickets per kind, the official link, the big halls in one tap. The map on the page opens at the pin.
+  - **Challenges:** one step and a preview; an idea fills all of it. A public one now arrives counting posts from its own page; before it had nothing to count and staff had to finish it.
+  - **Challenge page:** "ทำแบบนี้" (the steps) where posts count, the maker's name as organizer, and the medal instead of "+0 XP" here, on the tiles and in My Hub.
+  - **Review queue:** members' own come first, the longest wait on top (a member's place used to lie among thousands of imported drafts), with the photos and words of a place and what a challenge counts.
+  - **CodeQL:** stripping tags from member text runs in linear time (`<[^<>]+>`). Use that form on any text people type.
+- **What to do about it:** a form opened before the deploy is told to reload when it sends. Staff's forms have the same steps. Tested in Chrome as a phone, not on a real iPhone.
+- No migration.
+
+### BE-531 · Review of the tester's memory themes and highlight clip (owner 2026-12-04)
+- **Merged from `origin/tester`** (fe81a24, 27cf41f, written there at the owner's request): three looks for a memory (`theme`), a jump list of days, the distance on the route, hiding burst shots, and a 9:16 highlight clip made in the browser (`components/trips/storyVideo.ts`).
+- **Fixed in review:**
+  - iPhone: the clip waited for a sound output opened after the tap, which iPhone never starts; it is opened in the tap now and the clip goes on without a song. Blurred backdrops are drawn small and stretched, since Safari's canvas has no `filter`.
+  - The clip stops when the page is left or hidden (it used to open the share sheet on the next page, or record a frozen picture).
+  - Only the author gets the "คลิปสั้น" button: it carries up to 8 photos out of the app, and a memory may be for followers only.
+  - `GET /api/trips/[id]/cover` sends pictures only, never a whole clip.
+  - Player: the dot runs with the line and stops when held; a quick hold no longer turns the song off; "PART 01 / 02" is Thai again; reduced motion works on wide photos; bigger touch areas.
+- **What to do about it:** **migration 0079** is on dev; run it on live with 0077 and 0078 before `main` (without it saving a look fails, everything else works). Try the clip on a real iPhone.
+
+### BE-530 · The ตี้ form holds the standard; five form bugs (owner 2026-12-04)
+- **What changed:**
+  - **The form** (`components/create/`): a place is searched and picked (ours first, then the map, then an own pin), so every ตี้ in person has a pin, a province and a working map. Days, times, length, cost and who it suits are tapped; two questions follow the category; the host writes only what nobody else knows. The last step is the page others will see, with what would make it better. Nothing is ticked or written for the host except from an idea they picked.
+  - **The standard** (`lib/teeForm.ts`, `lib/social/teeCheck.ts`): checked in the form and again on the server. See API.md.
+  - **`EditTeeDialog`** picks the place the same way. The map on a ตี้ page opens at the pin.
+  - **Price:** "ต่างคนต่างจ่าย ประมาณ 80-150 บาท" shows ฿80 - ฿150 on the card (`lib/priceUtils.ts`).
+  - **Bugs:** a challenge with our own cover was refused; ตี้ and อีเวนต์ had no contact check; "9:00" became 90:0 and a two-digit year was refused; opening hours the code could not read counted as open (`lib/openHours.ts`, now "ไม่ระบุ"); the last button said staff review when it publishes at once.
+  - **Shared fields** `DateInput`, `TimeInput`, `Field`, `Chip`, `Segmented` moved from `CreateEventModal` to `components/create/fields.tsx`. Covers under 600 px on the short side are refused for every type.
+- **What to do about it:** a form opened before the deploy is told to reload when it sends. The other three forms followed in BE-532.
+- No migration.
+
+### BE-529 · The Reel: one member's clips to the left; the swipe to the grid on Home catches (owner 2026-12-04)
+- **What changed:**
+  - **To the left in the Reel** (or a tap on the face) is `AuthorClips`: that member's clips on a page of their own, with ติดตาม and the way to the profile. One picked there plays, and up and down stays with them. To the right, the arrow, Escape and the phone's back undo one step each: clip, their page, the clip that was playing (`ReelHost`, `history.state.reelStep`).
+  - **`/moments/:id?full=1&by=1`**: the Reel stays with the author's clips, newer above and older below. A clip on a profile opens this way; before, the next clip was anybody's.
+  - **`ClipPlayer isCovered`**: the clip waits under a page that lies over it and goes on from there.
+  - **Home, to the right** (`SwipeLook`): also works on a post with several photos while the first one shows (a full swipe, not a flick), from the screen's edge in the iPhone app, and with a slanted start.
+- **What to do about it:** tested in Chrome as a phone only, the clips page with copies of one dev clip. Try both on a real iPhone before `main`.
+- No migration.
+
+### BE-528 · สัปดาห์นี้ is two parts, and the กิจกรรม tabs keep the province (owner 2026-12-04)
+- **What changed:**
+  - **/this-week:** one grid of ตี้ and อีเวนต์ with a chip per day that has something and "กำลังจัด", then กิจกรรมสนุกๆ. The same in every province; there is no thin layout any more. 8 tiles on a phone (12 wider), then "ดูทั้งหมด". ตี้ that friends go to come first and say so on the tile. A running อีเวนต์ sits on its last day. Under 6 things, "ถัดจากสัปดาห์นี้" follows.
+  - **Gone from it:** the day rows, ที่น่าไปวันว่าง, ชาเลนจ์ยอดนิยม, the line about the member's challenges, ใกล้ๆ, the create box (only when there is nothing). `provinceRegion` was used only there and is removed.
+  - **Province:** `useKeptProvince` (was `useOwnProvinceDefault`, `lib/useOwnProvince.ts`): a province picked on any of the four tabs holds on the others. Order: the link, the last pick, the member's own.
+  - **The tabs** (`PillarTabs`) are four tinted buttons with an icon and what is inside ("หาเพื่อนไปด้วย"), so a newcomer sees there is more to open. The count shows only while searching, when it says where the results are.
+  - **Phones:** the page titles are for screen readers and search only, since the tab says the same; on the other three tabs the create button has words, and saved and card/list stay beside the filters.
+- No migration.
+
+### BE-527 · Wide photo posts, no more white bars (owner 2026-12-04)
+- **What changed:**
+  - **Shape:** a photo post can be wide (4:3, `imageRatio` 1.333) besides tall and square. A new post takes its first photo's shape (`shapeOf`) until the member picks one; it used to start tall always.
+  - **Mixed posts:** one frame for the whole post, so nothing below it moves on a swipe. A photo that would lose over 30% to the frame starts whole (`startIn`); "ทั้งรูป" / "เต็มกรอบ" still changes it.
+  - **Around a whole photo** is a blurred copy of it, not white (`drawBackdrop`, `lib/media/photoEdit.ts`). It is part of the uploaded file, as the white was.
+- **What to do about it:** posts made before this have the white in their files; nothing was done to them.
+- No migration.
+
+### BE-526 · Feed photos no longer show half arrived; ไปไหนดี tiles the size of ความทรงจำ (owner 2026-12-03)
+- **What changed:**
+  - **Feed photos** (`MomentPhotos`): every first photo in the feed was asked for at once and drawn as it arrived, so a quick scroll on a slow phone showed a pale band over part of it. Now a photo is asked for about three posts ahead, shows once it is whole, and has a preview under it meanwhile: its small copy, or a blurred 64 px one for older photos on Vercel Blob. The next photos in a post load as the post nears the screen. `first` marks the top post, which still shows at once. The next page of posts is asked for 3000 px ahead (was 1800).
+  - Photos put on R2 before 2026-11-20 have no small copy and keep the grey frame until whole.
+  - **ไปไหนดี** (`HomeWhereGrid`): 3:4 tiles in the same grid as โมเมนต์ and ความทรงจำ; the first place no longer takes a whole row. One line on top says what the tab is. The tab names stay `สำหรับคุณ | ไปไหนดี | ความทรงจำ` (owner 2026-12-04).
+- No migration.
+
+### BE-525 · Touch on phones: the Reel follows the finger, flicks count, pull to refresh on every tab (owner 2026-12-03)
+- **What changed:**
+  - **One rule for swipes** (`lib/swipe.ts`, was `lib/useSwipeRight.ts`): more than 80 px, or a short quick flick; moving back before letting go cancels. Use `fingerSpeed` and `swipeDone` for any new swipe.
+  - **Reel** (`components/moments/useReelSwipe.ts`): the clip moves with the finger and the next cover comes in behind it, it bounces at the first and last clip, quick swipes in a row all count, and to the right closes it. The 650 ms wait is for the wheel and keys only.
+  - **Home:** the swipe to the right still turns the feed into the grid; a pill now says so first (`SwipeLook`), with a short fade.
+  - **Chat:** to the right leaves a room (`SwipeBack`, in the panel over home and on /chat); home darkens behind the panel.
+  - **Pull to refresh** on กิจกรรม (4 pages), ชาเลนจ์ and มายฮับ (`PagePull`: server data again, then the page is drawn anew), and on profiles.
+  - **PageSwipe:** a row of cards at its end passes a full swipe on to the page; the next tab slides in.
+  - **Circles and full-screen photos** follow the finger sideways, Circles also down. Save buttons on tiles and the "ดูทั้งหมด" links have a 44 px touch area; they look the same.
+- **What to do about it:** tested in Chrome as a phone only. Before merging to `main`: try it on a real iPhone (above all the Reel's sound after a swipe) and wait for Apple's answer on 1.0 (18), since the app shows the live site.
+- No migration.
+
 ### BE-524 · Recurring ตี้ never showed in the lists; a typed พ.ศ. year became 3112 (owner 2026-12-03)
 - **What changed:**
   - **Recurring ตี้:** `isEventEnded` (`lib/dateUtils.ts`) read "ทุกวันศ." as 1 September, so every series counted as ended: hidden on /community, home, search and สัปดาห์นี้, "สิ้นสุด" in admin. A series now runs until its own last day, if it has one. Lists show its next round as the date (`withNextDate`, `lib/social/recurring.ts`), so it sorts and sits on its day; the detail page still lists every round. Single rounds (`seriesId`) no longer show beside their series on home.
@@ -34,7 +123,7 @@ Item template:
 ### BE-522 · Swipe between tabs on the main pages, TAT photo packs can be imported (owner 2026-12-03)
 - **What changed:**
   - **Swipe** (`components/PageSwipe.tsx`, phones and tablets): sideways goes to the tab beside this one. กิจกรรม: สัปดาห์นี้ ↔ ตี้ ↔ อีเวนต์ ↔ ที่เที่ยว, with the search word and province (inside `PillarTabs`); a profile: its tabs, when the swipe starts in that part. To the right on the first tab, and on ชาเลนจ์ and มายฮับ, goes to หน้าหลัก (not on someone else's profile). A pill at the edge says where it goes and turns dark when letting go will go there. Rows that scroll sideways, open dialogs and the phone's own edges are left alone. Home keeps its own swipes (left: chats, right: grid).
-  - **Tester's 13 TAT packs** (`db/content/tat-trip-packs`, 70 real photos) are merged, and `db/import-trip-packs.mjs --tat` reads them with their own credit line, shapes and cities. Dev has 11 of them (`--tat --skip=08,13 --apply`), live none. Left out: 08 (the เขาคอหงส์ photo looks like Songkhla town, not Hat Yai) and 13 (small photos, repeats). 11 and 12 share one photo of the เขาเขียว zoo sign: the tester should find another.
+  - **Tester's 12 TAT packs** (`db/content/tat-trip-packs`, 64 real photos, none repeated) are merged, and `db/import-trip-packs.mjs --tat` reads them with their own credit line, shapes and cities. Dev has all 12 (`--tat --apply`), live none. The tester replaced the เขาคอหงส์ photo (08) and the two เขาเขียว photos (11, 12) and took out 13 (6654eae). Photos are cached for good by address, so a photo changed after import needs a new file name in R2, as the two on dev have (`-2.jpg`).
 - No migration.
 
 ### BE-521 · Home: "ไปไหนดี" tab, สำหรับคุณ as a grid by a swipe to the right (owner 2026-12-03)

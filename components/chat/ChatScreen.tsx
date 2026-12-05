@@ -9,6 +9,7 @@ import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
 import { DialogShell } from '@/components/auth/DialogShell';
 import { ChatRoomView } from '@/components/chat/ChatRoomView';
+import { SwipeBack } from '@/components/chat/SwipeBack';
 import { nameInitial } from '@/lib/displayName';
 import { avatarImage, optimizedImage } from '@/lib/optimizedImage';
 import { useAuth } from '@/lib/useAuth';
@@ -364,6 +365,7 @@ export function ChatScreen({ roomId, draft }: { roomId?: string; draft?: string 
 
   const known = useMemo(() => inbox.rooms.find((r) => r.roomId === roomId), [inbox.rooms, roomId]);
   const openRoom = (id: string) => router.push(`/chat/${encodeURIComponent(id)}`);
+  const leaveRoom = () => (window.history.length > 1 ? router.back() : router.push('/chat'));
 
   if (!isAuthReady || !isLoggedIn || wide === null) {
     return <div className="min-h-dvh flex items-center justify-center text-sm text-slate-500">กำลังเปิดแชต…</div>;
@@ -385,9 +387,9 @@ export function ChatScreen({ roomId, draft }: { roomId?: string; draft?: string 
       {!wide ? (
         // Phone: the list, or the room full screen
         roomId ? (
-          <div className="fixed inset-0 z-40 bg-white pt-[env(safe-area-inset-top)]">
-            <ChatRoomView key={roomId} roomId={roomId} variant="page" title={known?.title} draft={draft} onBack={() => (window.history.length > 1 ? router.back() : router.push('/chat'))} backLabel="กลับรายการแชต" />
-          </div>
+          <SwipeBack key={roomId} onBack={leaveRoom} className="fixed inset-0 z-40 bg-white pt-[env(safe-area-inset-top)]">
+            <ChatRoomView roomId={roomId} variant="page" title={known?.title} draft={draft} onBack={leaveRoom} backLabel="กลับรายการแชต" />
+          </SwipeBack>
         ) : (
           <div className="flex flex-col h-dvh pt-[env(safe-area-inset-top)] pb-[calc(4rem+env(safe-area-inset-bottom))]">
             {listHeader}

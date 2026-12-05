@@ -29,7 +29,7 @@ const MUTABLE_EVENT_FIELDS = new Set<string>([
   'isBeginnerFriendly', 'cancellationPolicy', 'subActivities', 'lifestyleCategory', 'fairCategory', 'raceDistances', 'registrationOpen',
 ]);
 
-const plainLength = (html: unknown) => (typeof html === 'string' ? html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length : 0);
+const plainLength = (html: unknown) => (typeof html === 'string' ? html.replace(/<[^<>]+>/g, ' ').replace(/\s+/g, ' ').trim().length : 0);
 
 /** Platform form rules (AGENTS.md section 3). Checks only the keys present, so partial updates work. */
 function getEventValidationError(fields: Record<string, unknown>, eventType: string | undefined, isCreate: boolean): string | null {

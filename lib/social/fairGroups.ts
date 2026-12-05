@@ -28,7 +28,7 @@ export interface FairGroup {
 }
 
 const MAX_GROUPS_PER_MEMBER_PER_FAIR = 2;
-const clean = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const clean = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 export const fairGroupById = (groupId: string) => fairGroupStore.find(groupId);
 

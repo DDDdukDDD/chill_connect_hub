@@ -16,7 +16,7 @@ import { VerifyToPostDialog } from '@/components/moments/VerifyToPostDialog';
 import { parseEventDateToTimestamp } from '@/lib/dateUtils';
 import { clipFrame, coverWithEdits, plainCover, readClipDuration, withClipType } from '@/lib/media/clip';
 import { canShrinkClips } from '@/lib/media/clipCompress';
-import { drawBase, drawOverlays, newPhoto, type EditedPhoto, type FunSticker, type PhotoText, type PostShape } from '@/lib/media/photoEdit';
+import { drawBase, drawOverlays, newPhoto, shapeOf, startIn, type EditedPhoto, type FunSticker, type PhotoText, type PostShape } from '@/lib/media/photoEdit';
 import { startPosting } from '@/lib/moments/postingJobs';
 import { publishMoment, type UploadsSoFar } from '@/components/moments/publishMoment';
 import { DEFAULT_CLIP_SECONDS, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from '@/lib/moments/types';
@@ -138,7 +138,9 @@ export function MomentComposer({ onClose, onPosted, onToast, initial, onSubmitte
 
   const [step, setStep] = useState<'pick' | 'photos' | 'clip' | 'details'>('pick');
   const [photos, setPhotos] = useState<EditedPhoto[]>([]);
-  const [shape, setShape] = useState<PostShape>(0.8);
+  // The post takes its first photo's shape until the member picks one (owner 2026-12-04)
+  const [pickedShape, setPickedShape] = useState<PostShape | null>(null);
+  const shape = pickedShape ?? shapeOf(photos[0]);
   const [clip, setClip] = useState<ClipDraft | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
   const [options, setOptions] = useState<PostOptions>({ commentsOff: false, likesOff: false, sharesOff: false });
@@ -295,7 +297,7 @@ export function MomentComposer({ onClose, onPosted, onToast, initial, onSubmitte
     if (failed > 0) onToast(`เปิดไม่ได้ ${failed} รูป ลองใช้ไฟล์ JPG หรือ PNG นะ`);
     else if (files.length > slots) onToast(`แชร์ได้สูงสุด ${MAX_MOMENT_IMAGES} รูปต่อโพสต์`);
     if (added.length === 0) return;
-    setPhotos((prev) => [...prev, ...added]);
+    setPhotos((prev) => [...prev, ...startIn(added, pickedShape ?? shapeOf(prev[0] ?? added[0]))]);
     setStep('photos');
   };
 
@@ -534,13 +536,21 @@ export function MomentComposer({ onClose, onPosted, onToast, initial, onSubmitte
           <PhotoEditor
             photos={photos}
             onChange={(next) => {
-              setPhotos(next);
-              if (next.length === 0) setStep('pick');
+              // Another photo first can change the post's shape
+              const nextShape = pickedShape ?? shapeOf(next[0]);
+              setPhotos(nextShape === shape ? next : startIn(next, nextShape));
+              if (next.length === 0) {
+                setPickedShape(null);
+                setStep('pick');
+              }
             }}
             onAddFiles={(files) => void addPhotos(Array.from(files))}
             maxPhotos={MAX_MOMENT_IMAGES}
             shape={shape}
-            onShapeChange={setShape}
+            onShapeChange={(next) => {
+              setPickedShape(next);
+              if (next !== shape) setPhotos(startIn(photos, next));
+            }}
             onBack={leave}
             onNext={() => setStep('details')}
           />

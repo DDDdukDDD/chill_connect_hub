@@ -691,7 +691,7 @@ export function ChatRoomView({ roomId, variant, title: givenTitle, subtitle, hea
       </header>
       {header}
 
-      <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite">
+      <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom px-3 py-3" aria-live="polite">
         {state === 'loading' && <p className="text-sm font-medium text-slate-500 text-center py-8">กำลังเปิดแชต…</p>}
         {state === 'ready' && messages.length === 0 && (
           <p className="text-sm font-medium text-slate-600 text-center py-8 px-6">{emptyText ?? (isPair ? `ทักทาย${title}ได้เลย หรือกด + เพื่อชวนไปเที่ยวด้วยกัน` : 'ยังไม่มีข้อความ ทักทายกันก่อนวันงานได้เลย')}</p>

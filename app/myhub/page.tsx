@@ -3,6 +3,7 @@
 import { groupWord, questWord } from '@/lib/questDisplay';
 import React, { useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
+import { PagePull } from '@/components/PagePull';
 import { PageSwipe, SWIPE_HOME } from '@/components/PageSwipe';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
@@ -484,7 +485,7 @@ function MyHubContent() {
           time: 'ตลอดวัน (ชาเลนจ์ต่อเนื่อง)',
           location: q.targetGoal || 'เช็คอินตามพิกัดเป้าหมาย',
           image: q.badgeCoverImg || q.image || 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
-          price: `+${q.rewardPoints} XP`,
+          price: q.rewardPoints ? `+${q.rewardPoints} XP` : `เหรียญ ${q.badgeLabel}`,
           description: q.objective || q.targetGoal || 'รายละเอียดชาเลนจ์ประจำเดือน',
           hostName: 'ระบบชาเลนจ์ทางการ',
           hostAvatar: '/brand-logo.svg',
@@ -2840,7 +2841,9 @@ export default function MyHubPage() {
         </div>
       }
     >
-      <MyHubContent />
+      <PagePull>
+        <MyHubContent />
+      </PagePull>
     </Suspense>
   );
 }

@@ -2,7 +2,7 @@
 
 import React, { useRef } from 'react';
 import { ChevronLeft, Plus, X } from 'lucide-react';
-import { exportPhoto, newPhoto } from '@/lib/media/photoEdit';
+import { exportPhoto, newPhoto, startIn } from '@/lib/media/photoEdit';
 import { optimizedImage } from '@/lib/optimizedImage';
 import { MAX_MOMENT_IMAGES } from '@/lib/moments/types';
 
@@ -16,8 +16,8 @@ export interface EditablePhoto {
   added?: Blob;
 }
 
-/** A 4:5 post stays 4:5; anything else is square, as MomentPhotos shows it */
-export const postRatio = (ratio?: number) => (typeof ratio === 'number' && ratio > 0.78 && ratio < 0.82 ? 0.8 : 1);
+/** A 4:5 or 4:3 post keeps its shape; anything else is square, as MomentPhotos shows it */
+export const postRatio = (ratio = 1) => (ratio > 0.78 && ratio < 0.82 ? 0.8 : ratio > 1.32 && ratio < 1.35 ? 1.333 : 1);
 
 async function cutToPost(file: File, ratio: number): Promise<EditablePhoto | null> {
   const local = URL.createObjectURL(file);
@@ -28,7 +28,7 @@ async function cutToPost(file: File, ratio: number): Promise<EditablePhoto | nul
       probe.onerror = reject;
       probe.src = local;
     });
-    const added = await exportPhoto(newPhoto('edit', local, image), ratio);
+    const added = await exportPhoto(startIn([newPhoto('edit', local, image)], ratio)[0], ratio);
     return { url: URL.createObjectURL(added), added };
   } catch {
     return null; // a format this browser cannot open, such as HEIC on a computer
@@ -68,7 +68,7 @@ export function EditPhotosRow({ photos, ratio, onChange, onError }: {
     <div className="mb-3">
       <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
         {photos.map((photo, index) => (
-          <div key={photo.url} className={`relative shrink-0 w-20 ${ratio === 0.8 ? 'aspect-[4/5]' : 'aspect-square'} rounded-xl overflow-hidden bg-slate-100`}>
+          <div key={photo.url} style={{ aspectRatio: ratio }} className="relative shrink-0 w-20 rounded-xl overflow-hidden bg-slate-100">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo.added ? photo.url : optimizedImage(photo.url, 256)} alt={`รูปที่ ${index + 1}`} className="w-full h-full object-cover" />
             {photos.length > 1 && (
@@ -87,7 +87,8 @@ export function EditPhotosRow({ photos, ratio, onChange, onError }: {
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className={`shrink-0 w-20 ${ratio === 0.8 ? 'aspect-[4/5]' : 'aspect-square'} rounded-xl border border-dashed border-slate-300 text-slate-500 hover:border-slate-400 hover:text-slate-700 flex flex-col items-center justify-center gap-1 text-xs`}
+            style={{ aspectRatio: ratio }}
+            className="shrink-0 w-20 rounded-xl border border-dashed border-slate-300 text-slate-500 hover:border-slate-400 hover:text-slate-700 flex flex-col items-center justify-center gap-1 text-xs"
           >
             <Plus className="w-5 h-5" />
             เพิ่มรูป

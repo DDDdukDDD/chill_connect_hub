@@ -192,20 +192,30 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   const isDoing = joined && !isEnded && !earned;
   const rules = tracked ? describeQuestRule(quest.rule, detail.minEvidence) : null;
   const period = questDateRange(quest) || (quest.endDate ? `ถึง ${questDay(quest.endDate)}` : 'ไม่กำหนดวันสิ้นสุด');
+  // Said once: the line under the title is the whole text of most challenges (BE-532)
   const about = quest.objective && quest.objective !== quest.targetGoal ? quest.objective : '';
+  // Where posts count, the steps are what to do each time; elsewhere they repeat "ขั้นตอนการเข้าร่วม" below
+  const howTo = quest.rule?.posts ? (quest.steps ?? []).map((step) => step.trim()).filter(Boolean) : [];
+  // A member's challenge starts without XP: what it gives is its medal, so no screen promises "+0 XP"
+  const gives = points > 0 ? `+${points.toLocaleString()} XP` : `เหรียญ ${quest.badgeLabel}`;
+  const given = points > 0 ? 'มอบ XP และเหรียญเข้าบัญชี' : 'มอบเหรียญเข้าบัญชี';
+  const organizer = quest.isOfficial === false && quest.creatorName && !isPartner ? quest.creatorName : reward.partnerName;
+  const whoMay = quest.audience === 'me' ? 'เฉพาะคุณ ไม่มีค่าใช้จ่าย' : quest.audience === 'friends' ? 'สมาชิก Chillwaa ที่ได้ลิงก์ ไม่มีค่าใช้จ่าย' : 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย';
+  const earnedHref = isPartner || points === 0 ? '/myhub?tab=quests_rewards' : '/rewards';
+  const earnedLabel = isPartner || points === 0 ? 'ไปมายฮับ' : 'ไปเลือกของรางวัล';
   const steps = plan
     ? [
         `กดร่วม${W}ในหน้านี้ ไม่มีค่าใช้จ่าย แผนของคุณเริ่มนับวันที่กดร่วม`,
         `ทำตามแผน: ${planSummary(plan)}`,
         'ทำเสร็จแต่ละครั้ง กด stamp ในหน้านี้ ลืมได้ 1 วัน stamp ย้อนหลังได้ จะแชร์รูปเป็นโมเมนต์ด้วยก็ได้',
-        `stamp ครบ ${total} ครั้ง ${isPartner ? 'ระบบมอบ XP และออกรหัสรับสิทธิ์ให้ในหน้านี้ทันที' : 'ระบบมอบ XP เข้าบัญชีให้ทันที'}`,
+        `stamp ครบ ${total} ครั้ง ${isPartner ? 'ระบบมอบ XP และออกรหัสรับสิทธิ์ให้ในหน้านี้ทันที' : `ระบบ${given}ให้ทันที`}`,
       ]
     : rules
     ? [
         `กดร่วม${W}ในหน้านี้ ไม่มีค่าใช้จ่าย`,
         `${rules.goStep.replace('{n}', String(total))}${quest.endDate ? ` ภายในวันที่ ${questDay(quest.endDate)}` : ''}`,
         ...(rules.proofIsStep === false ? [] : [`ยืนยันการไปแต่ละครั้ง: ${rules.proof}`]),
-        isPartner ? 'เมื่อครบ ระบบมอบ XP และออกรหัสรับสิทธิ์ให้ในหน้านี้ทันที' : 'เมื่อครบ ระบบมอบ XP เข้าบัญชีให้ทันที',
+        isPartner ? 'เมื่อครบ ระบบมอบ XP และออกรหัสรับสิทธิ์ให้ในหน้านี้ทันที' : `เมื่อครบ ระบบ${given}ให้ทันที`,
       ]
     : [`กดร่วม${W}ในหน้านี้ ไม่มีค่าใช้จ่าย`, `ทำตามเป้าหมายของ${W}ในแบบของคุณ`, 'กลับมาบันทึกความคืบหน้าด้วยตนเองในหน้านี้ทุกครั้งที่ทำ'];
   // While "ขั้นตอนการเข้าร่วม" shows, the rules leave out what a step already says (the plan, the proof, free for
@@ -220,7 +230,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
         { label: 'การยืนยัน', text: 'กด stamp ด้วยตนเองในวันที่ทำ ย้อนหลังได้ถึงเมื่อวาน' },
         { label: 'การนับ', text: `ครบ ${total} จาก ${planTotal(plan)} ครั้งก็สำเร็จ${planTotal(plan) > total ? ` พลาดได้ ${planTotal(plan) - total} ครั้ง` : ''}` },
         { label: 'ผู้มีสิทธิ์ร่วม', text: 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย' },
-        { label: 'ผู้จัด', text: reward.partnerName },
+        { label: 'ผู้จัด', text: organizer },
       ]
     : rules
     ? [
@@ -228,16 +238,16 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
         { label: 'สิ่งที่นับ', text: rules.scope },
         { label: 'การยืนยัน', text: rules.proof },
         { label: 'การนับ', text: rules.onceEach },
-        { label: 'ผู้มีสิทธิ์ร่วม', text: rules.eligible ?? 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย' },
+        { label: 'ผู้มีสิทธิ์ร่วม', text: rules.eligible ?? whoMay },
         { label: 'การรับรางวัล', text: `ต้องกดร่วม${W}ก่อนหมดเขต การไปก่อนกดร่วมที่อยู่ในช่วงเวลานับให้ด้วย${isPartner ? ' รับสิทธิ์ได้ 1 ครั้งต่อ 1 บัญชี' : ''}` },
-        { label: 'ผู้จัด', text: reward.partnerName },
+        { label: 'ผู้จัด', text: organizer },
       ]
     : [
         { label: 'ระยะเวลา', text: period },
         { label: 'การบันทึก', text: 'บันทึกด้วยตนเองในหน้านี้ ระบบไม่ได้ตรวจสอบให้' },
         { label: 'รางวัล', text: `ยังไม่มี XP หรือของรางวัลสำหรับ${W}นี้` },
         { label: 'ผู้มีสิทธิ์ร่วม', text: 'สมาชิก Chillwaa ทุกคน ไม่มีค่าใช้จ่าย' },
-        { label: 'ผู้จัด', text: reward.partnerName },
+        { label: 'ผู้จัด', text: organizer },
       ];
   const terms = allTerms.filter((term) => !sayTwice(term.label, term.text));
   // Where to go shows while deciding too, so a visitor sees where before joining (owner 2026-10-16);
@@ -314,8 +324,8 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
   let mainAction: React.ReactNode = null;
   if (earned) {
     mainAction = (
-      <Link href={isPartner ? '/myhub?tab=quests_rewards' : '/rewards'} className={heroButton.primary}>
-        {isPartner ? 'ไปมายฮับ' : 'ไปเลือกของรางวัล'}
+      <Link href={earnedHref} className={heroButton.primary}>
+        {earnedLabel}
         <ArrowRight className="w-4 h-4" aria-hidden="true" />
       </Link>
     );
@@ -391,7 +401,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
       <div className="flex items-center gap-2.5">
         <div className="min-w-0 flex-1">
           <p className="text-xs sm:text-sm font-bold text-slate-900 truncate tabular-nums">
-            {[tracked ? `+${points.toLocaleString()} XP` : 'บันทึกเอง', period].join(' · ')}
+            {[tracked ? gives : 'บันทึกเอง', period].join(' · ')}
           </p>
           <p className={`text-[11px] sm:text-xs font-bold truncate tabular-nums ${earned || joined ? 'text-emerald-700' : isEnded ? 'text-slate-500' : 'text-[#7C3AED]'}`}>{barStatus}</p>
         </div>
@@ -404,8 +414,8 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4 text-slate-600" />}
         </button>
         {earned ? (
-          <Link href={isPartner ? '/myhub?tab=quests_rewards' : '/rewards'} className={`${barButton} bg-[#2563EB] hover:bg-[#1D4ED8] text-white`}>
-            {isPartner ? 'ไปมายฮับ' : 'ไปเลือกของรางวัล'}
+          <Link href={earnedHref} className={`${barButton} bg-[#2563EB] hover:bg-[#1D4ED8] text-white`}>
+            {earnedLabel}
           </Link>
         ) : isEnded ? (
           <button type="button" disabled className={`${barButton} bg-slate-100 text-slate-500 cursor-not-allowed`}>จบแล้ว</button>
@@ -564,7 +574,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <span className={FACT}>
               <Zap className="w-4 h-4 text-[#7C3AED]" aria-hidden="true" />
-              <span className="tabular-nums">{tracked ? `+${points.toLocaleString()} XP` : 'บันทึกเอง'}</span>
+              <span className="tabular-nums">{tracked ? gives : 'บันทึกเอง'}</span>
             </span>
             {!isEnded && quest.daysRemaining !== undefined && (
               <span className={FACT}>
@@ -664,7 +674,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-bold">ทำครบแล้ว เก่งมาก</p>
                 <p className="text-sm font-medium">
-                  <span className="tabular-nums">+{points.toLocaleString()} XP</span> และเหรียญ {quest.badgeLabel} เข้าบัญชีของคุณแล้ว ดูเหรียญได้ในมายฮับ
+                  {points > 0 && <><span className="tabular-nums">+{points.toLocaleString()} XP</span> และ</>}เหรียญ {quest.badgeLabel} เข้าบัญชีของคุณแล้ว ดูเหรียญได้ในมายฮับ
                 </p>
               </div>
             </div>
@@ -766,20 +776,39 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
                 <div className="min-w-0 space-y-1">
                   <p className="text-sm sm:text-base font-bold text-slate-900 line-clamp-2">{next.title}</p>
                   {next.rewardTitle && <p className="text-xs sm:text-sm font-medium text-slate-600 line-clamp-1">{next.rewardTitle}</p>}
-                  <p className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-[#5B21B6] tabular-nums">
-                    <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-                    +{next.rewardPoints.toLocaleString()} XP
-                  </p>
+                  {next.rewardPoints > 0 && (
+                    <p className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-[#5B21B6] tabular-nums">
+                      <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+                      +{next.rewardPoints.toLocaleString()} XP
+                    </p>
+                  )}
                 </div>
                 <ArrowRight className="w-5 h-5 ml-auto text-slate-500 shrink-0" aria-hidden="true" />
               </Link>
             </section>
           )}
 
-          <section className="space-y-3 order-2">
-            <h2 className={SECTION_TITLE}>รายละเอียด{W}</h2>
-            <p className={`${BODY} max-w-prose`}>{about || quest.targetGoal || 'ชวนออกไปใช้ชีวิต ลองทำสิ่งใหม่ และเจอผู้คนที่ชอบอะไรคล้ายกัน'}</p>
-          </section>
+          {(about || !quest.targetGoal) && (
+            <section className="space-y-3 order-2">
+              <h2 className={SECTION_TITLE}>รายละเอียด{W}</h2>
+              <p className={`${BODY} max-w-prose`}>{about || 'ชวนออกไปใช้ชีวิต ลองทำสิ่งใหม่ และเจอผู้คนที่ชอบอะไรคล้ายกัน'}</p>
+            </section>
+          )}
+
+          {/* What to do each time, in the words of who made it. It stays after joining, when it is needed most */}
+          {howTo.length > 0 && !earned && (
+            <section className="space-y-4 order-2">
+              <h2 className={SECTION_TITLE}>ทำแบบนี้</h2>
+              <ol className="space-y-3">
+                {howTo.map((step, index) => (
+                  <li key={index} className="flex items-start gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[#F5F3FF] text-[#5B21B6] text-sm font-bold flex items-center justify-center shrink-0 tabular-nums" aria-hidden="true">{index + 1}</span>
+                    <span className={`${BODY} pt-1`}>{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
 
           {/* How to join: gone once joined, where the checklist and the places take over */}
           {!joined && !earned && !isEnded && (

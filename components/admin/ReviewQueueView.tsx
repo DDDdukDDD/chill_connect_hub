@@ -1,5 +1,7 @@
 'use client';
 
+import { describeQuestRule } from '@/lib/questDisplay';
+import { renderDescriptionContent } from '@/components/RichTextEditor';
 import { ADMIN_QUEUE_CHANGED } from './AdminSidebar';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, CircleAlert, CircleCheck, ExternalLink, Inbox, Loader2, Pencil, RefreshCw, Search, X } from 'lucide-react';
@@ -70,6 +72,7 @@ function FrontendPreview({ item, mode }: { item: ReviewItem; mode: 'card' | 'lis
   if (item.kind === 'quest') {
     // No public card exists for a draft challenge, so the proposal is shown as the member wrote it
     const quest = item.data as ChallengeQuest;
+    const counts = describeQuestRule(quest.rule, null);
     return (
       <dl className="space-y-2 text-xs text-slate-700">
         <div><dt className="font-semibold text-slate-500">เป้าหมาย</dt><dd className="mt-0.5">{quest.objective || quest.targetGoal}</dd></div>
@@ -77,9 +80,9 @@ function FrontendPreview({ item, mode }: { item: ReviewItem; mode: 'card' | 'lis
           <dt className="font-semibold text-slate-500">ขั้นตอน</dt>
           <dd className="mt-0.5"><ol className="list-decimal pl-4 space-y-0.5">{(quest.steps ?? []).map((step, index) => <li key={index}>{step}</li>)}</ol></dd>
         </div>
-        <div><dt className="font-semibold text-slate-500">สำเร็จเมื่อ</dt><dd className="mt-0.5">ทำครบ {quest.total} ครั้ง{quest.verificationMethod ? ` · ${quest.verificationMethod}` : ''}</dd></div>
+        <div><dt className="font-semibold text-slate-500">สำเร็จเมื่อ</dt><dd className="mt-0.5">ทำครบ {quest.total} ครั้ง · {counts ? `นับ${counts.scope}` : 'ยังไม่มีตัวนับ คนที่ทำต้องบันทึกเอง'}</dd></div>
         <div><dt className="font-semibold text-slate-500">ช่วงเวลา</dt><dd className="mt-0.5">{quest.startDate} - {quest.endDate}</dd></div>
-        <div><dt className="font-semibold text-slate-500">เหรียญ · คะแนน</dt><dd className="mt-0.5">{quest.badgeLabel} · {quest.rewardPoints ? `${quest.rewardPoints} คะแนน` : 'ยังไม่ได้กำหนดคะแนน (กด "แก้ไข" เพื่อกำหนดก่อนอนุมัติ)'}</dd></div>
+        <div><dt className="font-semibold text-slate-500">เหรียญ · คะแนน</dt><dd className="mt-0.5">{quest.badgeLabel} · {quest.rewardPoints ? `${quest.rewardPoints} XP` : 'ให้เหรียญอย่างเดียว อนุมัติได้เลย ถ้าอยากให้ XP ด้วย กด "แก้ไข" ก่อน'}</dd></div>
       </dl>
     );
   }
@@ -90,6 +93,20 @@ function FrontendPreview({ item, mode }: { item: ReviewItem; mode: 'card' | 'lis
         {mode === 'card'
           ? <SpotCard spot={spot} isFavorite={false} onToggleFavorite={noop} />
           : <SpotListItem spot={spot} isFavorite={false} onToggleFavorite={noop} />}
+        {/* The card hides what staff must judge: the photos and the words (BE-532) */}
+        {spot.suggestedByMemberId && (
+          <div className="mt-3 space-y-3 text-xs text-slate-700">
+            <ul className="grid grid-cols-3 gap-1.5">
+              {[...new Set([spot.image, ...(spot.galleryImages ?? [])].filter(Boolean))].map((url) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <li key={url}><img src={url} alt="" className="w-full aspect-square rounded-lg object-cover bg-slate-100" /></li>
+              ))}
+            </ul>
+            <p className="font-semibold">{[spot.openHours, spot.price].filter(Boolean).join(' · ')}</p>
+            <div>{renderDescriptionContent(spot.description)}</div>
+            {(spot.highlights?.length ?? 0) > 0 && <p><span className="font-semibold">จุดเด่น</span> {spot.highlights!.join(' · ')}</p>}
+          </div>
+        )}
       </div>
     );
   }
@@ -309,7 +326,7 @@ export function ReviewQueueView({ onNavigate, initialPillar }: { onNavigate: (mo
                   <button type="button" disabled={isSubmitting} onClick={() => decide('reject', selectedItems)} className={adminButton.dangerSm}>ปฏิเสธที่เลือก</button>
                 </div>
               ) : (
-                <span className="text-[11px] font-semibold text-slate-500">เรียงจากข้อมูลครบที่สุด · คีย์ลัด J / K เลื่อน, A อนุมัติ, R ปฏิเสธ</span>
+                <span className="text-[11px] font-semibold text-slate-500">ของสมาชิกขึ้นก่อน แล้วเรียงจากข้อมูลครบที่สุด · คีย์ลัด J / K เลื่อน, A อนุมัติ, R ปฏิเสธ</span>
               )}
             </div>
             {isLoading && items.length === 0 ? (
