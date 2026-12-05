@@ -1,6 +1,5 @@
 import type { ChallengeQuest, QuestRule } from '@/data/mockData';
 import { parseQuestDate } from './questLifecycle';
-import { planNeeded } from './social/questPlan';
 
 const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const shortYear = (d: Date) => String((d.getFullYear() + 543) % 100).padStart(2, '0');
@@ -305,48 +304,6 @@ export function describeQuestRule(rule: QuestRule | undefined, evidence: Evidenc
       goStep: `ออกไป${scope} ทุกสุดสัปดาห์ ให้ครบ {n} สุดสัปดาห์`,
     }),
   };
-}
-
-/**
- * What to do, short enough for a card: "ไปตลาด 3 แห่ง". With `done`, what is left: "ไปตลาดอีก 1 แห่ง".
- * It says what the server counts, so a card never asks for something else than the challenge's page.
- */
-export function questTodo(quest: Pick<ChallengeQuest, 'rule' | 'plan' | 'targetGoal' | 'objective' | 'total'>, done = 0): string {
-  const { rule, plan } = quest;
-  const left = (total: number) => `${done > 0 ? 'อีก ' : ''}${Math.max(1, total - done)}`;
-  // "ไปตลาด 3 แห่ง" but "ไปตลาดอีก 1 แห่ง"
-  const times = (what: string, total: number, unit: string) => `${what}${done > 0 && !/[a-z0-9]$/i.test(what) ? '' : ' '}${left(total)} ${unit}`;
-  if (plan) return times('ทำตามแผน', planNeeded(plan), 'ครั้ง');
-  if (!rule) return quest.targetGoal || quest.objective || `ทำให้ครบ ${quest.total} ครั้ง`;
-  if (rule.actions) return describeQuestRule(rule, null)!.goStep.replace('{n}', left(rule.count));
-  if (rule.posts) return times(rule.posts.withPlace ? 'ออกไปแล้วโพสต์' : 'โพสต์โมเมนต์', rule.count, 'ครั้ง');
-  if (rule.count === 1 && rule.asHost) return `เปิดตี้ให้เพื่อนมาครบ ${rule.asHost} คน`;
-  if (rule.count === 1 && rule.withFriends) return rule.withFriends > 1 ? `ไปตี้กับเพื่อน ${rule.withFriends} คน` : 'ไปตี้กับเพื่อนที่ชวนกันมา';
-  if (rule.asHost) return times(`เปิดตี้ให้เพื่อนมาครบ ${rule.asHost} คน`, rule.count, 'ครั้ง');
-  if (rule.withFriends) return times(rule.withFriends > 1 ? `ไปตี้กับเพื่อน ${rule.withFriends} คน` : 'ไปตี้กับเพื่อน', rule.count, 'ครั้ง');
-  if (rule.perWeekend) return times('ออกไปเที่ยว', rule.count, 'สุดสัปดาห์');
-  if (rule.targetTypes.length > 1) return times('ออกไปเที่ยว', rule.count, 'ครั้ง');
-  const type = rule.targetTypes[0] ?? 'spot';
-  const kind = type === 'spot' ? { noun: 'ที่เที่ยว', unit: 'แห่ง' } : KINDS[type];
-  if (rule.targetIds?.length) return times(`ไป${kind.noun}ที่กำหนด`, rule.count, kind.unit);
-  const categories = (rule.categories ?? []).map((id) => (id === 'art' ? 'แกลเลอรี' : CATEGORY_WORDS[id] ?? id)).join('หรือ');
-  const what = type === 'spot' ? categories || kind.noun : `${kind.noun}${categories}`;
-  // Two words are enough on a card; the challenge's page has them all
-  const words = (rule.keywords ?? []).filter((word) => !what.includes(word)).slice(0, 2);
-  return `${times(`ไป${what}${words.length ? ` ${words.join(' หรือ ')}` : ''}`, rule.count, kind.unit)}${rule.provinces?.length ? ` ใน${rule.provinces.join(' หรือ ')}` : ''}`;
-}
-
-/** Days left that make a challenge "ใกล้ปิดแล้ว" */
-const CLOSING_DAYS = 30;
-
-/** When to do it, for a card: the days left when they are few, else the last day, else no hurry */
-export function questClosing(quest: Pick<ChallengeQuest, 'startsInDays' | 'daysRemaining' | 'endDate'>): { text: string; tone: 'urgent' | 'soon' | 'plain' } {
-  if (quest.startsInDays) return { text: `อีก ${quest.startsInDays} วันเริ่ม`, tone: 'soon' };
-  const days = quest.daysRemaining;
-  if (days !== undefined && days <= 0) return { text: 'จบแล้ว', tone: 'plain' };
-  if (days === undefined || days > 90) return { text: 'ไม่ต้องรีบ', tone: 'plain' };
-  if (days > CLOSING_DAYS) return { text: `ถึง ${questDay(quest.endDate)}`, tone: 'plain' };
-  return { text: days <= 1 ? 'วันสุดท้าย' : `เหลือ ${days} วัน`, tone: days <= 5 ? 'urgent' : 'plain' };
 }
 
 /** Progress a member notes for themselves on a challenge the server does not count, kept in this browser */

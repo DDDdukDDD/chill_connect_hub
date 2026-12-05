@@ -1,6 +1,4 @@
-import { cookies } from 'next/headers';
 import { connection } from 'next/server';
-import { MEMBER_SESSION_COOKIE } from '@/lib/members/session';
 import { listPublicQuests } from '@/lib/publicContent';
 import { homeCampaigns } from '@/lib/campaigns/store';
 import { liveSponsoredId } from '@/lib/sponsored/store';
@@ -31,7 +29,7 @@ export default async function ChallengesPage({ searchParams }: Props) {
         )}
       />
       <PagePull>
-        <ChallengesListView initialQuests={quests} initialQuery={typeof q === 'string' ? q : ''} campaigns={await homeCampaigns()} sponsoredId={await liveSponsoredId('challenges')} hasSession={(await cookies()).has(MEMBER_SESSION_COOKIE)} />
+        <ChallengesListView initialQuests={quests} initialQuery={typeof q === 'string' ? q : ''} campaigns={await homeCampaigns()} sponsoredId={await liveSponsoredId('challenges')} />
       </PagePull>
     </>
   );
