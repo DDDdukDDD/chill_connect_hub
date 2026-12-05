@@ -20,6 +20,7 @@ import { useMyRewards } from '@/lib/useMyRewards';
 import { activityActions, useMyActivity } from '@/lib/useMyActivity';
 import { useKeptProvince } from '@/lib/useOwnProvince';
 import { useFiltersInUrl } from '@/lib/useFiltersInUrl';
+import { useShownBatches } from '@/lib/useShownBatches';
 import { ALL_PROVINCES, ONLINE, eventInProvince } from '@/lib/discoverMatch';
 import { parseEventDateToTimestamp, parseEventEndDateToTimestamp } from '@/lib/dateUtils';
 import type { ChallengeQuest, EventItem } from '@/data/mockData';
@@ -86,6 +87,13 @@ export default function ThisWeekView({ days, label, byDay, ongoing, funActivitie
   const hasSomething = (name: string) => [...Object.values(byDay).flat().map((item) => item.event), ...ongoing].some((event) => eventInProvince(event, name));
   useKeptProvince(initialProvince, province, setProvince, hasSomething);
   useFiltersInUrl({ province });
+  // Two batches: the first rows, then "ดูทั้งหมด" for the list it was tapped on. Kept with the place on the page for a tab or back
+  const [batches, setBatches] = useShownBatches();
+  const isOpen = batches > 1;
+  const pickProvince = (name: string) => {
+    setProvince(name);
+    setBatches(1);
+  };
 
   const router = useRouter();
   const [query, setQuery] = useState('');
@@ -94,7 +102,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, funActivitie
     if (query.trim()) router.push(`/search?q=${encodeURIComponent(query.trim())}`);
   };
   const searchBox = (idPrefix: string, compact: boolean, className = '') => (
-    <DiscoverSearch idPrefix={idPrefix} kind="meetups" query={query} onQueryChange={setQuery} province={province} onProvinceChange={setProvince} onSubmit={search} compact={compact} placeholder="ค้นหาตี้ อีเวนต์ ที่เที่ยว" className={className} />
+    <DiscoverSearch idPrefix={idPrefix} kind="meetups" query={query} onQueryChange={setQuery} province={province} onProvinceChange={pickProvince} onSubmit={search} compact={compact} placeholder="ค้นหาตี้ อีเวนต์ ที่เที่ยว" className={className} />
   );
 
   const [friends, setFriends] = useState<WeekFriendItem[]>([]);
@@ -152,10 +160,6 @@ export default function ThisWeekView({ days, label, byDay, ongoing, funActivitie
   // Another province may have nothing on the picked day
   const chip = chips.length > 1 && chips.some((c) => c.id === pickedChip) ? pickedChip : ALL_DAYS;
   const shown = chip === ALL_DAYS ? week : week.filter((item) => item.chip === chip);
-  // "ดูทั้งหมด" is for the list it was tapped on
-  const listKey = `${province}|${chip}`;
-  const [openedList, setOpenedList] = useState('');
-  const isOpen = openedList === listKey;
 
   const next = useMemo(() => later.filter((item) => eventInProvince(item.event, province)).slice(0, LATER_SHOWN), [later, province]);
   const showNext = chip === ALL_DAYS && week.length < THIN_WEEK_ITEMS && next.length > 0;
@@ -187,7 +191,10 @@ export default function ThisWeekView({ days, label, byDay, ongoing, funActivitie
         key={id}
         type="button"
         aria-pressed={on}
-        onClick={() => setPickedChip(id)}
+        onClick={() => {
+          setPickedChip(id);
+          setBatches(1);
+        }}
         className={`relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] ${FILTER_PILL} ${on ? 'border-[#2563EB] bg-blue-50 font-semibold text-[#1D4ED8]' : `border-slate-200 bg-white hover:border-slate-300 ${options.weekend ? 'text-[#C2410C]' : 'text-slate-700'}`}`}
       >
         {text}
@@ -242,7 +249,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, funActivitie
             </ul>
             {!isOpen && shown.length > FIRST_PHONE && (
               <div className={`mt-6 flex justify-center ${shown.length > FIRST_WIDE ? '' : 'sm:hidden'}`}>
-                <button type="button" onClick={() => setOpenedList(listKey)} className="inline-flex items-center gap-1.5 h-11 px-6 rounded-full border border-slate-300 bg-white text-sm font-semibold text-slate-900 hover:border-slate-900 cursor-pointer">
+                <button type="button" onClick={() => setBatches(2)} className="inline-flex items-center gap-1.5 h-11 px-6 rounded-full border border-slate-300 bg-white text-sm font-semibold text-slate-900 hover:border-slate-900 cursor-pointer">
                   ดูทั้งหมด {shown.length} รายการ
                   <ChevronDown className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -258,7 +265,7 @@ export default function ThisWeekView({ days, label, byDay, ongoing, funActivitie
                 ตั้งตี้เอง
               </Link>
               {where && (
-                <button type="button" onClick={() => setProvince(ALL_PROVINCES)} className="inline-flex items-center h-11 px-5 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-900 text-sm font-semibold cursor-pointer">
+                <button type="button" onClick={() => pickProvince(ALL_PROVINCES)} className="inline-flex items-center h-11 px-5 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-900 text-sm font-semibold cursor-pointer">
                   ดูทั่วประเทศ
                 </button>
               )}

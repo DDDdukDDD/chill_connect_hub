@@ -21,6 +21,7 @@ import { BrandWordmark } from './BrandWordmark';
 import { SiteSearch } from './discover/SiteSearch';
 import { NotificationBell } from './NotificationBell';
 import { ChatInbox } from './ChatInbox';
+import { useExitNotes } from '@/lib/backFromHome';
 import { useActivitySync } from '@/lib/useMyActivity';
 import { avatarImage } from '@/lib/optimizedImage';
 
@@ -79,6 +80,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
   // Joined events and saved places come from the account (see lib/useMyActivity.ts)
   useActivitySync();
+  // Where each page was opened from, for its back link and swipe
+  useExitNotes();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close profile dropdown when clicking outside or pressing Escape

@@ -4,8 +4,9 @@ For App Store Connect → Chillwaa → the 1.0 version page. First draft 2026-11
 2026-12-02 (chat, memories, analytics, Apple's current age questions). Character limits are Apple's; the counts were
 checked with a script (Thai vowel and tone marks count as characters). Only features that exist are named.
 
-**Version 1.0, build 18, was submitted for review on 2026-12-03** (Thailand only, free, 18+, manual release). Until Apple
-answers, keep the demo account, its password and the open ตี้ as they are.
+**Version 1.0, build 18, was submitted for review on 2026-12-03** (Thailand only, free, 18+, manual release)
+and **approved** (owner, 2026-12-05). It reaches the store when the owner presses Release This Version. Later versions are
+reviewed too: keep the demo account, its password and some open ตี้ for them.
 
 ## Must be live before submitting
 

@@ -15,14 +15,16 @@ const QuickCompose = dynamic(() => import('./moments/QuickCompose'), { ssr: fals
 const CreateEventModal = dynamic(() => import('./CreateEventModal').then((m) => m.CreateEventModal), { ssr: false });
 
 /**
- * What ＋ makes on each list page (owner 2026-11-26): what that page lists, not a moment. `type` undefined opens the
- * chooser of all four kinds. Detail pages and the rest post a moment, as before.
+ * What ＋ makes on each list page (owner 2026-11-26): what that page lists, not a moment. Every กิจกรรม tab asks first
+ * (owner 2026-12-05), between the three kinds found there; a challenge is made on ชาเลนจ์. Detail pages and the rest post
+ * a moment, as before.
  */
-const CREATE_ON: Record<string, { type?: CreationEntityType; label: string }> = {
-  '/this-week': { label: 'สร้างกิจกรรม' },
-  '/community': { type: 'community', label: 'ตั้งตี้' },
-  '/events': { type: 'fair', label: 'เพิ่มอีเวนต์' },
-  '/spots': { type: 'spot', label: 'แนะนำสถานที่' },
+const ACTIVITY: { type?: CreationEntityType; kinds?: CreationEntityType[]; label: string } = { kinds: ['community', 'fair', 'spot'], label: 'สร้างกิจกรรม' };
+const CREATE_ON: Record<string, typeof ACTIVITY> = {
+  '/this-week': ACTIVITY,
+  '/community': ACTIVITY,
+  '/events': ACTIVITY,
+  '/spots': ACTIVITY,
   '/challenges': { type: 'challenge', label: 'สร้างชาเลนจ์' },
 };
 
@@ -79,6 +81,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         initialType={createHere.type}
+        kinds={createHere.kinds}
         // Live at once (a ตี้, an อีเวนต์ by an organiser): its page. What waits for staff says so in the form itself
         onCreateSuccess={(created) => router.push(`/${created.eventType === 'public_venue' ? 'events' : 'community'}/${encodeURIComponent(created.id)}`)}
       />

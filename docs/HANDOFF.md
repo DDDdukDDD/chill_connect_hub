@@ -20,6 +20,18 @@ Item template:
 
 ---
 
+### BE-534 · กิจกรรม: the page follows the finger, swipe back from a detail page, ＋ asks first (owner 2026-12-05)
+- **What changed:**
+  - **The four tabs:** what lies under the tab row moves with the finger and the next tab's grey layout comes in beside it; the ring passes from tab to tab. Scrolled down, the pill still names the tab. Slanted swipes catch, as on Home.
+  - **A tab opens where it was left** (`comeByTab`, `lib/useShownBatches.ts`), by a swipe or a tap. From the menu it opens at the top. The place is kept per address, so another province or search starts at the top.
+  - **Detail pages** (ตี้, อีเวนต์, places, challenges): a swipe to the right slides the page away and goes back to whatever opened it; a shared link goes to the section's list. It works on the loading screen too. The back link returns to the same place in the list, and says "กลับสัปดาห์นี้" when opened from there.
+  - **Full-screen photos** there use Home's viewer (now `components/PhotoViewer.tsx`): swipe, zoom, down to close. The row of small pictures under the photo is gone.
+  - **＋ on the four tabs** asks "อยากสร้างอะไร" first: ตี้, อีเวนต์ or a place. Challenges are made on ชาเลนจ์. The "ตั้งตี้" button on the page still opens its form at once.
+- **What to do about it:**
+  - Another page can slide the same way: give a `PageSwipe` target a `panel` and set `slide` ("beside" for tabs, "under" for back). ชาเลนจ์, มายฮับ and profiles still have the pill only.
+  - `useExitNotes` (in `Navbar`) replaces `useHomeExitNote`; `openedFrom(path)` replaces `cameFromHome`.
+  - Tested in Chrome as a phone only. Try it on a real iPhone before `main`.
+- No migration.
 ### BE-533 · The challenge page starts from what you do next; heart counts per page (owner 2026-12-04)
 - **Status: not approved yet. Do not merge into `main`.** The owner tried it, is not happy with it yet, and will go on with it after a trip to China. Ask what is not right before changing anything.
 - **What changed:**
@@ -51,7 +63,7 @@ Item template:
   - Only the author gets the "คลิปสั้น" button: it carries up to 8 photos out of the app, and a memory may be for followers only.
   - `GET /api/trips/[id]/cover` sends pictures only, never a whole clip.
   - Player: the dot runs with the line and stops when held; a quick hold no longer turns the song off; "PART 01 / 02" is Thai again; reduced motion works on wide photos; bigger touch areas.
-- **What to do about it:** **migration 0079** is on dev; run it on live with 0077 and 0078 before `main` (without it saving a look fails, everything else works). Try the clip on a real iPhone.
+- **What to do about it:** **migration 0079** is on dev and live (owner, 2026-12-05). Try the clip on a real iPhone.
 
 ### BE-530 · The ตี้ form holds the standard; five form bugs (owner 2026-12-04)
 - **What changed:**
