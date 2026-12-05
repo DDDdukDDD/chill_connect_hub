@@ -3,42 +3,51 @@
 import { useEffect } from 'react';
 
 /**
- * Back to the home page when a page was opened from it (owner 2026-11-16): a Circle, a plan or a card on home opens a
- * challenge, ตี้, อีเวนต์ or place, and that page's back link says "กลับหน้าหลัก" and returns there, instead of to the
- * section's own list. The home page notes which page a tap left for, in this tab only; a detail page reads it.
+ * Which page a detail page was opened from, in this tab only: its back link and the swipe to the right (DetailBackLink)
+ * return there through the browser's history, so the reader is where they left off. Home first (owner 2026-11-16), every
+ * page since 2026-12-05. A page opened from outside has no note and goes to its section's list.
  * Posts have their own return (components/moments/momentsReturn.ts).
  */
-const KEY = 'back:home';
+const KEY = 'back:from';
 /** A note older than this is stale: the reader has moved on */
 const FRESH_MS = 30 * 60 * 1000;
+const MOST = 30;
 
-function remember(path: string) {
+type Notes = Record<string, { from: string; at: number }>;
+
+function read(): Notes {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ path, at: Date.now() }));
+    return (JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Notes | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function remember(path: string, from: string) {
+  const others = Object.entries(read()).filter(([key]) => key !== path).sort((a, b) => b[1].at - a[1].at).slice(0, MOST - 1);
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(Object.fromEntries([[path, { from, at: Date.now() }], ...others])));
   } catch {
     // Storage blocked: the back link keeps its usual place
   }
 }
 
-/** True when the page at `pathname` was opened from home in this tab, a moment ago */
-export function cameFromHome(pathname: string): boolean {
-  try {
-    const note = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as { path?: string; at?: number } | null;
-    return Boolean(note && note.path === pathname && typeof note.at === 'number' && Date.now() - note.at < FRESH_MS);
-  } catch {
-    return false;
-  }
+/** The path the page at `pathname` was opened from in this tab, a moment ago; null when nobody here opened it */
+export function openedFrom(pathname: string): string | null {
+  const note = read()[pathname];
+  return note && Date.now() - note.at < FRESH_MS ? note.from : null;
 }
 
-/** On the home page: every link followed from it (dialogs on top of it too) is noted as left from home */
-export function useHomeExitNote() {
+/** In the top bar, so on every page: each link followed (from dialogs on top of it too) is noted */
+export function useExitNotes() {
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-      if (!link || link.target === '_blank') return;
+      // A new tab leaves this one where it is
+      if (!link || link.target === '_blank' || event.metaKey || event.ctrlKey || event.shiftKey) return;
       const url = new URL(link.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname === '/') return;
-      remember(url.pathname);
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+      remember(url.pathname, window.location.pathname);
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);

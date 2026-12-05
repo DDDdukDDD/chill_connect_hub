@@ -68,6 +68,8 @@ function FairsPageContent({ initialEvents, initialCounts, sponsoredId = null }: 
   const myActivity = useMyActivity();
   const favorites = isLoggedIn ? myActivity.savedEventIds : [];
   const [eventsList, setEventsList] = useState<EventItem[]>(initialEvents ?? []);
+  // Saved ตี้ and อีเวนต์ share one list on the account; the number by the heart counts only what this page shows (BE-533)
+  const savedCount = eventsList.filter((ev) => favorites.includes(ev.id) && ev.eventType === 'public_venue' && !isEventEnded(ev)).length;
   // Set after mount, so the server HTML and the first browser render show the same tiles
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => setNow(new Date()), []);
@@ -384,12 +386,12 @@ function FairsPageContent({ initialEvents, initialCounts, sponsoredId = null }: 
                   setCurrentPage(1);
                 }}
                 aria-pressed={sortBy === 'favorites'}
-                aria-label={`ที่บันทึกไว้ (${favorites.length})`}
+                aria-label={`ที่บันทึกไว้ (${savedCount})`}
                 className={filterPillClass('fairs', sortBy === 'favorites')}
               >
                 <Heart className={`w-4 h-4 ${sortBy === 'favorites' ? 'fill-current' : ''}`} aria-hidden="true" />
-                <span className="hidden sm:inline">ที่บันทึกไว้ ({favorites.length})</span>
-                {favorites.length > 0 && <span className="sm:hidden tabular-nums">{favorites.length}</span>}
+                <span className="hidden sm:inline">ที่บันทึกไว้ ({savedCount})</span>
+                {savedCount > 0 && <span className="sm:hidden tabular-nums">{savedCount}</span>}
               </button>
               <ViewModeToggle single viewMode={viewMode} onChange={handleViewModeChange} />
             </>

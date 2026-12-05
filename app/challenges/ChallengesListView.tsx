@@ -451,7 +451,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
 
       {/* Mobile Bottom Navigation */}
       <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />
-      <PageSwipe prev={SWIPE_HOME} />
+      <PageSwipe prev={SWIPE_HOME} next={{ label: 'แลกของรางวัล', href: '/rewards' }} />
 
       {/* A member proposes a challenge */}
       <CreateEventModal

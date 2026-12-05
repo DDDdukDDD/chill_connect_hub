@@ -7,6 +7,7 @@ import { Activity, ArrowLeft, Camera, Check, ChevronRight, Coffee, Copy, Dices, 
 import { useAuth } from '@/lib/useAuth';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
+import { PageSwipe } from '@/components/PageSwipe';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
 import { dialogButton } from '@/components/auth/DialogShell';
 import { RewardShopItem, REWARD_CATEGORIES } from '@/data/rewardsData';
@@ -404,6 +405,8 @@ export default function RewardsView({ campaigns, catalog }: { campaigns: Campaig
         }}
       />
       <MobileNav activeTab={activeNavTab} setActiveTab={setActiveNavTab} />
+      {/* Back the way the swipe on ชาเลนจ์ came */}
+      <PageSwipe prev={{ label: 'ชาเลนจ์', href: '/challenges' }} />
     </div>
   );
 }

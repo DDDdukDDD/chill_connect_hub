@@ -1,7 +1,7 @@
 'use client';
 
-import { optimizedImage } from '@/lib/optimizedImage';
 import { DetailBackLink } from '@/components/detail/DetailBackLink';
+import { PhotoViewer } from '@/components/PhotoViewer';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useOutboundTracking } from '@/lib/social/trackClient';
@@ -77,8 +77,6 @@ import {
   Globe,
   Camera,
   X,
-  ChevronLeft,
-  ChevronRight,
   Building2,
   Layers,
   Plus,
@@ -175,7 +173,6 @@ export default function FairDetailPage({
 
   // Lightbox State
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
 
   // Dynamic Event State (Immediate sync for SSR & mock events)
   const [eventData, setEventData] = useState<EventItem | null>(() => {
@@ -430,22 +427,6 @@ export default function FairDetailPage({
     return { ok: created.ok, message: created.message };
   };
 
-  // Keyboard navigation for lightbox
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isLightboxOpen) return;
-      if (e.key === 'Escape') setIsLightboxOpen(false);
-      if (e.key === 'ArrowRight') {
-        setActivePhotoIndex((prev) => (prev + 1) % galleryImages.length);
-      }
-      if (e.key === 'ArrowLeft') {
-        setActivePhotoIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLightboxOpen, galleryImages.length]);
-
   // member = an organizer posted it here, source = imported from an official website, sample = seed data.
   // Placeholder text is for seed data only.
   const origin = eventData ? eventOrigin(eventData) : 'sample';
@@ -654,10 +635,7 @@ export default function FairDetailPage({
           image={galleryImages[0] || eventData.image}
           imageAlt={`${cleanText(eventData.title)} บรรยากาศงาน`}
           photoCount={galleryImages.length}
-          onOpenPhotos={() => {
-            setActivePhotoIndex(0);
-            setIsLightboxOpen(true);
-          }}
+          onOpenPhotos={() => setIsLightboxOpen(true)}
           highlight={isEnded ? { icon: CalendarCheck, text: 'งานจบแล้ว', tone: 'closed' } : registrationClosed ? { icon: CalendarCheck, text: 'ปิดรับสมัครแล้ว', tone: 'closed' } : isOngoing ? { icon: CalendarCheck, text: 'กำลังจัดอยู่ตอนนี้', tone: 'open' } : undefined}
           title={cleanText(eventData.title)}
           facts={[
@@ -979,72 +957,7 @@ export default function FairDetailPage({
 
       </main>
 
-      {/* Fullscreen Lightbox Modal */}
-      {isLightboxOpen && galleryImages.length > 0 && (
-        <div role="dialog" aria-modal="true" aria-label="ดูรูปเต็มจอ" className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between text-white pb-3 border-b border-white/10">
-            <div className="flex items-center gap-3">
-              <span className="text-sm sm:text-base font-bold truncate max-w-md">
-                {cleanText(eventData.title)}
-              </span>
-              <span className="text-xs text-slate-500 bg-white/10 px-2.5 py-0.5 rounded-full">
-                {activePhotoIndex + 1} / {galleryImages.length}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsLightboxOpen(false)}
-              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="relative flex-1 flex items-center justify-center py-4 select-none">
-            <img
-              src={optimizedImage(galleryImages[activePhotoIndex], 1080)}
-              alt={`${eventData.title} รูปที่ ${activePhotoIndex + 1}`}
-              className="max-h-[75vh] max-w-full object-contain rounded-2xl shadow-2xl transition-all duration-300"
-            />
-
-            <button
-              type="button"
-              onClick={() =>
-                setActivePhotoIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length)
-              }
-              className="absolute left-2 sm:left-6 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white border border-white/20 backdrop-blur-sm transition-all cursor-pointer hover:scale-105 active:scale-95"
-            >
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setActivePhotoIndex((prev) => (prev + 1) % galleryImages.length)
-              }
-              className="absolute right-2 sm:right-6 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white border border-white/20 backdrop-blur-sm transition-all cursor-pointer hover:scale-105 active:scale-95"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-center gap-2 overflow-x-auto py-2">
-            {galleryImages.map((imgUrl, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setActivePhotoIndex(idx)}
-                className={`relative w-16 h-12 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                  activePhotoIndex === idx ? 'border-sky-400 scale-105 opacity-100' : 'border-transparent opacity-50 hover:opacity-80'
-                }`}
-              >
-                <img src={optimizedImage(imgUrl, 128)} alt="" className="w-full h-full object-cover" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {isLightboxOpen && galleryImages.length > 0 && <PhotoViewer images={galleryImages} start={0} onClose={() => setIsLightboxOpen(false)} />}
 
       {/* Floating Bottom Toast */}
       <Toast message={toastMessage} />

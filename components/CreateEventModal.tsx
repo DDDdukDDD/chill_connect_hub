@@ -225,6 +225,8 @@ interface CreateEventModalProps {
   onClose: () => void;
   /** Open straight on this type's form; without it the dialog starts with the type chooser */
   initialType?: CreationEntityType;
+  /** What the type chooser offers; all four without it */
+  kinds?: CreationEntityType[];
   initialCategory?: Category;
   initialLocation?: string;
   initialTitle?: string;
@@ -247,7 +249,7 @@ interface CreateEventModalProps {
 
 export const CreateEventModal: React.FC<CreateEventModalProps> = (props) => (props.isOpen ? <CreateDialog {...props} /> : null);
 
-function CreateDialog({ onClose, initialType, initialCategory, initialLocation, initialTitle, initialImage, initialPlace, initialItinerary, initialDate, initialProvince, initialIdea, adminMode = false, onAdminCreated, onCreateSuccess }: CreateEventModalProps) {
+function CreateDialog({ onClose, initialType, kinds, initialCategory, initialLocation, initialTitle, initialImage, initialPlace, initialItinerary, initialDate, initialProvince, initialIdea, adminMode = false, onAdminCreated, onCreateSuccess }: CreateEventModalProps) {
   const { userProfile, isOrganizer, isVenueOwner, isHost } = useAuth();
   const { member, isLoaded } = useMemberSession();
   const titleId = useId();
@@ -886,7 +888,7 @@ function CreateDialog({ onClose, initialType, initialCategory, initialLocation, 
               <a href={member ? '/profile/settings#trust' : '/login'} className="font-bold underline whitespace-nowrap">{member ? 'ไปที่ตั้งค่าบัญชี' : 'เข้าสู่ระบบ'}</a>
             </div>
           )}
-          {options.map((option) => {
+          {options.filter((option) => !kinds || kinds.includes(option.id)).map((option) => {
             const item = TYPE_INFO[option.id];
             const Icon = item.icon;
             const disabled = option.locked || !canCreate;
