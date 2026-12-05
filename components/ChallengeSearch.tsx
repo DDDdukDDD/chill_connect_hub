@@ -8,7 +8,7 @@ import { Search, X } from 'lucide-react';
  * (challenges have none). It filters the list as you type, so it searches challenges in place instead of opening ค้นพบ.
  * Computers get it in the top bar (Navbar `searchSlot`), phones at the top of the page.
  */
-export function ChallengeSearch({ query, onQueryChange, idPrefix, autoFocus = false, className = '' }: { query: string; onQueryChange: (q: string) => void; idPrefix: string; autoFocus?: boolean; className?: string }) {
+export function ChallengeSearch({ query, onQueryChange, idPrefix, className = '' }: { query: string; onQueryChange: (q: string) => void; idPrefix: string; className?: string }) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   return (
     <form
@@ -24,7 +24,6 @@ export function ChallengeSearch({ query, onQueryChange, idPrefix, autoFocus = fa
         ref={inputRef}
         id={`${idPrefix}-q`}
         type="search"
-        autoFocus={autoFocus}
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
         placeholder="ค้นหาชาเลนจ์ เช่น คาเฟ่ วิ่ง ไหว้พระ"

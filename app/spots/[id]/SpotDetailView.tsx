@@ -1,7 +1,7 @@
 'use client';
 
-import { optimizedImage } from '@/lib/optimizedImage';
 import { DetailBackLink } from '@/components/detail/DetailBackLink';
+import { PhotoViewer } from '@/components/PhotoViewer';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useOutboundTracking } from '@/lib/social/trackClient';
@@ -48,9 +48,6 @@ import {
   ExternalLink,
   Camera,
   Trophy,
-  X,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   Maximize2,
   Calendar,
@@ -105,7 +102,6 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
 
   // Fullscreen Photo Lightbox Modal State
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
 
   const [apiSpot, setApiSpot] = useState<LifestyleSpotItem | null>(initialSpot);
   const [isSpotLoading, setIsSpotLoading] = useState(!initialSpot);
@@ -265,22 +261,6 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
     }
   };
 
-  // Keyboard navigation for lightbox
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isLightboxOpen) return;
-      if (e.key === 'Escape') setIsLightboxOpen(false);
-      if (e.key === 'ArrowRight') {
-        setActivePhotoIndex((prev) => (prev + 1) % galleryImages.length);
-      }
-      if (e.key === 'ArrowLeft') {
-        setActivePhotoIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLightboxOpen, galleryImages.length]);
-
   if (!spot && isSpotLoading) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
@@ -357,10 +337,7 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
           image={galleryImages[0] || resolveSpotImage(spot)}
           imageAlt={`${cleanText(spot.title)} ${spot.district || ''} ${spot.province || ''}`.trim()}
           photoCount={galleryImages.length}
-          onOpenPhotos={() => {
-            setActivePhotoIndex(0);
-            setIsLightboxOpen(true);
-          }}
+          onOpenPhotos={() => setIsLightboxOpen(true)}
           highlight={openStatus.badgeVariant === 'unspecified' ? undefined : { icon: Clock, text: [openStatus.statusText, openStatus.subText].filter(Boolean).join(' · '), tone: openStatus.isOpen ? 'open' : 'closed' }}
           title={cleanText(spot.title)}
           facts={[
@@ -569,82 +546,7 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
 
       </main>
 
-      {/* =========================================================================
-          INTERACTIVE FULLSCREEN PHOTO LIGHTBOX MODAL
-         ========================================================================= */}
-      {isLightboxOpen && (
-        <div role="dialog" aria-modal="true" aria-label="ดูรูปเต็มจอ" className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 animate-fade-in select-none">
-          
-          {/* Top Bar: Title, Counter & Close Button */}
-          <div className="flex items-center justify-between text-white pb-3">
-            <div className="space-y-0.5">
-              <h3 className="text-sm sm:text-base font-bold truncate max-w-xs sm:max-w-md">{spot.title}</h3>
-              <p className="text-xs text-slate-500">รูปที่ {activePhotoIndex + 1} จาก {galleryImages.length} รูป</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsLightboxOpen(false)}
-              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-              title="ปิดหน้าต่างรูปภาพ (Esc)"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Main Photo Center Container with Navigation Arrows */}
-          <div className="relative flex-1 flex items-center justify-center my-2 max-h-[70vh]">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setActivePhotoIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
-              }}
-              className="absolute left-2 sm:left-4 z-10 w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center transition-all cursor-pointer backdrop-blur-xs border border-white/10"
-              title="รูปก่อนหน้า (←)"
-            >
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-
-            <img
-              src={optimizedImage(galleryImages[activePhotoIndex], 1080)}
-              alt={`${spot.title} บรรยากาศภาพที่ ${activePhotoIndex + 1}`}
-              className="max-h-full max-w-full object-contain rounded-2xl shadow-2xl transition-all duration-300"
-            />
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setActivePhotoIndex((prev) => (prev + 1) % galleryImages.length);
-              }}
-              className="absolute right-2 sm:right-4 z-10 w-11 h-11 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center transition-all cursor-pointer backdrop-blur-xs border border-white/10"
-              title="รูปถัดไป"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
-          </div>
-
-          {/* Bottom Thumbnail Strip */}
-          <div className="flex items-center justify-center gap-2 overflow-x-auto py-2">
-            {galleryImages.map((thumbUrl, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setActivePhotoIndex(idx)}
-                className={`relative w-14 sm:w-16 h-10 sm:h-12 rounded-xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                  activePhotoIndex === idx
-                    ? 'border-emerald-400 scale-105 ring-2 ring-emerald-400/50'
-                    : 'border-white/20 opacity-60 hover:opacity-100'
-                }`}
-              >
-                <img src={optimizedImage(thumbUrl, 128)} alt="" className="w-full h-full object-cover" />
-              </button>
-            ))}
-          </div>
-
-        </div>
-      )}
+      {isLightboxOpen && galleryImages.length > 0 && <PhotoViewer images={galleryImages} start={0} onClose={() => setIsLightboxOpen(false)} />}
 
       {/* Footer */}
       <SiteFooter className="bg-white mt-10 mb-24 xl:mb-0" />

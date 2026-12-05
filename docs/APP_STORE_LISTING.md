@@ -4,6 +4,10 @@ For App Store Connect → Chillwaa → the 1.0 version page. First draft 2026-11
 2026-12-02 (chat, memories, analytics, Apple's current age questions). Character limits are Apple's; the counts were
 checked with a script (Thai vowel and tone marks count as characters). Only features that exist are named.
 
+**Version 1.0, build 18, was submitted for review on 2026-12-03** (Thailand only, free, 18+, manual release)
+and **approved** (owner, 2026-12-05). It reaches the store when the owner presses Release This Version. Later versions are
+reviewed too: keep the demo account, its password and some open ตี้ for them.
+
 ## Must be live before submitting
 
 Found on 2026-12-02 while checking the answers below against the code, and fixed the same day (BE-519): a report button on
@@ -11,12 +15,11 @@ memories and their comments (1.2), the "ฉบับร่าง" label off the 
 and photo locations, memory photos deleted with the account (5.1.1(v)), and "Apple is not a sponsor" in the terms (5.3.2).
 They are website changes, so no new app build is needed, but the reviewer sees the live site:
 
-- [ ] Migrations **0077** and **0078** run on live (`npm run db:migrate`). Without 0077, sending a report about a memory
-  fails; without 0078, chat does not open. Then send one report on a memory on live, to be sure.
+- [x] Migrations **0077** and **0078** on live: the owner sent a report on a memory and used chat, both work (2026-12-03).
 - [x] BE-519 merged to `main` and deployed (checked 2026-12-03).
 - [x] On live a memory shows **รายงาน**, and `/legal` says "ปรับปรุงล่าสุด 2 ธันวาคม 2569" (checked 2026-12-03, signed out).
-- [ ] **At least 2 or 3 real ตี้ open on live.** On 2026-12-03 there were 0, and ตี้ is the first feature in the description:
-  a reviewer who finds it empty can send the app back as incomplete (2.1). Pick dates after the review (late December).
+- [x] Real ตี้ open on live: 3 on 2026-12-03 (4, 20 and 26 December). An empty ตี้ page can come back as incomplete (2.1),
+  so keep some open, dated after the review, for every later submission too.
 
 A lawyer has not reviewed the terms and policy yet (LAUNCH_CHECKLIST).
 

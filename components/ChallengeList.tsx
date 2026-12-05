@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays } from 'lucide-react';
 import type { ChallengeQuest } from '@/data/mockData';
@@ -132,31 +132,75 @@ function MonthRows({ quests, on, monthWord, joinedIds, progress }: { quests: Cha
 
 /**
  * Challenges as a dated list, like the schedule in My Hub. What can be done now comes first, by closing day (soonest
- * first); then those starting soon. Empty groups are left out.
+ * first); then those starting soon, the nearest three while others can be done now (UX walk 2026-12-02: leading with
+ * challenges nobody could start yet put the doable ones below the fold). Empty groups are left out.
  * Ended challenges are one group, latest first. Open layout like the ค้นพบ lists (EventDateList): headings and rows, no boxes.
- * Used in My Hub ("ชาเลนจ์ของฉัน"); /challenges has its own rows since 2026-12-04 (ChallengeRows).
+ * Used on /challenges and in My Hub ("ชาเลนจ์ของฉัน").
  */
-export function ChallengeList({ quests, joinedIds, progress }: { quests: ChallengeQuest[]; joinedIds: string[]; progress: QuestProgress[] }) {
+const SOON_ROWS = 3;
+
+export function ChallengeList({ quests, joinedIds, progress, onBrowseAllSoon, pageSize, mineFirst = false }: {
+  quests: ChallengeQuest[];
+  joinedIds: string[];
+  progress: QuestProgress[];
+  onBrowseAllSoon?: () => void;
+  /** Rows shown at first and per "ดูเพิ่ม", across the groups in order; leave out to show every row */
+  pageSize?: number;
+  /** /challenges: the member's running, unfinished challenges as the first group (2026-11-30); My Hub lists only theirs */
+  mineFirst?: boolean;
+}) {
+  const [shown, setShown] = useState(pageSize ?? Infinity);
+  const ended = quests.filter(isEndedQuest).sort((a, b) => endTs(b) - endTs(a));
   const open = quests.filter((q) => !isEndedQuest(q));
+  const upcoming = open.filter((q) => q.startsInDays).sort((a, b) => startTs(a) - startTs(b));
+  const isDoing = (q: ChallengeQuest) => mineFirst && joinedIds.includes(q.id) && !progress.some((p) => p.questId === q.id && p.completed);
+  const running = open.filter((q) => !q.startsInDays).sort((a, b) => endTs(a) - endTs(b));
+  const doing = running.filter(isDoing);
+  const others = running.filter((q) => !isDoing(q));
+  const soonShown = others.length > 0 ? upcoming.slice(0, SOON_ROWS) : upcoming;
   const groups = [
-    { key: 'running', title: 'ทำได้เลยตอนนี้', note: 'เรียงตามวันปิด อันที่ใกล้ปิดอยู่บนสุด', items: open.filter((q) => !q.startsInDays).sort((a, b) => endTs(a) - endTs(b)), on: () => 'end' as const, monthWord: 'ปิด' },
-    { key: 'upcoming', title: 'เริ่มเร็วๆ นี้', note: 'ร่วมล่วงหน้าได้ แต่จะนับตั้งแต่วันเริ่ม', items: open.filter((q) => q.startsInDays).sort((a, b) => startTs(a) - startTs(b)), on: () => 'start' as const, monthWord: 'เริ่ม' },
-    { key: 'ended', title: 'จบไปแล้ว', note: 'ล่าสุดอยู่บนสุด', items: quests.filter(isEndedQuest).sort((a, b) => endTs(b) - endTs(a)), on: () => 'end' as const, monthWord: 'จบ' },
+    { key: 'mine', title: 'ที่คุณทำอยู่', note: 'เรียงตามวันปิด อันที่ใกล้ปิดอยู่บนสุด', count: doing.length, items: doing, on: () => 'end' as const, monthWord: 'ปิด' },
+    { key: 'running', title: 'ทำได้เลยตอนนี้', note: 'เรียงตามวันปิด อันที่ใกล้ปิดอยู่บนสุด', count: others.length, items: others, on: () => 'end' as const, monthWord: 'ปิด' },
+    { key: 'upcoming', title: 'เริ่มเร็วๆ นี้', note: 'ร่วมล่วงหน้าได้ แต่จะนับตั้งแต่วันเริ่ม', count: upcoming.length, items: soonShown, on: () => 'start' as const, monthWord: 'เริ่ม' },
+    { key: 'ended', title: 'จบไปแล้ว', note: 'ล่าสุดอยู่บนสุด', count: ended.length, items: ended, on: () => 'end' as const, monthWord: 'จบ' },
   ].filter((group) => group.items.length > 0);
+  // Each group shows what is left of the budget, like the ค้นพบ lists
+  const total = groups.reduce((n, group) => n + group.items.length, 0);
+  const visibleGroups = groups
+    .map((group, i) => ({ ...group, visible: group.items.slice(0, Math.max(0, shown - groups.slice(0, i).reduce((n, g) => n + g.items.length, 0))) }))
+    .filter((group) => group.visible.length > 0);
 
   return (
     <div className="space-y-8 sm:space-y-10">
-      {groups.map((group) => (
+      {visibleGroups.map((group) => (
         <section key={group.key} aria-label={group.title}>
           <div className="pb-2 border-b border-slate-200">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900">
-              {group.title} <span className="ml-1 text-sm font-medium text-slate-500 tabular-nums">{group.items.length}</span>
-            </h2>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                {group.title} <span className="ml-1 text-sm font-medium text-slate-500 tabular-nums">{group.count}</span>
+              </h2>
+              {group.key === 'upcoming' && group.count > group.items.length && onBrowseAllSoon && (
+                <button type="button" onClick={onBrowseAllSoon} className="shrink-0 py-2 -my-2 text-sm font-bold text-[#2563EB] hover:text-[#1D4ED8] hover:underline cursor-pointer whitespace-nowrap">
+                  ดูทั้งหมด
+                </button>
+              )}
+            </div>
             <p className="text-xs text-slate-500">{group.note}</p>
           </div>
-          <MonthRows quests={group.items} on={group.on} monthWord={group.monthWord} joinedIds={joinedIds} progress={progress} />
+          <MonthRows quests={group.visible} on={group.on} monthWord={group.monthWord} joinedIds={joinedIds} progress={progress} />
         </section>
       ))}
+      {pageSize && shown < total && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShown((n) => n + pageSize)}
+            className="h-10 px-6 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer transition-colors"
+          >
+            ดูเพิ่ม ({(total - shown).toLocaleString()})
+          </button>
+        </div>
+      )}
     </div>
   );
 }

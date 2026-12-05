@@ -1,7 +1,7 @@
 'use client';
 
-import { optimizedImage } from '@/lib/optimizedImage';
 import { DetailBackLink } from '@/components/detail/DetailBackLink';
+import { PhotoViewer } from '@/components/PhotoViewer';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useDialogBehavior } from '@/components/auth/DialogShell';
 import Link from 'next/link';
@@ -69,8 +69,6 @@ import {
   User,
   Camera,
   X,
-  ChevronLeft,
-  ChevronRight,
   CheckSquare,
   CheckCircle2,
   Mail,
@@ -151,7 +149,6 @@ export default function CommunityDetailPage({
 
   // Lightbox State
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
 
   // Secondary Modals State
   const [isETicketOpen, setIsETicketOpen] = useState(false);
@@ -378,22 +375,6 @@ export default function CommunityDetailPage({
     }
   };
 
-  // Keyboard navigation for lightbox
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isLightboxOpen) return;
-      if (e.key === 'Escape') setIsLightboxOpen(false);
-      if (e.key === 'ArrowRight') {
-        setActivePhotoIndex((prev) => (prev + 1) % galleryImages.length);
-      }
-      if (e.key === 'ArrowLeft') {
-        setActivePhotoIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isLightboxOpen, galleryImages.length]);
-
   // Placeholder text below is for seed events only; a member's event shows what the member entered
   const isSample = !eventData || eventOrigin(eventData) === 'sample';
 
@@ -592,10 +573,7 @@ export default function CommunityDetailPage({
           image={galleryImages[0] || eventData.image}
           imageAlt={`${cleanText(eventData.title)} ภาพบรรยากาศตี้`}
           photoCount={galleryImages.length}
-          onOpenPhotos={() => {
-            setActivePhotoIndex(0);
-            setIsLightboxOpen(true);
-          }}
+          onOpenPhotos={() => setIsLightboxOpen(true)}
           highlight={
             isSeriesEvent
               ? { icon: Users, text: `จัดประจำ · รับวันละ ${eventData.maxParticipants} คน`, tone: 'open' }
@@ -929,75 +907,7 @@ export default function CommunityDetailPage({
 
       </main>
 
-      {/* Fullscreen Lightbox Modal */}
-      {isLightboxOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="ดูรูปเต็มจอ"
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-200"
-          onClick={() => setIsLightboxOpen(false)}
-        >
-          <div className="flex items-center justify-between text-white z-10">
-            <span className="text-xs sm:text-sm font-bold bg-white/10 px-3 py-1.5 rounded-full">
-              รูปที่ {activePhotoIndex + 1} จาก {galleryImages.length}
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsLightboxOpen(false)}
-              className="p-2 rounded-full bg-white/10 hover:bg-white/20 transition-all cursor-pointer"
-            >
-              <X className="w-6 h-6" />
-            </button>
-          </div>
-
-          <div
-            className="relative flex-1 flex items-center justify-center max-w-5xl mx-auto w-full my-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={optimizedImage(galleryImages[activePhotoIndex], 1080)}
-              alt={`Fullscreen ${activePhotoIndex + 1}`}
-              className="max-h-[75vh] max-w-full object-contain rounded-2xl shadow-2xl"
-            />
-
-            <button
-              type="button"
-              onClick={() =>
-                setActivePhotoIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length)
-              }
-              className="absolute left-2 sm:left-6 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white border border-white/20 backdrop-blur-sm transition-all cursor-pointer hover:scale-105 active:scale-95"
-            >
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setActivePhotoIndex((prev) => (prev + 1) % galleryImages.length)
-              }
-              className="absolute right-2 sm:right-6 p-3 rounded-full bg-black/50 hover:bg-black/80 text-white border border-white/20 backdrop-blur-sm transition-all cursor-pointer hover:scale-105 active:scale-95"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-center gap-2 overflow-x-auto py-2">
-            {galleryImages.map((imgUrl, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setActivePhotoIndex(idx)}
-                className={`relative w-16 h-12 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                  activePhotoIndex === idx ? 'border-[#F26430] scale-105 opacity-100' : 'border-transparent opacity-50 hover:opacity-80'
-                }`}
-              >
-                <img src={optimizedImage(imgUrl, 128)} alt="" className="w-full h-full object-cover" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {isLightboxOpen && galleryImages.length > 0 && <PhotoViewer images={galleryImages} start={0} onClose={() => setIsLightboxOpen(false)} />}
 
       {/* Floating Bottom Toast */}
       <Toast message={toastMessage} />
