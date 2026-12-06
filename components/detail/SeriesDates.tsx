@@ -8,6 +8,7 @@ import type { EventItem } from '@/data/mockData';
 import { activityActions, useMyActivity } from '@/lib/useMyActivity';
 import { useMemberSession } from '@/lib/useMemberSession';
 import { joinBlocker, JoinReadinessNotice, joinWaitsForEmail } from '@/components/JoinReadinessNotice';
+import { GenderAskDialog } from '@/components/members/GenderAskDialog';
 
 interface SeriesDate {
   date: string;
@@ -31,6 +32,7 @@ export function SeriesDates({ series, onRequireLogin, invite }: { series: EventI
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [devUrl, setDevUrl] = useState<string | undefined>(undefined);
+  const [askGender, setAskGender] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -65,6 +67,8 @@ export function SeriesDates({ series, onRequireLogin, invite }: { series: EventI
     setError('');
     const result = await activityActions.join(series.id, choice.date, invite);
     setBusy(false);
+    // A ตี้ for one gender and no gender given yet: ask once, then join again (FLOW_REVIEW 9.1)
+    if (!result.ok && result.needsGender) return setAskGender(true);
     if (!result.ok) return setError(result.message);
     if (result.status === 'pending') return setDevUrl(result.devVerifyUrl);
     if (result.event) router.push(`/community/${encodeURIComponent(result.event.id)}`);
@@ -137,6 +141,16 @@ export function SeriesDates({ series, onRequireLogin, invite }: { series: EventI
                 ? `สมัคร ${choice.label} ไว้ก่อน`
                 : `ลงทะเบียน ${choice.label}`}
         </button>
+      )}
+      {askGender && (
+        <GenderAskDialog
+          reason={`ตี้นี้เปิดรับเฉพาะ${series.targetGender === 'male_only' ? 'ผู้ชาย' : 'ผู้หญิง'}`}
+          onClose={() => setAskGender(false)}
+          onSaved={() => {
+            setAskGender(false);
+            void join();
+          }}
+        />
       )}
     </section>
   );

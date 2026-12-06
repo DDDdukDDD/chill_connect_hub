@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { MapPin, Heart, Star } from 'lucide-react';
 import type { LifestyleSpotItem } from '@/data/spotsData';
 import { optimizedImage } from '@/lib/optimizedImage';
-import { formatSpotBadgePrice } from '@/components/SpotCard';
+import { formatSpotBadgePrice, hasSpotPrice } from '@/components/SpotCard';
 
 // "เขตพระนคร · กรุงเทพฯ", or the province alone when the district is missing or repeats it
 function areaOf(spot: LifestyleSpotItem) {
@@ -15,7 +15,6 @@ function areaOf(spot: LifestyleSpotItem) {
   return district && district !== spot.province && district !== province ? `${district} · ${province}` : province;
 }
 
-const hasPrice = (price?: string) => Boolean(price?.trim()) && !/ไม่ระบุ|ไม่ทราบ/.test(price!);
 
 /**
  * A place as /spots lists it, built like the ตี้ and อีเวนต์ tiles so the three tabs feel like one page:
@@ -35,7 +34,7 @@ export function SpotTile({
   sponsored?: boolean;
 }) {
   return (
-    <Link href={`/spots/${encodeURIComponent(spot.id)}`} className="group block">
+    <Link href={`/spots/${encodeURIComponent(spot.id)}`} prefetch={false} className="group block">
       <span className="relative block aspect-square overflow-hidden rounded-3xl bg-slate-200 shadow-md">
         <img
           src={optimizedImage(spot.image, 384)}
@@ -45,7 +44,7 @@ export function SpotTile({
         />
         {sponsored && <SponsoredBadge />}
         {/* What it costs to get in; no badge when the source does not say, rather than "ไม่ระบุ" on the photo */}
-        {hasPrice(spot.price) && (
+        {hasSpotPrice(spot.price) && (
           <span className="absolute right-2.5 bottom-2.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shadow-sm bg-[#4A7C59] text-white">
             {formatSpotBadgePrice(spot.price)}
           </span>

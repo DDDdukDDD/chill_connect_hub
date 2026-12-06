@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { DetailBackLink } from '@/components/detail/DetailBackLink';
 import Link from 'next/link';
 import { useOutboundTracking } from '@/lib/social/trackClient';
+import { shareFailedMessage, shareLink } from '@/lib/sharePage';
 import { useParams } from 'next/navigation';
 import { AlertTriangle, ArrowRight, Award, Calendar, Check, ChevronDown, Clock, Share2, Ticket, Trophy, Users, Zap } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
@@ -300,15 +301,13 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
     }
     showToast(next >= total ? `บันทึกครบ ${total}/${total} แล้ว เก่งมาก` : `บันทึกแล้ว ${next}/${total}`);
   };
-  const handleShare = () => {
+  const handleShare = async () => {
     const url = window.location.href;
-    if (navigator.share) {
-      navigator.share({ title: quest.title, text: earned ? `ฉันทำ${W} "${quest.title}" สำเร็จแล้ว มาลองกัน` : quest.targetGoal || quest.title, url }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(url);
+    const outcome = await shareLink({ title: quest.title, text: earned ? `ฉันทำ${W} "${quest.title}" สำเร็จแล้ว มาลองกัน` : quest.targetGoal || quest.title, url });
+    if (outcome === 'copied') {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    }
+    } else if (outcome === 'failed') showToast(shareFailedMessage(url));
   };
 
   // The places sit beside the hero on a desktop and after the rules on phones: go to whichever is showing
@@ -446,7 +445,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
 
   const hostSection = (anchorId: string) => (
     <section id={anchorId} className="space-y-4 scroll-mt-24">
-      {joined && <ChallengeChecklist questId={questId} />}
+      {joined && <ChallengeChecklist questId={questId} proof={rules?.proof} />}
       <h2 className={SECTION_TITLE}>เปิดตี้ของคุณ</h2>
       <p className={BODY}>ตั้งตี้เรื่องที่คุณชอบ ชวนเพื่อนมาเจอกัน แล้วเช็กอินเพื่อนที่มาถึงจุดนัดในหน้าตี้ของคุณ ครบ {quest.rule?.asHost} คน{W}นี้ก็สำเร็จ</p>
       <Link href="/community?create=1" className="inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer">
@@ -461,7 +460,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
     <section id={anchorId} className="space-y-4 scroll-mt-24">
       {quest.rule?.withFriends && isLoggedIn && <InviteFriendsCard heading questHref={`/challenges/${questId}`} className="rounded-3xl border border-slate-200 bg-white p-5" />}
       {/* The member's checklist: counted, waiting for review, not counted (owner 2026-10-23) */}
-      {joined && <ChallengeChecklist questId={questId} />}
+      {joined && <ChallengeChecklist questId={questId} proof={rules?.proof} />}
       {/* One line with their photos and how many; opens to the tiles (still in the HTML while closed, for search) */}
       <h2>
       <button
@@ -609,7 +608,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
               <div className="min-w-0">
                 <p className="text-sm font-bold">ร่วม{W}นี้แล้ว</p>
                 <p className="text-sm font-medium leading-relaxed">
-                  {tracked ? `เริ่มได้เลย: ${EVIDENCE_HINTS[detail.minEvidence ?? 'marked']}` : 'เริ่มได้เลย ทำครบแต่ละครั้งแล้วกลับมากด "บันทึกเอง" ที่หน้านี้'}
+                  {tracked ? `เริ่มได้เลย: ${quest.rule?.posts || quest.rule?.actions || quest.rule?.asHost ? rules?.proof ?? '' : EVIDENCE_HINTS[detail.minEvidence ?? 'marked']}` : 'เริ่มได้เลย ทำครบแต่ละครั้งแล้วกลับมากด "บันทึกเอง" ที่หน้านี้'}
                 </p>
               </div>
             </div>

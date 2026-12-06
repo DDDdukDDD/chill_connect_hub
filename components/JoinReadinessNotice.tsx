@@ -3,22 +3,30 @@
 import React, { useState } from 'react';
 import { getCommunityEventCategory } from '@/data/masterHub';
 import { NIGHTLIFE_CATEGORY, nightlifeAgeMessage } from '@/lib/members/nightlife';
+import { genderBlock } from '@/lib/members/genderRule';
 import type { EventItem } from '@/data/mockData';
 import Link from 'next/link';
 import { MailCheck, ShieldCheck } from 'lucide-react';
 import type { PublicMember } from '@/lib/members/types';
 import { memberActions } from '@/lib/useMemberSession';
 
-type BarCheckEvent = Pick<EventItem, 'eventType' | 'lifestyleCategory' | 'category' | 'title' | 'tag'>;
+type BarCheckEvent = Pick<EventItem, 'eventType' | 'lifestyleCategory' | 'category' | 'title' | 'tag'> & Partial<Pick<EventItem, 'targetGender'>> & { createdByMemberId?: string };
+
+/** A ตี้ for one gender the member, who gave theirs, is not (no gender given is asked when joining instead) */
+const genderMismatch = (member: PublicMember, event?: BarCheckEvent) => {
+  if (!event || event.eventType === 'public_venue' || !member.gender || event.createdByMemberId === member.id) return null;
+  return genderBlock(member.gender, event.targetGender);
+};
 
 /**
  * What a member still needs before the server lets them join a ตี้ (lib/members/activity.ts: a "new" account,
  * i.e. email not confirmed or pledge not accepted, is refused). Said up front in the confirm dialog instead of
  * as a refusal after "ยืนยันการเข้าร่วม".
  */
-export function joinBlocker(member: PublicMember | null | undefined, event?: BarCheckEvent): 'email' | 'pledge' | 'age' | null {
+export function joinBlocker(member: PublicMember | null | undefined, event?: BarCheckEvent): 'email' | 'pledge' | 'age' | 'gender' | null {
   if (!member) return null;
   if (event && event.eventType !== 'public_venue' && getCommunityEventCategory(event as Parameters<typeof getCommunityEventCategory>[0]) === NIGHTLIFE_CATEGORY && nightlifeAgeMessage(member.birthYear)) return 'age';
+  if (genderMismatch(member, event)) return 'gender';
   if (!member.trust.identityConfirmed) return 'email';
   if (!member.trust.pledged) return 'pledge';
   return null;
@@ -51,6 +59,17 @@ export function JoinReadinessNotice({ member, event, returnTo, pending = false, 
             ไปบอกปีเกิด
           </Link>
         )}
+      </div>
+    );
+  }
+
+  if (blocker === 'gender') {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-slate-700" role="status">
+        <p className="flex items-center gap-2 font-bold text-slate-900">
+          <ShieldCheck className="w-4 h-4 text-amber-700" aria-hidden="true" />
+          {genderMismatch(member, event)?.message}
+        </p>
       </div>
     );
   }

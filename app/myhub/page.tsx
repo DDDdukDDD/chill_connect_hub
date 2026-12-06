@@ -2648,7 +2648,7 @@ function MyHubContent() {
         isOpen={isTipModalOpen}
         onClose={() => setIsTipModalOpen(false)}
         event={tipTargetEvent}
-        onTipSubmit={(_rating, _review, amount) => {
+        onTipSubmit={() => {
           if (tipTargetEvent) {
             setReviewedEventIds((prev) => {
               const updated = Array.from(new Set([...prev, tipTargetEvent.id]));
@@ -2659,11 +2659,8 @@ function MyHubContent() {
             });
           }
           void activityActions.refresh();
-          showToast(
-            amount > 0
-              ? `ส่งรีวิวและทิป ฿${amount} ให้ ${tipTargetEvent?.hostName} สำเร็จ ได้รับ +50 XP! ⭐`
-              : `ส่งรีวิวและให้คะแนน ${tipTargetEvent?.hostName} เรียบร้อยแล้ว ได้รับ +50 XP! ⭐`
-          );
+          // A review gives no XP and there are no tips (FLOW_REVIEW 8.1): say only what happened
+          showToast(`ส่งรีวิวให้ ${tipTargetEvent?.hostName ?? 'โฮสต์'} แล้ว ขอบคุณนะ`);
           setIsTipModalOpen(false);
         }}
       />

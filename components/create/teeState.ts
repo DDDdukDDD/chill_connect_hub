@@ -3,6 +3,7 @@ import { TEE_IDEAS, type TeeIdea } from '@/data/teeIdeas';
 import { isValidTimeRange } from '@/lib/dateUtils';
 import { NIGHTLIFE_CATEGORY, nightlifeAgeMessage } from '@/lib/members/nightlife';
 import { teeExtraProblem, teeMeetingPointProblem, teeMissingAnswer, teeOverviewProblem, teeTitleProblem, type TeeDetails } from '@/lib/teeForm';
+import { hostGenderBlock, type MemberGender } from '@/lib/members/genderRule';
 
 /** What the ตี้ steps read and check; the rules themselves are in lib/teeForm.ts, shared with the server */
 export type CostMode = '' | 'free' | 'own' | 'split' | 'fixed';
@@ -99,7 +100,8 @@ export function suitsOf(form: Form): string[] {
 }
 
 /** What is missing on a step. Nothing here is "fill in later": a ตี้ that does not pass is not sent */
-export function teeStepErrors(step: number, f: Form, minDate: string, maxDate: string, publishesNow: boolean, birthYear?: number): TeeErrors {
+/** host: the member opening it (null for staff, who are not held to the host rules) */
+export function teeStepErrors(step: number, f: Form, minDate: string, maxDate: string, publishesNow: boolean, host?: { birthYear?: number; gender?: MemberGender } | null): TeeErrors {
   const e: TeeErrors = {};
   const need = (key: keyof Form, problem: string | null | false | undefined) => {
     if (problem && !e[key]) e[key] = problem;
@@ -108,7 +110,7 @@ export function teeStepErrors(step: number, f: Form, minDate: string, maxDate: s
     need('title', teeTitleProblem(f.title));
     need('lifestyleCategory', !f.lifestyleCategory && 'เลือกหมวดตี้');
     // Said here, not after all four steps (the server decides in the end)
-    need('lifestyleCategory', f.lifestyleCategory === NIGHTLIFE_CATEGORY && nightlifeAgeMessage(birthYear));
+    need('lifestyleCategory', Boolean(host) && f.lifestyleCategory === NIGHTLIFE_CATEGORY && nightlifeAgeMessage(host?.birthYear));
   }
   if (step === 1) {
     if (f.locationType === 'online') {
@@ -147,6 +149,8 @@ export function teeStepErrors(step: number, f: Form, minDate: string, maxDate: s
     need('takeaway', teeExtraProblem(f.takeaway));
     need('goodFor', teeExtraProblem(f.goodFor));
     need('knowBefore', teeExtraProblem(f.knowBefore));
+    // A ตี้ for one gender is opened by a member of that gender; joining is checked too (FLOW_REVIEW 9.1)
+    need('targetGender', host && hostGenderBlock(host.gender, f.targetGender));
   }
   return e;
 }

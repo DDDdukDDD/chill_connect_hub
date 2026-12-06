@@ -6,9 +6,9 @@ import { MemberAuthError } from '../members/accounts';
 import { hasOpenRisk } from '../members/trust';
 import type { Member } from '../members/types';
 import {
-  MAX_OPEN_SPOT_TRIPS, SPOT_TRIP_EARLIEST, SPOT_TRIP_LATEST, SPOT_TRIP_MAX_PEOPLE,
-  SPOT_TRIP_MEETING_POINTS, SPOT_TRIP_MIN_PEOPLE, SPOT_TRIP_TRANSPORT,
+  MAX_OPEN_SPOT_TRIPS, SPOT_TRIP_MEETING_POINTS, SPOT_TRIP_MIN_PEOPLE, SPOT_TRIP_TRANSPORT, spotTripProblems,
 } from '../spotTripRules';
+import { bangkokDay } from './questPlan';
 import { visitsOf } from './visits';
 
 /**
@@ -17,10 +17,8 @@ import { visitsOf } from './visits';
  * so the rules live here and the server applies them; the form only mirrors them.
  */
 const TIME_RANGE = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/;
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const hostOf = (event: EventItem) => (event as { createdByMemberId?: string }).createdByMemberId;
-const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 
 /** Staff opened the place for meet-ups; nightlife venues and hidden drafts never qualify */
 export function spotAllowsMeetups(spot: Pick<LifestyleSpotItem, 'meetupAllowed' | 'category' | 'publicationStatus'>): boolean {
@@ -73,18 +71,22 @@ export async function prepareSpotTrip(member: Member | null, eventData: Record<s
     if (!host.canHost) throw new MemberAuthError(host.reason ?? 'ยังชวนเพื่อนไม่ได้', 403);
   }
 
+  // The same standard the form shows field by field (lib/spotTripRules.ts spotTripProblems, FLOW_REVIEW 6.3)
   const date = typeof eventData.date === 'string' ? eventData.date : '';
-  if (!ISO_DAY.test(date) || date < new Date().toISOString().slice(0, 10)) throw new MemberAuthError('เลือกวันนัดเป็นวันนี้หรือหลังจากนี้');
   const range = TIME_RANGE.exec(typeof eventData.time === 'string' ? eventData.time : '');
-  if (!range) throw new MemberAuthError('ระบุเวลาเริ่มและเวลาจบของทริป');
-  const start = Number(range[1]) * 60 + Number(range[2]);
-  const end = Number(range[3]) * 60 + Number(range[4]);
-  if (start < minutes(SPOT_TRIP_EARLIEST) || end > minutes(SPOT_TRIP_LATEST) || end <= start) {
-    throw new MemberAuthError(`ทริปชวนเพื่อนนัดได้เฉพาะช่วงกลางวัน ${SPOT_TRIP_EARLIEST} - ${SPOT_TRIP_LATEST} น. และจบในวันเดียว`);
-  }
-
-  const wanted = Math.round(Number(eventData.maxParticipants));
-  const maxParticipants = Number.isFinite(wanted) ? Math.min(SPOT_TRIP_MAX_PEOPLE, Math.max(SPOT_TRIP_MIN_PEOPLE, wanted)) : SPOT_TRIP_MIN_PEOPLE;
+  const clock = (h?: string, m?: string) => (h && m ? `${h.padStart(2, '0')}:${m}` : '');
+  const input = {
+    title: typeof eventData.title === 'string' ? eventData.title : '',
+    date,
+    startTime: clock(range?.[1], range?.[2]),
+    endTime: clock(range?.[3], range?.[4]),
+    story: typeof eventData.description === 'string' ? eventData.description.replace(/<[^<>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ') : '',
+    maxParticipants: Number(eventData.maxParticipants),
+  };
+  const problems = spotTripProblems(input, bangkokDay());
+  const first = Object.entries(problems)[0];
+  if (first) throw new MemberAuthError(first[1] as string);
+  const maxParticipants = input.maxParticipants;
 
   const meetingPoint = SPOT_TRIP_MEETING_POINTS.find((point) => point === eventData.meetingSpot) ?? SPOT_TRIP_MEETING_POINTS[0];
 
