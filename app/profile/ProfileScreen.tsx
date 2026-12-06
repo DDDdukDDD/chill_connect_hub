@@ -3,7 +3,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { PullToRefresh } from '@/components/home/PullToRefresh';
-import { PageSwipe, SWIPE_HOME, type SwipeTo } from '@/components/PageSwipe';
+import { PageSwipe, type SwipeTo } from '@/components/PageSwipe';
+import { BackButton, useBackSwipe } from '@/components/BackSwipe';
+import { MomentGridSkeleton } from '@/components/PageSkeletons';
 import { InviteFriendsCard } from '@/components/InviteFriendsCard';
 import {
   AlertCircle, BadgeCheck, Ban, CalendarPlus, Check, CircleCheck, Clock, Flag, HandHeart, KeyRound, Loader2, LogOut, MailCheck, MapPin, Pencil, ShieldCheck, UserRound,
@@ -827,9 +829,12 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     : [];
   const activeTab = tabs.find((t) => t.key === tab)?.key ?? tabs[0]?.key;
   const tabAt = tabs.findIndex((t) => t.key === activeTab);
-  const swipeTo = (t?: { key: ProfileTab; label: string }): SwipeTo | undefined => t && { label: t.label, go: () => setTab(t.key) };
-  // Someone else's profile is opened from anywhere, so there a swipe only goes through the tabs
-  const swipeHome = profile?.isMe ? SWIPE_HOME : undefined;
+  // The tabs lie beside each other: what is under the tab row follows the finger and the next tab comes in, as on กิจกรรม
+  const swipeTo = (t?: { key: ProfileTab; label: string }): SwipeTo | undefined =>
+    t && { label: t.label, go: () => setTab(t.key), panel: t.key === 'moments' ? <MomentGridSkeleton /> : null, slide: 'beside', stay: true };
+  // A profile is opened from anywhere (a post, a chat, a ตี้, the menu): a swipe to the right slides it away, back to
+  // that page, also from the first tab; opened from outside, it goes to หน้าหลัก (owner 2026-12-05)
+  const back = useBackSwipe('/', 'ย้อนกลับ', `/profile?id=${profileId}`).to;
   const openTab = (key: ProfileTab) => {
     setTab(key);
     document.getElementById('profile-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -862,6 +867,8 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
       />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-28 xl:pb-16">
+        {/* The way out besides the swipe; computers have the browser's own (owner 2026-12-05) */}
+        <BackButton to={back} className="xl:hidden mb-1" />
         {state.status === 'loading' && (
           <div className={`${card} flex items-center gap-2 text-sm font-bold text-slate-500`} role="status">
             <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
@@ -1161,7 +1168,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
                 {/* What they posted, ตี้ they went to and ตี้ they host, as tabs like IG (owner 2026-11-01). Managing ตี้ happens in My Hub. */}
                 {tabs.length > 0 && activeTab && (
                   <section id="profile-tabs" className={`${card} scroll-mt-24`}>
-                    <div className="flex items-end gap-6 sm:gap-8 border-b border-slate-200">
+                    <div data-swipe-bar className="flex items-end gap-6 sm:gap-8 border-b border-slate-200">
                       <div role="tablist" aria-label={profile.isMe ? 'โมเมนต์ ตี้ และชาเลนจ์ของฉัน' : `โมเมนต์ ตี้ และชาเลนจ์ของ ${profile.displayName}`} className="flex gap-6 sm:gap-8 min-w-0 overflow-x-auto no-scrollbar">
                         {tabs.map((t) => {
                           const isOn = t.key === activeTab;
@@ -1317,7 +1324,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
       </main>
       <MobileNav activeTab="profile" setActiveTab={() => undefined} />
       <PullToRefresh onRefresh={pullRefresh} />
-      <PageSwipe prev={swipeHome} inside={{ selector: '#profile-tabs', prev: swipeTo(tabs[tabAt - 1]) ?? swipeHome, next: swipeTo(tabs[tabAt + 1]) }} />
+      <PageSwipe slide="under" prev={back} inside={{ selector: '#profile-tabs', prev: swipeTo(tabs[tabAt - 1]) ?? back, next: swipeTo(tabs[tabAt + 1]) }} />
 
       {/* Owner only: the invite link (ตั๋วเพื่อนซี้) and friends who signed up with it, opened from the small link */}
       {followList && <FollowListDialog initialTab={followList} onClose={closeFollowList} />}

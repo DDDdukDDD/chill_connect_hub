@@ -5,20 +5,30 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { isStoreApp } from '@/lib/appClient';
+import { noteOpening } from '@/lib/backFromHome';
+import { HomeSkeleton } from '@/components/PageSkeletons';
 import { SwipePill } from '@/components/SwipePill';
 import { fingerSpeed, sidewaysScroller, SWIPE_AT, SWIPE_EDGE, SWIPE_LOCK, swipeDone } from '@/lib/swipe';
 
+type SlideHow = 'beside' | 'under';
+
 /**
  * Where a swipe goes: another page, or a tab inside this one. With `panel` (null: plain grey) the page itself follows the
- * finger, as Home's chats do, and the panel is what comes into sight; `slide` on PageSwipe says how.
+ * finger, as Home's chats do, and the panel is what comes into sight; `slide` here or on PageSwipe says how.
+ * `stay`: `go` changes this page instead of leaving it (a tab, a view), so the page comes back once it has run.
  */
-export type SwipeTo = { label: string; href: string } | { label: string; go: () => void; panel?: React.ReactNode };
+export type SwipeTo =
+  | { label: string; href: string; panel?: React.ReactNode; slide?: SlideHow }
+  | { label: string; go: () => void; panel?: React.ReactNode; slide?: SlideHow; stay?: boolean };
 
 /** How far a sliding page is, 0 to 1, for what moves along with it (the ring on the กิจกรรม tabs) */
 export type SwipeFollow = { side: 'prev' | 'next'; share: number; settling: boolean };
 
-/** A swipe to the right on a page's first tab, or on a page without tabs (owner 2026-12-03) */
-export const SWIPE_HOME: SwipeTo = { label: 'หน้าหลัก', href: '/' };
+/**
+ * A swipe to the right on a page's first tab, or on a page without tabs (owner 2026-12-03). The main pages lie beside
+ * each other: the page goes off to the side and หน้าหลัก comes in, in grey (owner 2026-12-05, no pill any more).
+ */
+export const SWIPE_HOME: SwipeTo = { label: 'หน้าหลัก', href: '/', panel: <HomeSkeleton />, slide: 'beside' };
 
 /** The tab a swipe went to comes in from the side it was pulled from */
 const LAND_MS = 220;
@@ -34,26 +44,30 @@ type Sides = { prev?: SwipeTo; next?: SwipeTo };
 const SLIDE_MS = 200;
 /** If going there leads nowhere, the page comes back rather than staying away */
 const GIVE_UP_MS = 3000;
-type Slide = { els: HTMLElement[]; top: number; phase: 'drag' | 'back' | 'leave'; pill: boolean };
+type Slide = { els: HTMLElement[]; top: number; phase: 'drag' | 'back' | 'leave'; pill: boolean; how: SlideHow; fade: boolean };
 
 /** The bottom edge of the top bar, which stays still */
 const barBottom = () => Math.max(0, document.querySelector('header')?.getBoundingClientRect().bottom ?? 0);
 
-/** What follows the finger: 'beside', all that lies under the [data-swipe-bar] row in <main>; 'under', the whole page between the two bars */
-function startSlide(how: 'beside' | 'under'): Slide | null {
+/**
+ * What follows the finger: 'beside', all that lies under the [data-swipe-bar] row in <main> (the whole page on a page
+ * without one, or with `wholePage`: the main pages beside each other); 'under', the whole page between the two bars.
+ * With reduced motion asked for, the page fades instead of moving.
+ */
+function startSlide(how: SlideHow, wholePage: boolean): Slide | null {
   const main = document.querySelector('main');
   const top = barBottom();
   if (!main) return null;
-  if (how === 'under') return { els: [...(main.parentElement?.querySelectorAll<HTMLElement>(':scope > main, :scope > footer') ?? [])], top, phase: 'drag', pill: false };
-  const bar = main.querySelector('[data-swipe-bar]');
-  if (!bar) return null;
+  const fade = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const bar = how === 'beside' && !wholePage ? main.querySelector('[data-swipe-bar]') : null;
+  if (!bar) return { els: [...(main.parentElement?.querySelectorAll<HTMLElement>(':scope > main, :scope > footer') ?? [])], top, phase: 'drag', pill: false, how, fade };
   const els: HTMLElement[] = [];
   for (let el = bar.parentElement; el && el !== main; el = el.parentElement) {
     for (let next = el.nextElementSibling; next; next = next.nextElementSibling) if (next instanceof HTMLElement) els.push(next);
   }
   const under = bar.getBoundingClientRect().bottom;
   // Scrolled down, the tabs are out of sight: the pill says where it goes
-  return { els, top: Math.max(top, under), phase: 'drag', pill: under <= top };
+  return { els, top: Math.max(top, under), phase: 'drag', pill: under <= top, how, fade };
 }
 
 /**
@@ -65,7 +79,8 @@ function startSlide(how: 'beside' | 'under'): Slide | null {
  * there it takes a full swipe, not a flick. Text boxes, an open dialog and the phone's own edges are left alone. Home has its own swipes
  * (SwipeToChat, SwipeLook).
  * Where the target has a `panel` the page moves instead of the pill (owner 2026-12-05): `slide="beside"` brings the next
- * tab in next to the content, `slide="under"` slides the page off what it came from. Other pages can have it the same way.
+ * tab or main page in next to this one, `slide="under"` slides the page off what it came from (going back). Every target
+ * in the app has a panel since 2026-12-05; the pill is left for a target without one, and for a tab row scrolled out of sight.
  */
 export function PageSwipe({ prev, next, inside, slide: how, onFollow }: Sides & {
   inside?: Sides & { selector: string };
@@ -109,20 +124,22 @@ export function PageSwipe({ prev, next, inside, slide: how, onFollow }: Sides & 
     const width = window.innerWidth;
     const far = slide.phase === 'leave' ? width : slide.phase === 'back' ? 0 : Math.min(width, pull.far);
     for (const el of slide.els) {
+      const property = slide.fade ? 'opacity' : 'transform';
       Object.assign(el.style, {
-        transition: slide.phase === 'drag' ? 'none' : `transform ${SLIDE_MS}ms ease-out`,
-        transform: `translateX(${pull.side === 'prev' ? far : -far}px)`,
+        transition: slide.phase === 'drag' ? 'none' : `${property} ${SLIDE_MS}ms ease-out`,
+        // Reduced motion: it fades as far as the finger went, and stays where it is
+        ...(slide.fade ? { opacity: String(1 - far / width) } : { transform: `translateX(${pull.side === 'prev' ? far : -far}px)` }),
       });
       // Over the panel it slides off
-      if (how === 'under') Object.assign(el.style, { position: 'relative', zIndex: '1' });
+      if (slide.how === 'under') Object.assign(el.style, { position: 'relative', zIndex: '1' });
     }
     onFollow?.({ side: pull.side, share: far / width, settling: slide.phase !== 'drag' });
-  }, [pull, slide, how, onFollow]);
+  }, [pull, slide, onFollow]);
   // Back in place, or the page is gone
   useLayoutEffect(() => {
     if (!els) return;
     return () => {
-      for (const el of els) Object.assign(el.style, { transition: '', transform: '', position: '', zIndex: '' });
+      for (const el of els) Object.assign(el.style, { transition: '', transform: '', opacity: '', position: '', zIndex: '' });
       onFollow?.(null);
     };
   }, [els, onFollow]);
@@ -185,7 +202,9 @@ export function PageSwipe({ prev, next, inside, slide: how, onFollow }: Sides & 
         if (start.row && start.row[side === 'prev' ? 'left' : 'right'] > 2) return drop();
         start.side = side;
         start.to = to;
-        if (how && 'panel' in to) start.slide = startSlide(how) ?? undefined;
+        const mode = to.slide ?? how;
+        // Another page by its address (หน้าหลัก from the first tab, แลกของรางวัล) moves the whole page, a tab only what is under its row
+        if (mode && 'panel' in to) start.slide = startSlide(mode, 'href' in to) ?? undefined;
       }
       setPull({ to: start.to!, side: start.side, far: Math.max(0, start.side === 'prev' ? dx : -dx), slide: start.slide });
     };
@@ -199,9 +218,22 @@ export function PageSwipe({ prev, next, inside, slide: how, onFollow }: Sides & 
       if (s.slide) {
         start = null;
         leaving.current = true;
+        const side = s.side!;
+        const part = s.part ?? null;
         // Not tied to this page being drawn: a loading screen may give way to the real page in the middle of the slide
-        if ('go' in to) setTimeout(() => startGoing(to.go), SLIDE_MS);
-        return setPull({ to, side: s.side!, far, slide: { ...s.slide, phase: 'leave' } });
+        setTimeout(() => {
+          if (!('go' in to)) {
+            noteOpening(to.href);
+            return startGoing(() => router.push(to.href));
+          }
+          if (!to.stay) return startGoing(to.go);
+          // A tab or a view of this page: it changes, then comes back into place from the side it was pulled from
+          to.go();
+          leaving.current = false;
+          setPull(null);
+          land(part ?? document.querySelector('main'), side);
+        }, SLIDE_MS);
+        return setPull({ to, side, far, slide: { ...s.slide, phase: 'leave' } });
       }
       drop();
       if ('go' in to) {
@@ -211,6 +243,8 @@ export function PageSwipe({ prev, next, inside, slide: how, onFollow }: Sides & 
       landing = { side: s.side!, at: Date.now() };
       // The pill stays until the page is there
       setPull({ to, side: s.side!, far: SWIPE_AT + 1 });
+      // So the page there can swipe back the same way (BackSwipe)
+      noteOpening(to.href);
       startGoing(() => {
         router.push(to.href);
         setPull(null);
@@ -233,11 +267,12 @@ export function PageSwipe({ prev, next, inside, slide: how, onFollow }: Sides & 
   const pill = <SwipePill label={pull.to.label} Icon={isPrev ? ArrowLeft : ArrowRight} side={isPrev ? 'left' : 'right'} far={pull.far} going={going} />;
   if (!slide) return pill;
   const panel = 'panel' in pull.to ? pull.to.panel : null;
-  const far = phase === 'leave' ? '100vw' : phase === 'back' ? '0px' : `${pull.far}px`;
+  // Reduced motion: nothing slides in, the page fades over plain white
+  const far = slide.fade ? '0px' : phase === 'leave' ? '100vw' : phase === 'back' ? '0px' : `${pull.far}px`;
   const ease = phase === 'drag' ? '' : 'transition-transform duration-200 ease-out';
   // In the body: <main> moves, and what is fixed inside it would move along
   return createPortal(
-    how === 'under' ? (
+    slide.how === 'under' ? (
       <>
         <div aria-hidden="true" className="fixed inset-0 z-0 overflow-hidden bg-slate-50 pointer-events-none">
           {panel && (

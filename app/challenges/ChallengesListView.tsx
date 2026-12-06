@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { PageSwipe, SWIPE_HOME } from '@/components/PageSwipe';
+import { skeletonFor } from '@/components/PageSkeletons';
 import { useRouter } from 'next/navigation';
 import { ChevronRight, Plus, Search, Zap } from 'lucide-react';
 import { useAuth } from '@/lib/useAuth';
@@ -451,7 +452,7 @@ export default function ChallengesDiscoveryPage({ initialQuests, initialQuery = 
 
       {/* Mobile Bottom Navigation */}
       <MobileNav activeTab={activeTab} setActiveTab={setActiveTab} />
-      <PageSwipe prev={SWIPE_HOME} next={{ label: 'แลกของรางวัล', href: '/rewards' }} />
+      <PageSwipe prev={SWIPE_HOME} next={{ label: 'แลกของรางวัล', href: '/rewards', panel: skeletonFor('/rewards'), slide: 'beside' }} />
 
       {/* A member proposes a challenge */}
       <CreateEventModal
