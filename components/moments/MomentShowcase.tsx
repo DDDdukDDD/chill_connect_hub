@@ -8,6 +8,8 @@ import type { FeedItem } from '@/lib/moments/service';
 import { nameInitial } from '@/lib/displayName';
 import { ClipPlayer } from '@/components/moments/ClipPlayer';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
+import { BackButton, useBackSwipe } from '@/components/BackSwipe';
+import { PageSwipe } from '@/components/PageSwipe';
 import { call } from '@/components/home/HomeMomentFeed';
 import { MOMENT_TARGETS, isMomentTarget, momentImageSrc, momentTitle, type MomentTargetKey } from '@/components/moments/momentTargets';
 import { saveShowcase, takeShowcase } from '@/components/moments/momentsReturn';
@@ -346,6 +348,8 @@ const listUrl = (chip: Chip, place: ShowcasePlace | null, page: number, cursor?:
  * of moment posts. Posting happens on Home; a card opens the moment's own page.
  */
 export function MomentShowcase({ initialMoments, initialHasMore, initialCursor, initialChip, place, signedIn, total, tags }: MomentShowcaseProps) {
+  // A tag's or a place's moments go back to what opened them; /moments itself is a main page
+  const back = useBackSwipe('/moments', 'ย้อนกลับ').to;
   const [chip, setChip] = useState<Chip>(initialChip);
   const [moments, setMoments] = useState(initialMoments);
   const [page, setPage] = useState(1);
@@ -486,6 +490,12 @@ export function MomentShowcase({ initialMoments, initialHasMore, initialCursor, 
         return (
         <main className="flex-1 pb-28 xl:pb-16">
           <WhenSignedIn isLoggedIn={isLoggedIn} run={refreshHearts} />
+          {/* A tag's or a place's moments: the way out besides the swipe (owner 2026-12-05) */}
+          {place && (
+            <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-1 xl:hidden">
+              <BackButton to={back} />
+            </div>
+          )}
           {slim ? (
             <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -597,6 +607,8 @@ export function MomentShowcase({ initialMoments, initialHasMore, initialCursor, 
             )}
             {!hasMore && moments.length > PAGE_SIZE && <p className="py-8 text-center text-[13px] font-medium text-slate-500">ดูครบทุกโมเมนต์แล้ว</p>}
           </div>
+          {/* A tag's or a place's moments: back to the page that opened them (owner 2026-12-05). /moments itself is a main page */}
+          {place && <PageSwipe slide="under" prev={back} />}
         </main>
         );
       }}

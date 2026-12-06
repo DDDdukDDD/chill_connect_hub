@@ -79,11 +79,19 @@ export function SwipeBack({ onBack, className = '', children }: { onBack: () => 
     };
   }, []);
 
+  // Reduced motion asked for: the room fades as far as the finger went instead of moving (as PageSwipe does).
+  // Only read while a finger is down or it is leaving, so the server's HTML and the first render agree
+  const fade = (leaving || !!drag) && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const width = typeof window === 'undefined' ? 1 : window.innerWidth;
   return (
     <div
       ref={box}
-      style={leaving ? { transform: 'translateX(100%)' } : drag ? { transform: `translateX(${drag}px)` } : undefined}
-      className={`${className} touch-pan-y touch-pinch-zoom ${drag === null ? 'transition-transform duration-200 ease-out' : 'shadow-2xl'} ${leaving ? 'pointer-events-none' : ''}`}
+      style={
+        fade
+          ? { opacity: leaving ? 0 : 1 - (drag ?? 0) / width }
+          : leaving ? { transform: 'translateX(100%)' } : drag ? { transform: `translateX(${drag}px)` } : undefined
+      }
+      className={`${className} touch-pan-y touch-pinch-zoom ${drag === null ? 'transition-[transform,opacity] duration-200 ease-out' : 'shadow-2xl'} ${leaving ? 'pointer-events-none' : ''}`}
     >
       {children}
     </div>

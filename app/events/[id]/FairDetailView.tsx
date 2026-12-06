@@ -5,6 +5,7 @@ import { PhotoViewer } from '@/components/PhotoViewer';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useOutboundTracking } from '@/lib/social/trackClient';
+import { shareFailedMessage, shareLink } from '@/lib/sharePage';
 import { useParams, useRouter } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
@@ -317,22 +318,12 @@ export default function FairDetailPage({
       text: `ชวนไปอีเวนต์นี้: ${eventData.title} (${formatEventDateRange(eventData)} @ ${eventData.location})`,
       url: url };
 
-    if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
-      try {
-        await navigator.share(shareData);
-        showToast('แชร์งานเรียบร้อย');
-        return;
-      } catch {}
-    }
-
-    try {
-      await navigator.clipboard.writeText(url);
+    const outcome = await shareLink(shareData);
+    if (outcome === 'copied') {
       setIsCopied(true);
-      showToast('คัดลอกลิงก์อีเวนต์เรียบร้อย');
+      showToast('คัดลอกลิงก์อีเวนต์แล้ว ส่งให้เพื่อนได้เลย');
       setTimeout(() => setIsCopied(false), 2500);
-    } catch {
-      showToast('คัดลอกลิงก์เรียบร้อย');
-    }
+    } else if (outcome === 'failed') showToast(shareFailedMessage(url));
   };
 
   const handleSaveToCalendar = () => {
@@ -666,7 +657,7 @@ export default function FairDetailPage({
             </>
           }
           // No reminder to promise once the งาน has begun
-          note={!isEnded && !isFav ? (isOngoing ? 'บันทึกไว้ กลับมาเปิดดูได้ตลอดช่วงงาน' : 'บันทึกไว้ แล้วเราจะเตือนก่อนวันงาน') : undefined}
+          note={!isEnded && !isFav ? (isOngoing ? 'บันทึกไว้ กลับมาเปิดดูได้ตลอดช่วงงาน' : 'บันทึกไว้ เปิดดูอีกครั้งได้ในมายฮับ') : undefined}
         />
 
         {ticketCheck && !isEnded && (

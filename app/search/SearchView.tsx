@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Play } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
+import { BackButton, useBackSwipe } from '@/components/BackSwipe';
+import { PageSwipe } from '@/components/PageSwipe';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
 import { Toast } from '@/components/Toast';
 import ImgOr from '@/components/ImgOr';
@@ -31,6 +33,7 @@ const isHitKind = (kind: SearchKind): kind is HitKind => kind === 'spots' || kin
 export default function SearchView({ q, tab, result }: { q: string; tab: SearchKind | 'all'; result: SearchResult | null }) {
   const router = useRouter();
   const { isLoggedIn, isAuthReady, handleSetIsLoggedIn } = useAuth();
+  const back = useBackSwipe('/', 'ย้อนกลับ').to;
   // No bottom-bar tab is /search, so none lights up
   const [activeNavTab, setActiveNavTab] = useState('search');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -153,6 +156,8 @@ export default function SearchView({ q, tab, result }: { q: string; tab: SearchK
       />
 
       <main className="flex-1 w-full max-w-3xl mx-auto sm:px-6 pt-4 sm:pt-6 pb-28 xl:pb-12">
+        {/* The way out besides the swipe; computers have the browser's own (owner 2026-12-05) */}
+        <BackButton to={back} className="xl:hidden px-4 sm:px-0 mb-1" />
         <div className="px-4 sm:px-0 md:hidden mb-3">{field('search-phone', 'w-full')}</div>
         <h1 className="px-4 sm:px-0 text-xl sm:text-2xl font-bold text-slate-900">{q ? <>ผลการค้นหา “{q}”</> : 'ค้นหา'}</h1>
 
@@ -222,6 +227,8 @@ export default function SearchView({ q, tab, result }: { q: string; tab: SearchK
         }}
       />
       <MobileNav activeTab={activeNavTab} setActiveTab={setActiveNavTab} />
+      {/* Back to the page the search was made from (owner 2026-12-05) */}
+      <PageSwipe slide="under" prev={back} />
       <Toast message={toast} />
     </div>
   );

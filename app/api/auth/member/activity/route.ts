@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { MemberAuthError } from '@/lib/members/accounts';
-import { activityOf, forgetCancelled, joinEvent, leaveEvent, markMissed, nightlifeAgeBlock, setSaved } from '@/lib/members/activity';
+import { activityOf, forgetCancelled, joinBlock, joinEvent, leaveEvent, markMissed, setSaved } from '@/lib/members/activity';
 import { db } from '@/lib/db';
 import { canWaitForEmail, removePendingJoin, savePendingJoin } from '@/lib/social/pendingJoins';
 import { sendVerification } from '../verify-email/send';
@@ -57,8 +57,8 @@ export async function POST(request: Request) {
       // Email not confirmed yet (BE-392): the ตี้ waits in My Hub and the link goes out; confirming turns it into a seat
       const target = canWaitForEmail(member) ? await db.findEventById(eventId) : null;
       if (target && target.eventType !== 'public_venue') {
-        const ageBlock = nightlifeAgeBlock(member, target);
-        if (ageBlock) return NextResponse.json({ success: false, status: 'not_allowed', message: ageBlock }, { status: 403 });
+        const block = joinBlock(member, target);
+        if (block) return NextResponse.json({ success: false, status: 'not_allowed', ...block }, { status: 403 });
         await savePendingJoin(member, eventId, date);
         const returnTo = `/community/${encodeURIComponent(eventId)}`;
         const verification = (await isRateLimited(`verify-email:${member.id}`, 5, 60 * 60 * 1000)) ? { sent: false } : await sendVerification(request, member, returnTo);

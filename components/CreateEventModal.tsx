@@ -26,6 +26,7 @@ import { useAuth } from '@/lib/useAuth';
 import { useMemberSession } from '@/lib/useMemberSession';
 import { NIGHTLIFE_CATEGORY, nightlifeAgeMessage } from '@/lib/members/nightlife';
 import { TEE_LIMITS, teeDescription } from '@/lib/teeForm';
+import type { MemberGender } from '@/lib/members/genderRule';
 import { activityActions } from '@/lib/useMyActivity';
 import { DialogShell, dialogButton } from './auth/DialogShell';
 import { OrganizerGateDialog } from './auth/OrganizerGateDialog';
@@ -214,8 +215,8 @@ export type Form = ReturnType<typeof initialForm>;
 type Errors = Partial<Record<keyof Form, string>>;
 
 /** What must be filled in on each step; the server checks again */
-function validate(type: CreationEntityType, step: number, f: Form, minDate: string, maxDate: string, publishesNow = false, birthYear?: number, daysBeforeFair: number = FAIR_LIMITS.daysBefore): Errors {
-  if (type === 'community') return teeStepErrors(step, f, minDate, maxDate, publishesNow, birthYear);
+function validate(type: CreationEntityType, step: number, f: Form, minDate: string, maxDate: string, publishesNow = false, host?: { birthYear?: number; gender?: MemberGender } | null, daysBeforeFair: number = FAIR_LIMITS.daysBefore): Errors {
+  if (type === 'community') return teeStepErrors(step, f, minDate, maxDate, publishesNow, host);
   if (type === 'spot') return spotStepErrors(step, f);
   return type === 'fair' ? fairStepErrors(step, f, isoDay(0), daysBeforeFair) : questStepErrors(step, f, isoDay(0));
 }
@@ -361,7 +362,7 @@ function CreateDialog({ onClose, initialType, kinds, initialCategory, initialLoc
 
   const goNext = () => {
     if (!type) return;
-    const found = validate(type, step, form, minDate, maxDate, publishesNow, member?.birthYear, adminMode ? 0 : undefined);
+    const found = validate(type, step, form, minDate, maxDate, publishesNow, adminMode ? null : { birthYear: member?.birthYear, gender: member?.gender }, adminMode ? 0 : undefined);
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       requestAnimationFrame(() => bodyRef.current?.querySelector('[data-field-error]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));

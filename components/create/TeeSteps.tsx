@@ -294,7 +294,7 @@ export function TeeStory({ form, patch, errors }: TeeStepProps) {
         </Field>
       )}
 
-      <details open={Boolean(form.takeaway || form.goodFor || form.knowBefore || errors.takeaway || errors.goodFor || errors.knowBefore) || undefined} className="group rounded-2xl border border-slate-200">
+      <details open={Boolean(form.takeaway || form.goodFor || form.knowBefore || errors.takeaway || errors.goodFor || errors.knowBefore || errors.targetGender || form.targetGender !== 'all') || undefined} className="group rounded-2xl border border-slate-200">
         <summary className="flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
           <span>
             <span className="block text-sm font-bold text-slate-900">เล่าเพิ่มให้น่าไปขึ้นอีก</span>
@@ -306,7 +306,7 @@ export function TeeStory({ form, patch, errors }: TeeStepProps) {
           {extra('takeaway', 'มาแล้วจะได้อะไรกลับไป', 'เช่น เพื่อนที่นัดกันต่อได้ทุกสัปดาห์')}
           {extra('goodFor', 'ใครน่าจะชอบ', 'เช่น คนที่อยากเริ่มแต่ไม่มีเพื่อนไปด้วย', 'บรรทัดละ 1 ข้อ')}
           {extra('knowBefore', 'ข้อควรรู้ก่อนมา', 'เช่น ถ้าฝนตกหนักจะแจ้งเลื่อนในแชตกลุ่ม')}
-          <Field label="เปิดรับ">
+          <Field label="เปิดรับ" error={errors.targetGender} hint={form.targetGender !== 'all' ? 'ระบบให้เข้าร่วมได้เฉพาะสมาชิกเพศนี้' : undefined}>
             <Segmented label="เปิดรับ" value={form.targetGender} onChange={(targetGender) => patch({ targetGender })} options={[{ id: 'all', label: 'ทุกเพศ' }, { id: 'female_only', label: 'ผู้หญิง' }, { id: 'male_only', label: 'ผู้ชาย' }]} />
           </Field>
           <Field label="ช่วงอายุ">

@@ -257,7 +257,7 @@ export function MeetupTile({
     </>
   );
   return target ? (
-    <Link href={target} className={`group block ${className}`}>
+    <Link href={target} prefetch={false} className={`group block ${className}`}>
       {body}
     </Link>
   ) : (

@@ -7,11 +7,14 @@ import { X, ShieldCheck, AlertTriangle, CheckCircle2, Lock, PhoneCall, Users, Ma
 interface SafetyGuidelinesModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** The footer button: read and accepted. Closing (X, Escape, outside) never accepts (FLOW_REVIEW 6.2) */
+  onAccept?: () => void;
 }
 
 export const SafetyGuidelinesModal: React.FC<SafetyGuidelinesModalProps> = ({
   isOpen,
   onClose,
+  onAccept,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogBehavior(panelRef, onClose, { active: isOpen, focusField: false });
@@ -123,7 +126,7 @@ export const SafetyGuidelinesModal: React.FC<SafetyGuidelinesModalProps> = ({
         <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
           <button
             type="button"
-            onClick={onClose}
+            onClick={onAccept ?? onClose}
             className="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-white px-7 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-sm active:scale-95 cursor-pointer"
           >
             ข้าพเจ้ารับทราบและยอมรับข้อกำหนด

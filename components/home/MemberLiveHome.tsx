@@ -349,7 +349,7 @@ function PlanRow({ event, countdown, hostedIds, savedIds, fairWhen }: MemberLive
 
   return (
     <li>
-      <Link href={eventHref(event)} className="group flex items-center gap-3 min-w-0">
+      <Link href={eventHref(event)} prefetch={false} className="group flex items-center gap-3 min-w-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={event.image || FALLBACK_IMAGE} alt="" className="w-14 h-14 shrink-0 rounded-xl object-cover bg-slate-100" />
         <span className="min-w-0 flex-1">
@@ -537,7 +537,7 @@ function useWideScreen() {
 function InvitePost({ event, reason }: { event: EventItem; reason?: string }) {
   const left = seatsLeft(event);
   return (
-    <article aria-label={`${event.hostName} ชวนไป ${event.title}`}>
+    <article aria-label={`ตี้ที่น่าจะชอบ: ${event.title} จัดโดย ${event.hostName}`}>
       <div className="flex items-center gap-3">
         {event.hostAvatar ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -547,13 +547,13 @@ function InvitePost({ event, reason }: { event: EventItem; reason?: string }) {
         )}
         <div className="min-w-0">
           <p className="text-sm text-slate-900 truncate">
-            <span className="font-semibold">{event.hostName}</span> ชวนไปด้วยกัน
+            {/* The app suggests this ตี้; its host did not invite this member, so it does not say so (FLOW_REVIEW 4.1) */}
           </p>
           {reason && <p className="text-xs text-slate-500 truncate">{reason}</p>}
         </div>
       </div>
       <div className="mt-3 rounded-3xl overflow-hidden border border-slate-200">
-        <Link href={eventHref(event)} className="block relative aspect-[4/3] bg-slate-100">
+        <Link href={eventHref(event)} prefetch={false} className="block relative aspect-[4/3] bg-slate-100">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={event.image || FALLBACK_IMAGE} alt="" className="absolute inset-0 w-full h-full object-cover" />
           <span className="absolute left-3 top-3 rounded-full bg-white/95 backdrop-blur h-7 px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
@@ -563,14 +563,14 @@ function InvitePost({ event, reason }: { event: EventItem; reason?: string }) {
         </Link>
         <div className="p-4">
           <p className="text-xs font-semibold text-[#C2410C]">{dayLine(event)}</p>
-          <Link href={eventHref(event)} className="mt-0.5 block text-base font-bold text-slate-900 leading-snug hover:underline">{event.title}</Link>
+          <Link href={eventHref(event)} prefetch={false} className="mt-0.5 block text-base font-bold text-slate-900 leading-snug hover:underline">{event.title}</Link>
           <div className="mt-3 flex items-center gap-2">
             <SeatDots event={event} />
             <span className="text-xs text-slate-600 tabular-nums">{left > 0 ? `เหลือ ${left} ที่` : 'เต็มแล้ว'}</span>
           </div>
-          {/* Joining asks for the safety checks on the meetup page, so the button opens it */}
-          <Link href={eventHref(event)} className="mt-4 flex items-center justify-center h-10 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors">
-            ขอไปด้วย
+          {/* Joining asks for the safety checks on the meetup page, so the button opens it and says so */}
+          <Link href={eventHref(event)} prefetch={false} className="mt-4 flex items-center justify-center h-10 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors">
+            ดูตี้นี้
           </Link>
         </div>
       </div>
@@ -606,7 +606,7 @@ function FirstPicks({ meetups, likedCategories, xp }: MemberLiveHomeProps) {
       )}
       <div className="mt-3 flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
         {picks.map((event) => (
-          <Link key={event.id} href={eventHref(event)} className="group relative w-[150px] sm:w-auto sm:flex-1 shrink-0 aspect-[4/5] rounded-3xl overflow-hidden bg-slate-100">
+          <Link key={event.id} href={eventHref(event)} prefetch={false} className="group relative w-[150px] sm:w-auto sm:flex-1 shrink-0 aspect-[4/5] rounded-3xl overflow-hidden bg-slate-100">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={event.image || FALLBACK_IMAGE} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]" />
             <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" aria-hidden="true" />
@@ -714,7 +714,7 @@ function ItemsBlock({ title, href, items, dot, layout }: { title: string; href: 
         <ul className="space-y-5">
           {items.slice(0, 3).map((item) => (
             <li key={item.key}>
-              <Link href={item.href} className="group flex items-start gap-3 min-w-0">
+              <Link href={item.href} prefetch={false} className="group flex items-start gap-3 min-w-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={item.image || FALLBACK_IMAGE} alt="" className="w-14 h-14 shrink-0 rounded-xl object-cover bg-slate-100" />
                 <span className="min-w-0 flex-1">
@@ -729,7 +729,7 @@ function ItemsBlock({ title, href, items, dot, layout }: { title: string; href: 
       ) : (
         <div className="flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 sm:-mx-6 sm:px-6">
           {items.slice(0, 6).map((item) => (
-            <Link key={item.key} href={item.href} className="group w-[200px] shrink-0 space-y-1.5">
+            <Link key={item.key} href={item.href} prefetch={false} className="group w-[200px] shrink-0 space-y-1.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={item.image || FALLBACK_IMAGE} alt="" className="w-full aspect-[4/3] rounded-2xl object-cover bg-slate-100" />
               {item.kicker && <Kicker dot={dot}>{item.kicker}</Kicker>}

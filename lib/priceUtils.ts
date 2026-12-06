@@ -40,12 +40,13 @@ function cleanTierLabel(label?: string): string | undefined {
 }
 
 /**
- * Checks if a price string represents a free event
+ * Checks if a price string represents a free event. A missing price is not free: it is unknown (FLOW_REVIEW 6.1;
+ * owner 2026-10-28: never "free" unless the source says so)
  */
 export function isPriceFree(rawPrice?: string | null): boolean {
-  if (!rawPrice) return true;
+  if (!rawPrice?.trim()) return false;
   const clean = rawPrice.trim();
-  if (clean === '' || clean.startsWith('ฟรี') || clean.startsWith('เข้าฟรี') || clean.startsWith('เข้าร่วมฟรี')) {
+  if (clean.startsWith('ฟรี') || clean.startsWith('เข้าฟรี') || clean.startsWith('เข้าร่วมฟรี')) {
     // If it contains free and no standalone high price numbers, treat as free
     return !/\b[1-9]\d{2,}\b/.test(clean.replace(/\([^)]*\)/g, ''));
   }

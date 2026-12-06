@@ -132,9 +132,10 @@ export const activityActions = {
   /** `date` (YYYY-MM-DD) picks one date of a recurring ตี้; the result's event is that date's own event */
   /** `status: 'pending'`: the email is not confirmed yet, so the ตี้ waits in My Hub and the link was sent (`devVerifyUrl` locally) */
   /** `invite`: the ตี้ invitation link the member came through, so the friend who asked hears they signed up */
-  join: async (eventId: string, date?: string, invite?: string): Promise<{ ok: boolean; message: string; status?: string; event?: EventItem; devVerifyUrl?: string }> => {
+  join: async (eventId: string, date?: string, invite?: string): Promise<{ ok: boolean; message: string; status?: string; event?: EventItem; devVerifyUrl?: string; needsGender?: boolean }> => {
     const res = await post({ action: 'join', eventId, ...(date ? { date } : {}), ...(invite ? { invite } : {}) });
-    if (!res.ok) return { ok: false, message: res.json?.message || (res.status === 401 ? 'กรุณาเข้าสู่ระบบก่อน' : 'เข้าร่วมไม่สำเร็จ ลองอีกครั้งนะ'), status: res.json?.status };
+    // needsGender: a ตี้ for one gender, and the member has not said theirs (lib/members/genderRule.ts): ask, then join again
+    if (!res.ok) return { ok: false, message: res.json?.message || (res.status === 401 ? 'กรุณาเข้าสู่ระบบก่อน' : 'เข้าร่วมไม่สำเร็จ ลองอีกครั้งนะ'), status: res.json?.status, needsGender: res.json?.needsGender === true };
     await activityActions.refresh();
     // A notice now has a reason to arrive (ตี้ changes, chat), so suggest the home screen (lib/installOffer.ts)
     offerInstall('join');

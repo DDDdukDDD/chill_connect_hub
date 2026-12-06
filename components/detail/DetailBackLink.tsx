@@ -1,16 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { PageSwipe } from '@/components/PageSwipe';
-import { TilesSkeleton } from '@/components/discover/DiscoverSkeleton';
-import { openedFrom } from '@/lib/backFromHome';
+import { useBackSwipe } from '@/components/BackSwipe';
 
 /** Pages the link names when the reader came from them; the section's own list keeps the label it was given */
 const BACK_TO: Record<string, string> = { '/': 'กลับหน้าหลัก', '/this-week': 'กลับสัปดาห์นี้' };
-const TILE_LISTS = ['/this-week', '/community', '/events', '/spots'];
 
 /**
  * The back link at the top of a detail page: to the section's list, or to หน้าหลัก or สัปดาห์นี้ when the page was opened
@@ -19,19 +17,12 @@ const TILE_LISTS = ['/this-week', '/community', '/events', '/spots'];
  * A finger to the right slides the page away and goes back too, to whatever page opened this one (owner 2026-12-05).
  */
 export function DetailBackLink({ href, label }: { href: string; label: string }) {
-  const pathname = usePathname();
   const router = useRouter();
-  const [from, setFrom] = useState<string | null>(null);
-  useEffect(() => {
-    // Read once the page is in the browser; the note lives in this tab's storage
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFrom(openedFrom(pathname));
-  }, [pathname]);
+  const { to, from } = useBackSwipe(href, label);
   const named = from === null ? undefined : BACK_TO[from];
-  const goBack = () => (from !== null && window.history.length > 1 ? router.back() : router.push(href));
   return (
     <>
-      <PageSwipe slide="under" prev={{ label: named ?? label, go: goBack, panel: TILE_LISTS.includes(from ?? href) ? <TilesSkeleton dated={from === '/this-week'} /> : null }} />
+      <PageSwipe slide="under" prev={{ ...to, label: named ?? label }} />
       <Link
         href={named ? from! : href}
         onClick={(event) => {

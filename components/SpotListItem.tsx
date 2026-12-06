@@ -5,7 +5,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Bookmark, Star, MapPin, Clock, ArrowRight } from 'lucide-react';
 import { LifestyleSpotItem } from '@/data/spotsData';
-import { formatSpotBadgePrice } from '@/components/SpotCard';
+import { formatSpotBadgePrice, hasSpotPrice } from '@/components/SpotCard';
 import { cardTag } from '@/lib/spotAudienceTags';
 import { motion } from 'framer-motion';
 
@@ -42,6 +42,7 @@ export const SpotListItem: React.FC<SpotListItemProps> = ({
     >
       <Link
         href={`/spots/${encodeURIComponent(spot.id)}`}
+        prefetch={false}
         onClick={() => {
           if (typeof window !== 'undefined') {
             try {
@@ -152,15 +153,17 @@ export const SpotListItem: React.FC<SpotListItemProps> = ({
         {/* Right Column: Price & Bookmark CTA */}
         <div className="shrink-0 flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 sm:gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 sm:pl-4 sm:border-l sm:border-slate-100/80 min-w-[130px]">
           {/* Price Badge */}
-          <span
-            className={`text-xs font-bold px-2.5 py-1 rounded-lg shrink-0 ${
-              spot.price.includes('ฟรี')
-                ? 'bg-emerald-50 text-emerald-800'
-                : 'bg-slate-100 text-slate-800'
-            }`}
-          >
-            {formatSpotBadgePrice(spot.price)}
-          </span>
+          {hasSpotPrice(spot.price) && (
+            <span
+              className={`text-xs font-bold px-2.5 py-1 rounded-lg shrink-0 ${
+                spot.price.includes('ฟรี')
+                  ? 'bg-emerald-50 text-emerald-800'
+                  : 'bg-slate-100 text-slate-800'
+              }`}
+            >
+              {formatSpotBadgePrice(spot.price)}
+            </span>
+          )}
 
           {/* Desktop Bookmark & Link */}
           <div className="hidden sm:flex items-center gap-2">

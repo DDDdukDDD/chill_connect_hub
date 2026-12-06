@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { burnPasswordCheck, hashPassword, verifyPasswordHash } from '../passwordHash';
 import { NEW_MEMBER_NAME, nameKey, reservedNameProblem, tidyDisplayName } from '../displayName';
 import { memberRepository } from './index';
-import { MIN_MEMBER_AGE, cleanPreferences, newConsent } from './preferences';
+import { MIN_MEMBER_AGE, PreferencesError, cleanPreferences, newConsent } from './preferences';
 import { refreshMemberStatus } from './session';
 import { isDisposableEmail } from './trust';
 import type { LoginMethod, Member, OAuthProvider } from './types';
@@ -287,9 +287,23 @@ export async function resetPasswordWithToken(tokenInput: unknown, password: unkn
   return markLogin(updated, 'email');
 }
 
+/**
+ * Gives the member's gender when they had not (asked when joining a ตี้ for one gender, FLOW_REVIEW 9.1). Only once:
+ * a gender already given is not changed here. Does not mark onboarding as done.
+ */
+export async function setGenderOnce(member: Member, gender: unknown): Promise<Member> {
+  if (member.preferences?.gender) throw new PreferencesError('บอกเพศไว้แล้ว');
+  const base = member.preferences ?? cleanPreferences({});
+  const cleaned = cleanPreferences({ ...base, gender });
+  if (!cleaned.gender) throw new PreferencesError('เลือกเพศก่อนนะ');
+  return memberRepository.update(member.id, { preferences: { ...base, gender: cleaned.gender, updatedAt: cleaned.updatedAt } });
+}
+
 /** Saves onboarding answers; the first save marks the member as onboarded */
 export async function savePreferences(member: Member, input: unknown): Promise<Member> {
-  const preferences = cleanPreferences(input);
+  const cleaned = cleanPreferences(input);
+  // A gender once given stays: ตี้ for one gender rely on it (lib/members/genderRule.ts, FLOW_REVIEW 9.1)
+  const preferences = member.preferences?.gender ? { ...cleaned, gender: member.preferences.gender } : cleaned;
   return memberRepository.update(member.id, { preferences, onboardedAt: member.onboardedAt ?? preferences.updatedAt });
 }
 

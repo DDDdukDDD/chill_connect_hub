@@ -65,6 +65,7 @@ Filters in one section never affect another section.
 - **Allowed on:** cards, category chips and rails, badges, icons inside a card, and section headings of that pillar.
 - **Never on:** action buttons, links, or screens that belong to no pillar (login, onboarding, account, dialogs shared across pillars).
 - **One exception (owner, 2026-10-19):** the create button at the top of a pillar page (ตั้งตี้เอง, เพิ่มอีเวนต์, แนะนำที่ใหม่, เสนอชาเลนจ์) is filled with its pillar colour, flat (no gradient), white text: meetups `bg-[#F26430] hover:bg-[#E2551F]` (the plain pillar orange, like สมัครฟรี; owner chose it over the darker pillar colour although white on it is 3.2:1), fairs `bg-[#2B527A] hover:bg-[#1F3D5C]`, spots `bg-[#4A7C59] hover:bg-[#2D5A3C]`, challenges `bg-[#7C3AED] hover:bg-[#6D28D9]`. Every other button keeps the rules below.
+- **One more exception (owner, 2026-12-06):** the "ชื่นชม" button on Circles stays pink (`#FFE4E6` / `#BE123C`), as a reaction rather than an action (FLOW_REVIEW 4.5).
 - Forest Green is the Spots color and the logo color. It is **not** a general brand color for buttons.
 
 ### Status colors
@@ -82,6 +83,7 @@ Always pair the color with an icon and text. Never show a state by color alone.
 
 - **Allowed:** a dark transparent overlay on a photo, only to keep text on the photo readable.
 - **Allowed (owner, 2026-11-05):** a fade from white to transparent at the edge of a sideways-scrolling category row, only to show that it scrolls.
+- **Allowed (owner, 2026-12-06):** on the member home, the ring around a Circle, the cover of a Circle that has no photo, and the fade behind "ดูเพิ่มเติม" (FLOW_REVIEW 4.7, 4.8). Nowhere else.
 - **Not allowed:** gradients on buttons, badges, pills, banners or text-box backgrounds. Use a flat color.
 
 ---
@@ -97,7 +99,7 @@ Always pair the color with an icon and text. Never show a state by color alone.
 | Danger | `bg-rose-600 hover:bg-rose-700 text-white` | Only the final confirmation of something that cannot be undone (delete account). Logging out is not a danger action |
 | Disabled | `bg-slate-200 text-slate-400 cursor-not-allowed` | Any level when unavailable |
 
-- One primary button per screen or dialog. **Exception (owner, 2026-11-05):** the round search button in the top bar is blue on every page and does not count, since it belongs to the bar and not to the screen. **Exception (owner, 2026-11-12):** the "แชร์โมเมนต์" button at the top of /moments stays rose (`#E11D48`), in the welcome band and in the members' title row; it is the Moments pillar's own call, so do not switch it to slate.
+- One primary button per screen or dialog. **Exception (owner, 2026-11-05):** the round search button in the top bar is blue on every page and does not count, since it belongs to the bar and not to the screen. **Exception (owner, 2026-11-12):** the "แชร์โมเมนต์" button at the top of /moments stays rose (`#E11D48`), in the welcome band and in the members' title row; it is the Moments pillar's own call, so do not switch it to slate. **Exception (owner, 2026-12-06, temporary):** the round ＋ in the phone bottom bar takes the colour of what it makes: rose `#E11D48` for a moment, blue `#2563EB` for an activity (the กิจกรรม tabs), violet `#7C3AED` for a challenge (`MobileNav.tsx`). It ends with the navigation redesign in `docs/NAV_REDESIGN.md`, which removes the ＋.
 - Shape: `rounded-full` for standalone buttons, `rounded-2xl` inside dense toolbars.
 - A button label stays on one line (`whitespace-nowrap`). If it does not fit at 360px, shorten the label.
 - A button that starts a request shows a spinner and a "กำลัง…" label, and is disabled until the request ends.

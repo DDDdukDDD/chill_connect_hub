@@ -7,6 +7,7 @@ import { ArrowLeft, Footprints, Lock, MapPin, Pencil, Play, Share2, Users } from
 import { useRouter } from 'next/navigation';
 import { TripCardButton, TripComments, TripCommentsLink, TripLikeButton, TripReportButton, TripVideoButton } from '@/components/trips/TripSocial';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
+import { BackSwipe } from '@/components/BackSwipe';
 import { TripPlayer } from '@/components/trips/TripPlayer';
 import { shareTrip } from '@/lib/trips/share';
 import { FollowTripDialog } from '@/components/trips/FollowTripDialog';
@@ -215,6 +216,8 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
           {following && followPlan && (
             <FollowTripDialog trip={fullTrip} plan={followPlan} legId={following.legId} onClose={() => setFollowing(null)} onToast={showToast} />
           )}
+          {/* Back to the profile or My Hub that opened it (owner 2026-12-05) */}
+          <BackSwipe fallback="/" label="ย้อนกลับ" />
         </main>
         );
       }}

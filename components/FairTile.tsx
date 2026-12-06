@@ -103,7 +103,7 @@ export function FairTile({
   const badge = isEnded ? { text: 'จบแล้ว', tone: 'bg-slate-200 text-slate-700' } : price ? { text: price, tone: 'bg-[#2B527A] text-white' } : null;
 
   return (
-    <Link href={`/events/${encodeURIComponent(event.id)}`} className="group block">
+    <Link href={`/events/${encodeURIComponent(event.id)}`} prefetch={false} className="group block">
       <span className="relative block aspect-square overflow-hidden rounded-3xl bg-slate-200 shadow-md">
         {/* A tall poster shows whole over a blurred copy of itself; a plain photo fills the square as on a ตี้ tile */}
         <PosterPhoto src={optimizedImage(event.image, 384)} zoom />

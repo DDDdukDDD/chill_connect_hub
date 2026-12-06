@@ -100,18 +100,10 @@ export function CircleViewer({ items, start, onClose, onSeen, onOpenMoment, onPo
   useCircleSwipe(panelRef, { has: (step) => Boolean(items[index + step]), go, close });
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const nextTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    if (nextTimer.current) clearTimeout(nextTimer.current);
   }, []);
-  // A cheer sent moves on to the next Circle after a beat, so cheering several friends is tap, tap (owner 2026-11-18);
-  // it stays put if the reader moved meanwhile or this was the last one
-  const advanceAfterCheer = (from: number) => {
-    if (from >= items.length - 1) return;
-    if (nextTimer.current) clearTimeout(nextTimer.current);
-    nextTimer.current = setTimeout(() => setIndex((i) => (i === from ? i + 1 : i)), 900);
-  };
+  // A cheer stays on this Circle: the member moves on by themselves (owner 2026-12-06; it used to move on by itself)
   const showToast = (message: string) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast(message);
@@ -127,7 +119,6 @@ export function CircleViewer({ items, start, onClose, onSeen, onOpenMoment, onPo
       if (!json?.success) throw new Error(json?.message || 'ทำรายการไม่สำเร็จ กรุณาลองใหม่');
       setDetails((all) => ({ ...all, [item.id]: json.detail as CircleDetail }));
       if (action !== 'cheer') changed.current = true;
-      else advanceAfterCheer(index);
       showToast(json.message);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'ทำรายการไม่สำเร็จ กรุณาลองใหม่');
