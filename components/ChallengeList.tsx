@@ -42,6 +42,7 @@ function ChallengeRow({ quest, on, isJoined, mine }: RowProps) {
   return (
     <Link
       href={`/challenges/${encodeURIComponent(quest.id)}`}
+      prefetch={false}
       className="group -mx-2 px-2 py-3 rounded-xl flex flex-wrap items-center gap-x-3 gap-y-2 hover:bg-slate-50 transition-colors"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -88,6 +88,7 @@ export const EventGrid: React.FC<EventGridProps> = ({
       >
         <Link
                 href={detailHref}
+                prefetch={false}
                 onClick={() => {
                   if (typeof window !== 'undefined') {
                     try {
@@ -297,6 +298,7 @@ export const EventGrid: React.FC<EventGridProps> = ({
       >
         <Link
           href={detailHref}
+          prefetch={false}
           onClick={() => {
             if (typeof window !== 'undefined') {
               try {
