@@ -20,6 +20,12 @@ Item template:
 
 ---
 
+### BE-536 · The ＋ takes the colour of what it makes (owner 2026-12-06, temporary)
+
+The round ＋ in the phone bottom bar was dark on every page, though it makes something different on each. Until the navigation redesign (`docs/NAV_REDESIGN.md`, parked) removes it, its colour now says what it makes: rose `#E11D48` posts a moment (Home, detail pages, My Hub), blue `#2563EB` creates an activity (the กิจกรรม tabs), violet `#7C3AED` creates a challenge (ชาเลนจ์). The colour changes with a short fade when the page changes. Only `components/MobileNav.tsx` changed; DESIGN_SYSTEM.md records the exception to the "no pillar colour on buttons" rule. Checked by type check and lint only; needs a look on a phone.
+
+---
+
 ### BE-535 · Swipe: back from every secondary page, two kinds of slide, no pill (owner 2026-12-05)
 - **What changed:**
   - **Profiles** (everyone's, mine too): a swipe to the right slides the page away, back to whatever opened it (a post, a chat, a ตี้, the menu, another profile); opened from outside, หน้าหลัก. The tabs lower down slide beside each other as on กิจกรรม; from the first tab the swipe goes back.
