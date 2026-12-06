@@ -19,14 +19,19 @@ const CreateEventModal = dynamic(() => import('./CreateEventModal').then((m) => 
  * (owner 2026-12-05), between the three kinds found there; a challenge is made on ชาเลนจ์. Detail pages and the rest post
  * a moment, as before.
  */
-const ACTIVITY: { type?: CreationEntityType; kinds?: CreationEntityType[]; label: string } = { kinds: ['community', 'fair', 'spot'], label: 'สร้างกิจกรรม' };
+const ACTIVITY: { type?: CreationEntityType; kinds?: CreationEntityType[]; label: string; tone: string } = { kinds: ['community', 'fair', 'spot'], label: 'สร้างกิจกรรม', tone: 'bg-[#2563EB]' };
 const CREATE_ON: Record<string, typeof ACTIVITY> = {
   '/this-week': ACTIVITY,
   '/community': ACTIVITY,
   '/events': ACTIVITY,
   '/spots': ACTIVITY,
-  '/challenges': { type: 'challenge', label: 'สร้างชาเลนจ์' },
+  '/challenges': { type: 'challenge', label: 'สร้างชาเลนจ์', tone: 'bg-[#7C3AED]' },
 };
+/**
+ * ＋ takes the colour of what it makes (owner 2026-12-06, until the navigation redesign in docs/NAV_REDESIGN.md):
+ * a moment rose, an activity blue, a challenge violet. All three keep the white icon above 4.5:1.
+ */
+const MOMENT_TONE = 'bg-[#E11D48]';
 
 interface MobileNavProps {
   activeTab: string;
@@ -130,7 +135,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                 }}
                 aria-label={item.label}
                 title={item.label}
-                className="mx-1 w-10 h-10 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 shrink-0 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-sm active:scale-95 transition-transform select-none cursor-pointer"
+                className={`mx-1 w-10 h-10 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 shrink-0 rounded-full ${compose ? MOMENT_TONE : createHere?.tone ?? MOMENT_TONE} text-white flex items-center justify-center shadow-sm active:scale-95 transition-[transform,background-color] duration-200 select-none cursor-pointer`}
               >
                 <Icon className="w-5 h-5 stroke-[2.5]" aria-hidden="true" />
               </Link>

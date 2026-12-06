@@ -20,6 +20,28 @@ Item template:
 
 ---
 
+### BE-536 · The ＋ takes the colour of what it makes (owner 2026-12-06, temporary)
+
+The round ＋ in the phone bottom bar was dark on every page, though it makes something different on each. Until the navigation redesign (`docs/NAV_REDESIGN.md`, parked) removes it, its colour now says what it makes: rose `#E11D48` posts a moment (Home, detail pages, My Hub), blue `#2563EB` creates an activity (the กิจกรรม tabs), violet `#7C3AED` creates a challenge (ชาเลนจ์). The colour changes with a short fade when the page changes. Only `components/MobileNav.tsx` changed; DESIGN_SYSTEM.md records the exception to the "no pillar colour on buttons" rule. Checked by type check and lint only; needs a look on a phone.
+
+---
+
+### BE-535 · Swipe: back from every secondary page, two kinds of slide, no pill (owner 2026-12-05)
+- **What changed:**
+  - **Profiles** (everyone's, mine too): a swipe to the right slides the page away, back to whatever opened it (a post, a chat, a ตี้, the menu, another profile); opened from outside, หน้าหลัก. The tabs lower down slide beside each other as on กิจกรรม; from the first tab the swipe goes back.
+  - **แลกของรางวัล:** back to what opened it (My Hub, home, a profile, a campaign), ชาเลนจ์ when nothing did. On "คูปองของฉัน" it first goes back to all rewards, as the link at the top does.
+  - **Also swipe back:** a trip, account settings (falls back to my profile), search, a tag's or a place's moments. Not on `/chat` (a row's swipe deletes it) or the trip editors.
+  - **A back button** at the top of profiles, search and a tag's or place's moments, on phones and tablets: a swipe is a shortcut, never the only way out (the iPhone app has no back button of its own).
+  - **Two kinds of slide, no pill (owner's pick):** going back slides the page off what is under it (`slide="under"`); main pages, tabs and ชาเลนจ์ → แลกของรางวัล slide beside each other (`"beside"`). ชาเลนจ์, มายฮับ and the first กิจกรรม tab used to show a pill on the way to หน้าหลัก.
+  - **What comes into sight is the page in grey** (`components/PageSkeletons.tsx`, `skeletonFor(path)`): หน้าหลัก, a profile, มายฮับ, ชาเลนจ์, แลกของรางวัล, the กิจกรรม lists and moments. Before, only the กิจกรรม lists had one; the rest was plain grey.
+  - **Reduced motion** (the phone's setting): the page fades instead of sliding, in `PageSwipe` and the chat room (`SwipeBack`). Home's own swipes (`SwipeLook`, `SwipeToChat`) still slide.
+- **What to do about it:**
+  - Another page swipes back with `<BackSwipe fallback label />`, or `useBackSwipe` + `BackButton` when it needs the button or mixes with tabs (`components/BackSwipe.tsx`, used by `DetailBackLink` too).
+  - A `SwipeTo` can carry its own `slide`, an `href` target can have a `panel`, and `stay: true` is for a `go` that changes this page (a tab, a view) instead of leaving it.
+  - The opened-from notes (`lib/backFromHome.ts`) are keyed by `pageKey`: the path, plus `?id=` on `/profile`. A swipe that goes to a page notes it too (`noteOpening`), so ชาเลนจ์ → แลกของรางวัล → back is a real back.
+  - Tested by type check and page loads only; no finger tests in a browser. Try it on a real iPhone and Android phone before `main`.
+- No migration.
+
 ### BE-534 · กิจกรรม: the page follows the finger, swipe back from a detail page, ＋ asks first (owner 2026-12-05)
 - **What changed:**
   - **The four tabs:** what lies under the tab row moves with the finger and the next tab's grey layout comes in beside it; the ring passes from tab to tab. Scrolled down, the pill still names the tab. Slanted swipes catch, as on Home.
@@ -30,7 +52,7 @@ Item template:
 - **What to do about it:**
   - Another page can slide the same way: give a `PageSwipe` target a `panel` and set `slide` ("beside" for tabs, "under" for back). ชาเลนจ์, มายฮับ and profiles still have the pill only.
   - `useExitNotes` (in `Navbar`) replaces `useHomeExitNote`; `openedFrom(path)` replaces `cameFromHome`.
-  - Tested in Chrome as a phone only. Try it on a real iPhone before `main`.
+  - The owner tried it on a real iPhone on the live site (2026-12-05): tabs, swipe back and the swipe to `/rewards` work.
 - No migration.
 ### BE-533 · The challenge page starts from what you do next; heart counts per page (owner 2026-12-04)
 - **Status (owner 2026-12-05): the new challenge page is undone.** `/challenges`, its cards, `ChallengeList`, the admin preview and the category counts are back as before BE-533; `components/ChallengeRows.tsx`, `questTodo` and `questClosing` are gone. **Kept:** the swipe to `/rewards` and the heart counts. The list below says what was tried; get it from commit 9da0e37 if the owner wants a part back.

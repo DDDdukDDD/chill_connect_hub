@@ -7,6 +7,7 @@ import { AppSettingsCard } from '@/components/AppSettingsCard';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
+import { BackSwipe } from '@/components/BackSwipe';
 import { dialogButton } from '@/components/auth/DialogShell';
 import type { HostApplication, PublicMember } from '@/lib/members/types';
 import { useAuth } from '@/lib/useAuth';
@@ -107,6 +108,8 @@ export function SettingsScreen() {
         )}
       </main>
       <MobileNav activeTab="profile" setActiveTab={() => undefined} />
+      {/* Back to the page that opened it, else my profile (owner 2026-12-05) */}
+      <BackSwipe fallback="/profile" label="โปรไฟล์" />
 
       <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} onLoginSuccess={() => handleSetIsLoggedIn(true)} />
       <LogoutConfirmModal isOpen={isLogoutOpen} onClose={() => setIsLogoutOpen(false)} onConfirmLogout={() => handleSetIsLoggedIn(false)} />

@@ -7,7 +7,9 @@ import { Activity, ArrowLeft, Camera, Check, ChevronRight, Coffee, Copy, Dices, 
 import { useAuth } from '@/lib/useAuth';
 import { Navbar } from '@/components/Navbar';
 import { MobileNav } from '@/components/MobileNav';
+import { useBackSwipe } from '@/components/BackSwipe';
 import { PageSwipe } from '@/components/PageSwipe';
+import { skeletonFor } from '@/components/PageSkeletons';
 import { AuthModal, LogoutConfirmModal } from '@/components/AuthModal';
 import { dialogButton } from '@/components/auth/DialogShell';
 import { RewardShopItem, REWARD_CATEGORIES } from '@/data/rewardsData';
@@ -49,6 +51,7 @@ export default function RewardsView({ campaigns, catalog }: { campaigns: Campaig
   // Staff edit the catalog in the admin console; the page reads it on the server (app/rewards/page.tsx)
   const shopItems = useMemo(() => catalog.filter((item) => !item.hidden), [catalog]);
   const [activeNavTab, setActiveNavTab] = useState('rewards');
+  const back = useBackSwipe('/challenges', 'ชาเลนจ์').to;
   const { isLoggedIn, isAuthReady, userProfile, handleSetIsLoggedIn } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
@@ -405,8 +408,12 @@ export default function RewardsView({ campaigns, catalog }: { campaigns: Campaig
         }}
       />
       <MobileNav activeTab={activeNavTab} setActiveTab={setActiveNavTab} />
-      {/* Back the way the swipe on ชาเลนจ์ came */}
-      <PageSwipe prev={{ label: 'ชาเลนจ์', href: '/challenges' }} />
+      {/* Back to the page that opened it (My Hub, home, a profile, a campaign); ชาเลนจ์, whose swipe to the left leads here,
+          when none did. On my coupons it goes back to all rewards first, as the link at the top does */}
+      <PageSwipe
+        slide="under"
+        prev={viewTab === 'my_vouchers' ? { label: 'ของรางวัลทั้งหมด', go: () => setViewTab('catalog'), panel: skeletonFor('/rewards'), stay: true } : back}
+      />
     </div>
   );
 }
