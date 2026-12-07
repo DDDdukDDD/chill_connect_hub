@@ -600,7 +600,12 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
   const [showAllBadges, setShowAllBadges] = useState(false);
   const [allReviews, setAllReviews] = useState<NonNullable<PublicProfile['hostReviews']>['latest'] | null>(null);
   const [isReviewsOpen, setIsReviewsOpen] = useState(false);
-  const [notice, setNotice] = useState('');
+  // What just happened; a failure is drawn as one, never in the green of a success (FLOW_REVIEW 10.1)
+  const [notice, setNoticeState] = useState<{ text: string; failed?: boolean } | null>(null);
+  const setNotice = (text: string, failed = false) => setNoticeState(text ? { text, failed } : null);
+  const [isFollowBusy, setIsFollowBusy] = useState(false);
+  const [isBlockAsked, setIsBlockAsked] = useState(false);
+  const [isBlockBusy, setIsBlockBusy] = useState(false);
   const [hosted, setHosted] = useState<HostedEvent[]>([]);
   const [previewPublic, setPreviewPublic] = useState(false);
   const [myXp, setMyXp] = useState<number | null>(null);
@@ -758,25 +763,37 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
     if (changed) refresh();
   };
 
-  const toggleFollow = async () => {
-    if (!profile) return;
-    const following = !profile.viewer?.isFollowing;
-    const res = await fetch(`/api/members/${encodeURIComponent(profile.id)}/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: following ? 'follow' : 'unfollow' }) });
-    const json = await res.json().catch(() => null);
-    if (res.ok) {
-      setNotice(following ? `ติดตาม ${profile.displayName} แล้ว ดูโพสต์ได้ที่หน้าโมเมนต์ แท็บ "ติดตาม"` : `เลิกติดตาม ${profile.displayName} แล้ว`);
-      refresh();
-    } else setNotice(json?.message || 'ทำรายการไม่สำเร็จ ลองอีกครั้งนะ');
+  const memberAction = async (id: string, action: 'follow' | 'unfollow' | 'block' | 'unblock'): Promise<string | null> => {
+    try {
+      const res = await fetch(`/api/members/${encodeURIComponent(id)}/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+      const json = await res.json().catch(() => null);
+      return res.ok && json?.success !== false ? null : json?.message || 'ทำรายการไม่สำเร็จ ลองอีกครั้งนะ';
+    } catch {
+      return 'เชื่อมต่อไม่ได้ ลองอีกครั้งนะ';
+    }
   };
 
-  const toggleBlock = async () => {
-    if (!profile) return;
-    const blocking = !profile.viewer?.hasBlocked;
-    const res = await fetch(`/api/members/${encodeURIComponent(profile.id)}/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: blocking ? 'block' : 'unblock' }) });
-    if (res.ok) {
-      setNotice(blocking ? `บล็อก ${profile.displayName} แล้ว คุณจะไม่เห็นโพสต์ของเขาอีก` : `เลิกบล็อก ${profile.displayName} แล้ว`);
-      refresh();
-    }
+  const toggleFollow = async () => {
+    if (!profile || isFollowBusy) return;
+    const following = !profile.viewer?.isFollowing;
+    setIsFollowBusy(true);
+    const failed = await memberAction(profile.id, following ? 'follow' : 'unfollow');
+    setIsFollowBusy(false);
+    if (failed) return setNotice(failed, true);
+    setNotice(following ? `ติดตาม ${profile.displayName} แล้ว ดูโพสต์ได้ที่หน้าโมเมนต์ แท็บ "ติดตาม"` : `เลิกติดตาม ${profile.displayName} แล้ว`);
+    refresh();
+  };
+
+  // Blocking is asked first (a small link beside "รายงาน" is easy to tap by mistake); unblocking is not (FLOW_REVIEW 10.2)
+  const setBlocked = async (blocking: boolean) => {
+    if (!profile || isBlockBusy) return;
+    setIsBlockBusy(true);
+    const failed = await memberAction(profile.id, blocking ? 'block' : 'unblock');
+    setIsBlockBusy(false);
+    setIsBlockAsked(false);
+    if (failed) return setNotice(failed, true);
+    setNotice(blocking ? `บล็อก ${profile.displayName} แล้ว คุณจะไม่เห็นโพสต์ของเขาอีก` : `เลิกบล็อก ${profile.displayName} แล้ว`);
+    refresh();
   };
 
   // Own profile shows every filled field (hidden ones are marked); a public profile shows only visible ones
@@ -897,7 +914,15 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
 
         {state.status === 'ready' && profile && (
           <>
-            {notice && <p role="status" className="mt-4 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold">{notice}</p>}
+            {notice && (
+              <p
+                role={notice.failed ? 'alert' : 'status'}
+                className={`mt-4 p-3 rounded-2xl border text-sm font-bold flex items-start gap-2 ${notice.failed ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
+              >
+                {notice.failed && <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />}
+                {notice.text}
+              </p>
+            )}
 
             {/* Seeing my page as others do: one bar, one way back */}
             {own && previewPublic && (
@@ -1053,9 +1078,12 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
                       <button
                         type="button"
                         onClick={toggleFollow}
+                        disabled={isFollowBusy}
                         aria-pressed={Boolean(profile.viewer?.isFollowing)}
-                        className={`w-full inline-flex items-center justify-center min-h-11 rounded-full text-sm font-bold cursor-pointer whitespace-nowrap ${profile.viewer?.isFollowing ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-sm'}`}
+                        aria-busy={isFollowBusy || undefined}
+                        className={`w-full inline-flex items-center justify-center gap-2 min-h-11 rounded-full text-sm font-bold cursor-pointer whitespace-nowrap disabled:cursor-wait ${profile.viewer?.isFollowing ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-sm'}`}
                       >
+                        {isFollowBusy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                         {profile.viewer?.isFollowing ? 'กำลังติดตาม' : 'ติดตาม'}
                       </button>
                       {chatRoom && (
@@ -1074,7 +1102,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
                       <Flag className="w-4 h-4" aria-hidden="true" />
                       {profile.viewer?.hasReported ? 'รายงานแล้ว' : 'รายงานโปรไฟล์นี้'}
                     </button>
-                    <button type="button" onClick={toggleBlock} className="inline-flex items-center gap-1.5 min-h-10 text-sm font-semibold text-slate-500 hover:text-slate-800 underline-offset-4 hover:underline cursor-pointer">
+                    <button type="button" onClick={() => (profile.viewer?.hasBlocked ? setBlocked(false) : setIsBlockAsked(true))} disabled={isBlockBusy} aria-haspopup={profile.viewer?.hasBlocked ? undefined : 'dialog'} className="inline-flex items-center gap-1.5 min-h-10 text-sm font-semibold text-slate-500 hover:text-slate-800 underline-offset-4 hover:underline cursor-pointer">
                       <Ban className="w-4 h-4" aria-hidden="true" />
                       {profile.viewer?.hasBlocked ? 'เลิกบล็อก' : 'บล็อก'}
                     </button>
@@ -1329,6 +1357,18 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
       {/* Owner only: the invite link (ตั๋วเพื่อนซี้) and friends who signed up with it, opened from the small link */}
       {followList && <FollowListDialog initialTab={followList} onClose={closeFollowList} />}
       {isSwitcherOpen && <AccountSwitcherDialog onClose={() => setIsSwitcherOpen(false)} />}
+
+      {isBlockAsked && profile && (
+        <DialogShell onClose={() => setIsBlockAsked(false)} size="sm" title={`บล็อก ${profile.displayName}?`} subtitle="คุณจะไม่เห็นโพสต์และการแจ้งเตือนจากเขาอีก เลิกบล็อกได้ทุกเมื่อที่หน้านี้">
+          <div className="grid grid-cols-2 gap-3 mt-2">
+            <button type="button" data-autofocus onClick={() => setIsBlockAsked(false)} className={dialogButton.quiet}>ยกเลิก</button>
+            <button type="button" onClick={() => setBlocked(true)} disabled={isBlockBusy} className={dialogButton.secondary}>
+              {isBlockBusy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              บล็อก
+            </button>
+          </div>
+        </DialogShell>
+      )}
 
       {isInviteOpen && (
         <DialogShell onClose={() => setIsInviteOpen(false)} title="ชวนเพื่อนมาไปตี้ด้วยกัน" size="md">

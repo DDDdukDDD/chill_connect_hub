@@ -26,7 +26,8 @@ const STYLE = {
  * The checklist on a challenge the member joined (the "ระหว่าง" phase of a challenge): what counted, what waits for
  * staff, and what was not counted (with the reason, to send another photo). From GET /api/quests/{id}/checklist.
  */
-export function ChallengeChecklist({ questId }: { questId: string }) {
+/** proof: how this challenge counts (describeQuestRule), so the line under the list says this challenge's rule (FLOW_REVIEW 5.1) */
+export function ChallengeChecklist({ questId, proof }: { questId: string; proof?: string }) {
   const [data, setData] = useState<{ items: Item[]; current: number; total: number } | null>(null);
 
   useEffect(() => {
@@ -65,7 +66,7 @@ export function ChallengeChecklist({ questId }: { questId: string }) {
               <span className="flex-1 min-w-0 text-sm">
                 <Link href={item.href} className="font-semibold text-slate-900 hover:underline">{item.title}</Link>
                 <span className={`block text-xs ${s.text}`}>
-                  {new Date(item.at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} · {item.status === 'rejected' ? `ไม่นับ: ${item.note}` : item.note}
+                  {new Date(item.at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} · {item.status === 'rejected' ? (item.note ? `ไม่นับ: ${item.note}` : 'ไม่นับ') : item.note}
                 </span>
               </span>
               {item.status === 'rejected' && (
@@ -83,7 +84,7 @@ export function ChallengeChecklist({ questId }: { questId: string }) {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-slate-600">ตี้นับเมื่อคนจัดยืนยันว่ามา · ที่เที่ยวและอีเวนต์นับเมื่อรูปที่ถ่ายตรงนั้นผ่าน · กด &quot;มาที่นี่แล้ว&quot; อย่างเดียวไม่นับ</p>
+      {proof && <p className="mt-3 text-xs text-slate-600">วิธีนับ: {proof}</p>}
     </section>
   );
 }

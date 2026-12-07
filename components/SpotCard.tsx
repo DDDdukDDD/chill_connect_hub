@@ -9,11 +9,15 @@ import {
 } from 'lucide-react';
 import { LifestyleSpotItem } from '@/data/spotsData';
 
+/** Whether the source says what it costs; an empty or "ไม่ระบุ" price shows no badge, never a guessed "เข้าฟรี" */
+export const hasSpotPrice = (price?: string | null): price is string => Boolean(price?.trim()) && !/ไม่ระบุ|ไม่ทราบ/.test(price!);
+
 /**
  * Formats lengthy spot price details into a clean, compact badge string for card views.
+ * Show it only when hasSpotPrice(price) (FLOW_REVIEW 6.1).
  */
 export function formatSpotBadgePrice(price: string | undefined | null): string {
-  if (!price) return 'เข้าฟรี';
+  if (!hasSpotPrice(price)) return '';
   const clean = price.trim();
 
   // 1. Check if free
@@ -75,6 +79,7 @@ export const SpotCard: React.FC<SpotCardProps> = ({
   return (
     <Link
       href={`/spots/${encodeURIComponent(spot.id)}`}
+      prefetch={false}
       id={`spot-${spot.id}`}
       onClick={() => {
         if (typeof window !== 'undefined') {
@@ -158,15 +163,17 @@ export const SpotCard: React.FC<SpotCardProps> = ({
             >
               {spot.title}
             </h3>
-            <span
-              className={`text-[11px] sm:text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 self-start ${
-                spot.price.includes('ฟรี')
-                  ? 'bg-emerald-50 text-emerald-800'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              {formatSpotBadgePrice(spot.price)}
-            </span>
+            {hasSpotPrice(spot.price) && (
+              <span
+                className={`text-[11px] sm:text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 self-start ${
+                  spot.price.includes('ฟรี')
+                    ? 'bg-emerald-50 text-emerald-800'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {formatSpotBadgePrice(spot.price)}
+              </span>
+            )}
           </div>
 
           {/* Clean Editorial Meta Info */}

@@ -20,6 +20,31 @@ Item template:
 
 ---
 
+### BE-538 · Flow review fixes: the screen says only what is true, ตี้ for one gender are kept by the server (owner 2026-12-06)
+
+- **What changed:** The "ต้องแก้" items of [FLOW_REVIEW.md](FLOW_REVIEW.md), with the owner's answers to its questions:
+  1. **Share** (1.6, 6.4, 7.2): new `lib/sharePage.ts` `shareLink()` for the ตี้, place, อีเวนต์ and challenge pages. Closing the share sheet does nothing more; only a failing sheet falls back to copying, and a failed copy shows the link instead of "คัดลอกแล้ว".
+  2. **Unknown price or hours are not guessed** (6.1). **Shared utility:** `isPriceFree()` (`lib/priceUtils.ts`) now returns false for an empty price; it used to treat a missing price as free, so tiles said "เข้าชมฟรี". New `hasSpotPrice()` beside `formatSpotBadgePrice()` (`components/SpotCard.tsx`); the place tiles and the place page show no price or hours rather than "เข้าฟรี" or "เปิดทุกวัน".
+  3. **Spot Buddy** (6.2, 6.3): closing the safety guidelines no longer ticks consent (`SafetyGuidelinesModal` has `onAccept` for its button). The trip standard is `spotTripProblems()` in `lib/spotTripRules.ts`, used by the form (reason beside each field, consent included) and by `prepareSpotTrip` (same words). Title at least 5 characters, story at least 30; the story no longer starts with filler text. A people count outside 3–15 is now refused, not clamped.
+  4. **Women-only and men-only ตี้ are kept** (9.1, owner chose (ก)): `lib/members/genderRule.ts`. Joining (`joinEvent`, also a sign-up waiting for its email) is refused when the member's gender does not match; a member who never gave a gender gets `needsGender: true` and is asked once (`GenderAskDialog`, `PATCH /api/auth/member/preferences`), then the join runs again. The host of such a ตี้ or trip must be that gender (create form and `POST /api/events`). A gender once given is no longer changed by `PUT /api/auth/member/preferences`. The member's own ตี้ is not checked.
+  5. **Honest wording:** the อีเวนต์ save line promised a reminder that no job sends (7.1), it now points to มายฮับ; the review toast promised +50 XP and a tip (8.1); the home invite card said the host invited you (4.1), it now says "ตี้ที่คุณน่าจะชอบ · จัดโดย …" with "ดูตี้นี้"; challenge hints promised "นับทันที" for photos that wait for review, and the checklist line now states this challenge's own rule (5.1); self-noted progress says it is kept on this device only (5.2).
+  6. **Profile** (10.1, 10.2): a failure shows as one (red), not in the green success box; blocking asks first; follow shows that it is busy.
+  7. **Home** (4.2): `prefetch={false}` on the feed's links to ISR detail pages, with BE-537.
+  8. **Circles:** "ชื่นชม" no longer moves on to the next Circle by itself (owner 2026-12-06); the member moves on.
+- **Owner decisions kept as they are:** 9.3 the "1-3 วัน" review promise stays; 5.9 "stamp" stays; 4.5 the pink ชื่นชม button, 4.7 the "ดูเพิ่มเติม" and Circle cover gradients, 4.8 the Circle ring gradient are allowed exceptions (DESIGN_SYSTEM.md).
+- **What to do about it:** Type check and lint pass; the gender rule and trip standard were checked with a script. Not tried in a browser yet: the gender ask on a women-only ตี้, a trip with a short story, and share on a phone.
+
+---
+
+### BE-537 · Full database pooler after a deploy: retry, and list cards no longer load detail pages ahead (owner 2026-12-06)
+
+- **What changed:** On 2026-12-06 right after a deploy the live site gave 500s on `/challenges/[id]` with `EMAXCONNSESSION max clients reached in session mode - pool_size: 29`, and recovered by itself within minutes. A deploy empties the page cache; every list card in view then prefetched its detail page (static ISR routes are prefetched in full), each a fresh render, and the burst of Vercel servers (one connection each) filled the pooler. Two changes:
+  1. `lib/db/postgres/client.ts`: `sql()` now tries again when the pooler is full (waits 0.25, 0.75, 1.5, 3 s; other errors are not retried). The pooler refuses before any query runs, so this is safe for writes. It covers tagged queries, `sql.unsafe` and `sql.begin`; queries inside a transaction (`tx`) and helper fragments are unchanged. Each retry logs `[db] pooler full, trying again`, so Vercel logs show when it happens.
+  2. `prefetch={false}` on the list cards that link to the four ISR detail pages: `ChallengeTile`, `ChallengeList`, `FairTile`, `MeetupTile`, `SpotTile`, `SpotCard`, `SpotListItem`, `EventGrid`. A tap now loads the page (from the CDN once cached); `app/challenges/[id]/loading.tsx` added so the challenge page shows the same loading view as the others.
+- **What to do about it:** Checked by a script against postgres.js's real `Query` class with a fake connection (pool full then free, other errors, giving up after 5 tries, `.values()`, `Promise.all`, `unsafe`, `begin`), type check and lint. Not run against a database from the office notebook (no `.env` here). After the next deploy, look in Vercel logs for `pooler full` and for any 500. Single links elsewhere still prefetch; turn them off only if the logs show more bursts.
+
+---
+
 ### BE-536 · The ＋ takes the colour of what it makes (owner 2026-12-06, temporary)
 
 The round ＋ in the phone bottom bar was dark on every page, though it makes something different on each. Until the navigation redesign (`docs/NAV_REDESIGN.md`, parked) removes it, its colour now says what it makes: rose `#E11D48` posts a moment (Home, detail pages, My Hub), blue `#2563EB` creates an activity (the กิจกรรม tabs), violet `#7C3AED` creates a challenge (ชาเลนจ์). The colour changes with a short fade when the page changes. Only `components/MobileNav.tsx` changed; DESIGN_SYSTEM.md records the exception to the "no pillar colour on buttons" rule. Checked by type check and lint only; needs a look on a phone.

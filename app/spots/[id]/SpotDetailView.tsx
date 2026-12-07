@@ -5,6 +5,7 @@ import { PhotoViewer } from '@/components/PhotoViewer';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useOutboundTracking } from '@/lib/social/trackClient';
+import { shareFailedMessage, shareLink } from '@/lib/sharePage';
 import { useParams, useRouter } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
 import { SiteFooter } from '@/components/SiteFooter';
@@ -241,24 +242,12 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
       url: url,
     };
 
-    if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
-      try {
-        await navigator.share(shareData);
-        showToast('แชร์สถานที่เรียบร้อย');
-        return;
-      } catch (err) {
-        // User cancelled or fallback
-      }
-    }
-
-    try {
-      await navigator.clipboard.writeText(url);
+    const outcome = await shareLink(shareData);
+    if (outcome === 'copied') {
       setIsCopied(true);
       showToast('คัดลอกลิงก์สถานที่แล้ว ส่งให้เพื่อนได้เลย');
       setTimeout(() => setIsCopied(false), 2500);
-    } catch {
-      showToast('คัดลอกลิงก์เรียบร้อย');
-    }
+    } else if (outcome === 'failed') showToast(shareFailedMessage(url));
   };
 
   if (!spot && isSpotLoading) {
@@ -341,10 +330,11 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
           highlight={openStatus.badgeVariant === 'unspecified' ? undefined : { icon: Clock, text: [openStatus.statusText, openStatus.subText].filter(Boolean).join(' · '), tone: openStatus.isOpen ? 'open' : 'closed' }}
           title={cleanText(spot.title)}
           facts={[
-            { icon: Clock, text: cleanText(tidyOpenHours(spot.openHours)) || 'เปิดทุกวัน' },
+            // Missing hours or price are left out, never guessed as "เปิดทุกวัน" or "เข้าฟรี" (FLOW_REVIEW 6.1)
+            ...(cleanText(tidyOpenHours(spot.openHours)) ? [{ icon: Clock, text: cleanText(tidyOpenHours(spot.openHours)) }] : []),
             { icon: MapPin, text: [spot.district, spot.province].filter(Boolean).join(', ') },
             // "ไม่ระบุ" is not a fact: leave it out rather than print it (as on the อีเวนต์ page)
-            ...(cleanText(spot.price).startsWith('ไม่ระบุ') ? [] : [{ icon: Ticket, text: cleanText(spot.price) || 'เข้าฟรี' }]),
+            ...(!cleanText(spot.price) || cleanText(spot.price).startsWith('ไม่ระบุ') ? [] : [{ icon: Ticket, text: cleanText(spot.price) }]),
             ...(spot.rating > 0 ? [{ icon: Star, text: `${spot.rating}${spot.reviewsCount > 0 ? ` (${spot.reviewsCount} รีวิว)` : ''}` }] : []),
           ]}
           actions={

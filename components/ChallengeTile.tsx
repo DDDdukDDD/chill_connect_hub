@@ -91,7 +91,7 @@ export function ChallengeTile({ quest, index, reason, mine, isJoined = false, sh
   const isEnded = isEndedQuest(quest);
   const range = showDates ? questDateRange(quest) : '';
   return (
-    <Link href={`/challenges/${encodeURIComponent(quest.id)}`} className="group block">
+    <Link href={`/challenges/${encodeURIComponent(quest.id)}`} prefetch={false} className="group block">
       <span
         className={`relative block transition-transform duration-300 ${isEnded ? '' : `${tilt ? `${TILTS[index % TILTS.length]} group-hover:rotate-0 ` : ''}group-hover:-translate-y-1`}`}
       >

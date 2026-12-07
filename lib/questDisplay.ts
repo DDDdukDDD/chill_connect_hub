@@ -129,20 +129,23 @@ export interface QuestDetail {
 }
 
 /** Said beside the places, to a member who is doing the challenge */
+// Pressing "มาที่นี่แล้ว" alone never counts (minEvidenceOf in lib/social/questProgress.ts raises it to a photo
+// moment), and a photo may wait for staff, so no line here promises "ทันที" except a host's check-in (FLOW_REVIEW 5.1)
 export const EVIDENCE_HINTS: Record<Evidence, string> = {
-  marked: 'ไปถึงแล้วเปิดหน้าสถานที่ กด "มาที่นี่แล้ว" ระบบจะนับให้ทันที',
-  moment: 'ไปถึงแล้วแชร์โมเมนต์พร้อมรูปจากที่นั่น ระบบจะนับให้ทันที',
+  marked: 'ไปถึงแล้วแชร์โมเมนต์พร้อมรูปจากที่นั่น ระบบจะนับให้เมื่อรูปผ่าน',
+  moment: 'ไปถึงแล้วแชร์โมเมนต์พร้อมรูปจากที่นั่น ระบบจะนับให้เมื่อรูปผ่าน',
   checkin: 'ไปร่วมตี้แล้วให้โฮสต์เช็กอินให้ ระบบจะนับให้ทันที',
 };
 
 /** How each visit is confirmed, in the wording of the rules */
 const PROOF_LINES: Record<Evidence, string> = {
-  marked: 'กดยืนยัน "มาที่นี่แล้ว" ด้วยตนเองในหน้าของสถานที่นั้น',
+  marked: 'โพสต์โมเมนต์พร้อมรูปถ่ายจากสถานที่นั้น',
   moment: 'โพสต์โมเมนต์พร้อมรูปถ่ายจากสถานที่นั้น',
   checkin: 'โฮสต์ผู้จัดตี้เช็กอินให้ ณ จุดนัดพบ',
 };
 
-export const SELF_NOTED_HINT = 'ชาเลนจ์นี้ยังไม่มีระบบตรวจให้ คุณบันทึกเองได้เพื่อเตือนตัวเองว่าทำไปถึงไหนแล้ว การบันทึกเองยังไม่ได้ XP หรือของรางวัล';
+// What the member notes is kept in this browser only (NOTES_KEY in localStorage), so the page says so (FLOW_REVIEW 5.2)
+export const SELF_NOTED_HINT = 'ชาเลนจ์นี้ยังไม่มีระบบตรวจให้ คุณบันทึกเองได้เพื่อเตือนตัวเองว่าทำไปถึงไหนแล้ว ที่บันทึกเองเก็บไว้ในเครื่องนี้เท่านั้น ถ้าเปลี่ยนเครื่องหรือล้างข้อมูลเบราว์เซอร์จะหายไป และยังไม่ได้ XP หรือของรางวัล';
 
 const KINDS = {
   spot: { noun: 'สถานที่', unit: 'แห่ง' },

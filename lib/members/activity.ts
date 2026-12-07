@@ -12,6 +12,7 @@ import { joinersOf } from '../social/questJoins';
 import type { Member } from './types';
 import { getCommunityEventCategory } from '@/data/masterHub';
 import { nightlifeAgeMessage, NIGHTLIFE_CATEGORY } from './nightlife';
+import { genderBlock } from './genderRule';
 import { ensureInstance, isSeries, nextDatesOf } from '../social/recurring';
 import { heldSeats, leftLineByJoining, moveQueue } from '../social/waitlist';
 import { attendanceOf } from '../social/attendance';
@@ -38,10 +39,21 @@ export function nightlifeAgeBlock(member: Member, event: Pick<EventItem, 'eventT
 }
 const hostOf = (event: EventItem) => (event as { createdByMemberId?: string }).createdByMemberId;
 
-export async function joinEvent(member: Member, eventId: string, date?: string): Promise<{ status: JoinStatus; message: string; event?: EventItem }> {
+/**
+ * Who may join this ตี้ at all, before seats are looked at: old enough for nightlife, and of the gender a ตี้ for one
+ * gender is open to (FLOW_REVIEW 9.1). Also for a sign-up waiting for its email (app/api/auth/member/activity).
+ */
+export function joinBlock(member: Member, event: EventItem): { message: string; needsGender?: boolean } | null {
+  const ageBlock = nightlifeAgeBlock(member, event);
+  if (ageBlock) return { message: ageBlock };
+  if (!isCommunity(event) || hostOf(event) === member.id) return null;
+  return genderBlock(member.preferences?.gender, event.targetGender);
+}
+
+export async function joinEvent(member: Member, eventId: string, date?: string): Promise<{ status: JoinStatus; message: string; event?: EventItem; needsGender?: boolean }> {
   const event = await db.findEventById(eventId);
-  const ageBlock = event ? nightlifeAgeBlock(member, event) : null;
-  if (ageBlock) return { status: 'not_allowed', message: ageBlock };
+  const block = event ? joinBlock(member, event) : null;
+  if (block) return { status: 'not_allowed', message: block.message, ...(block.needsGender && { needsGender: true }) };
   if (!event || event.approvalStatus !== 'approved') return { status: 'not_found', message: 'ไม่พบตี้นี้ หรือตี้ยังไม่เปิดให้เข้าร่วม' };
   // A recurring ตี้ is joined one date at a time: the date's own event is created on first join (lib/social/recurring.ts)
   if (isSeries(event)) {

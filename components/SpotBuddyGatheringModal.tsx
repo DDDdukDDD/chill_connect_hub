@@ -26,13 +26,26 @@ import {
 } from 'lucide-react';
 import { SafetyGuidelinesModal } from './SafetyGuidelinesModal';
 import { useAuth } from '@/lib/useAuth';
+import { useMemberSession } from '@/lib/useMemberSession';
+import { hostGenderBlock } from '@/lib/members/genderRule';
 import { RichTextEditor, stripHtmlToPlainText } from './RichTextEditor';
 import { compressImage } from '@/lib/media/compressor';
 import { photoUploadForm } from '@/lib/media/uploadPhoto';
 import {
   SPOT_TRIP_EARLIEST, SPOT_TRIP_LATEST, SPOT_TRIP_MAX_PEOPLE, SPOT_TRIP_MEETING_POINTS,
-  SPOT_TRIP_MIN_PEOPLE, SPOT_TRIP_TRANSPORT,
+  SPOT_TRIP_MIN_PEOPLE, SPOT_TRIP_TRANSPORT, spotTripProblems, type SpotTripField,
 } from '@/lib/spotTripRules';
+
+/** The reason beside a field that does not meet the trip standard (owner 2026-12-04, FLOW_REVIEW 6.3) */
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p className="mt-1.5 flex items-start gap-1.5 text-xs font-bold text-rose-700" role="alert">
+      <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+      {message}
+    </p>
+  );
+}
 
 export interface SpotBuddyPostItem {
   id: string;
@@ -100,6 +113,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
   onSuccess,
 }) => {
   const { userProfile } = useAuth();
+  const { member } = useMemberSession();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form states matching original design exactly
@@ -140,6 +154,9 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
   const [isSafetyAccepted, setIsSafetyAccepted] = useState(false);
   const [isSafetyModalOpen, setIsSafetyModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Each field's reason, from the standard the server uses too (lib/spotTripRules.ts spotTripProblems)
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<SpotTripField | 'safety' | 'targetGender', string>>>({});
+  const clearError = (field: SpotTripField | 'safety' | 'targetGender') => setFieldErrors((now) => (now[field] ? { ...now, [field]: undefined } : now));
 
   useEffect(() => {
     if (isOpen) {
@@ -156,13 +173,15 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
       setWhatToBringList(['ขวดน้ำดื่มส่วนตัว']);
       setMaxParticipants((current) => Math.max(SPOT_TRIP_MIN_PEOPLE, current));
       setTransportation(SPOT_TRIP_TRANSPORT);
-      setDescription(`<p><strong>ภาพรวมกิจกรรม:</strong></p><p>ชวนเพื่อนสายเดียวกันไปเที่ยวหรือเปิดทริปฮีลใจยามว่างด้วยกันอย่างเป็นกันเอง ใครมาคนเดียวไม่ต้องเกร็ง ยินดีต้อนรับทุกคนครับ</p>`);
+      // The story starts empty: the member writes it, or picks the template themselves (FLOW_REVIEW 6.3)
+      setDescription('');
       // Tomorrow, in local time
       const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
       setDate(`${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`);
       setCoverImage(spotImage || PRESET_VIBE_IMAGES[0].url);
       setIsSafetyAccepted(false);
       setErrorMessage(null);
+      setFieldErrors({});
     }
   }, [isOpen, spotTitle, spotImage]);
 
@@ -254,39 +273,19 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
     e.preventDefault();
     setErrorMessage(null);
 
-    // Validation
-    if (!title.trim()) {
-      setErrorMessage('กรุณาระบุชื่อตี้ / หัวข้อทริปชวนเพื่อน');
-      return;
-    }
-    if (!date) {
-      setErrorMessage('กรุณาระบุวันที่นัดหมาย');
-      return;
-    }
-    if (!locationName.trim()) {
-      setErrorMessage('กรุณาระบุสถานที่นัด');
-      return;
-    }
-    if (!meetingPoint.trim()) {
-      setErrorMessage('กรุณาระบุจุดนัดพบที่แน่นอน / จุดสังเกต');
-      return;
-    }
-    const plainDesc = stripHtmlToPlainText(description);
-    if (!plainDesc || plainDesc.length < 15) {
-      setErrorMessage('กรุณาระบุรายละเอียดตี้อย่างน้อย 15 ตัวอักษร เพื่อให้ข้อมูลครบถ้วน');
-      return;
-    }
-    const minPeople = SPOT_TRIP_MIN_PEOPLE;
-    if (!maxParticipants || maxParticipants < minPeople || maxParticipants > SPOT_TRIP_MAX_PEOPLE) {
-      setErrorMessage(`จำนวนคนที่เปิดรับต้องอยู่ระหว่าง ${minPeople} - ${SPOT_TRIP_MAX_PEOPLE} คน`);
-      return;
-    }
-    if ((startTime < SPOT_TRIP_EARLIEST || endTime > SPOT_TRIP_LATEST || endTime <= startTime)) {
-      setErrorMessage(`ทริปชวนเพื่อนนัดได้เฉพาะช่วงกลางวัน ${SPOT_TRIP_EARLIEST} - ${SPOT_TRIP_LATEST} น.`);
-      return;
-    }
-    if (!isSafetyAccepted) {
-      setErrorMessage('กรุณากดยอมรับข้อกำหนดความปลอดภัยและแนวทางคอมมูนิตี้');
+    // The trip standard, field by field: what does not meet it is not sent, and each reason shows beside its field
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const problems: Partial<Record<SpotTripField | 'safety' | 'targetGender', string>> = spotTripProblems(
+      { title, date, startTime, endTime, story: stripHtmlToPlainText(description), maxParticipants },
+      today
+    );
+    const hostGender = hostGenderBlock(member?.gender, targetGender);
+    if (hostGender) problems.targetGender = hostGender;
+    if (!isSafetyAccepted) problems.safety = 'อ่านแนวทางความปลอดภัย แล้วติ๊กยอมรับก่อนนะ';
+    setFieldErrors(problems);
+    if (Object.keys(problems).length > 0) {
+      requestAnimationFrame(() => panelRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
       return;
     }
 
@@ -458,12 +457,13 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                 <input
                   id={`${fieldId}-title`}
                   type="text"
-                  required
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => { setTitle(e.target.value); clearError('title'); }}
+                  aria-invalid={Boolean(fieldErrors.title) || undefined}
                   placeholder={'เช่น วิ่งเช้ารับลมที่สวนเบญจกิติ, จอยบอร์ดเกมคาเฟ่อารีย์'}
-                  className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-900 focus:bg-white focus:border-[#2563EB] outline-none transition-all"
+                  className={`w-full px-4 py-2.5 rounded-2xl bg-slate-50 border text-xs sm:text-sm font-medium text-slate-900 focus:bg-white focus:border-[#2563EB] outline-none transition-all ${fieldErrors.title ? 'border-rose-400' : 'border-slate-200'}`}
                 />
+                <FieldError message={fieldErrors.title} />
               </div>
 
               {/* 2. Date & Time Cards Row */}
@@ -474,10 +474,11 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                     <CalendarIcon className="w-3.5 h-3.5 text-slate-500" />
                     <span>วันที่นัดหมาย</span>
                   </label>
-                  <DateInput id={`${fieldId}-date`} value={date} min={new Date().toISOString().slice(0, 10)} onChange={setDate} />
+                  <DateInput id={`${fieldId}-date`} value={date} min={new Date().toISOString().slice(0, 10)} onChange={(value) => { setDate(value); clearError('date'); }} />
                   <div className="py-1 px-2.5 rounded-xl bg-white text-slate-700 text-[11px] font-semibold text-center border border-slate-200/90 shadow-2xs">
                     วันนัดหมาย: {date ? formatThaiDateBE(date) : ''}
                   </div>
+                  <FieldError message={fieldErrors.date} />
                 </div>
 
                 {/* Time */}
@@ -489,11 +490,11 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <span className="text-[11px] font-medium text-slate-500 block mb-0.5">เวลาเริ่ม:</span>
-                      <TimeInput value={startTime} ariaLabel="เวลาเริ่ม" onChange={setStartTime} />
+                      <TimeInput value={startTime} ariaLabel="เวลาเริ่ม" onChange={(value) => { setStartTime(value); clearError('startTime'); }} />
                     </div>
                     <div>
                       <span className="text-[11px] font-medium text-slate-500 block mb-0.5">เวลาสิ้นสุด:</span>
-                      <TimeInput value={endTime} ariaLabel="เวลาสิ้นสุด" onChange={setEndTime} />
+                      <TimeInput value={endTime} ariaLabel="เวลาสิ้นสุด" onChange={(value) => { setEndTime(value); clearError('startTime'); }} />
                     </div>
                   </div>
                   <div className="py-1 px-2.5 rounded-xl bg-white text-slate-700 text-[11px] font-semibold text-center border border-slate-200/90 shadow-2xs">
@@ -502,6 +503,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                   {(
                     <p className="text-[11px] text-slate-500">นัดได้เฉพาะกลางวัน {SPOT_TRIP_EARLIEST} - {SPOT_TRIP_LATEST} น. และจบในวันเดียว</p>
                   )}
+                  <FieldError message={fieldErrors.startTime} />
                 </div>
               </div>
 
@@ -557,7 +559,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                 </label>
                 <RichTextEditor
                   value={description}
-                  onChange={setDescription}
+                  onChange={(value: string) => { setDescription(value); clearError('story'); }}
                   placeholder="เล่าบรรยากาศ แผนการเที่ยว หรือคำแนะนำสำหรับเพื่อนๆ ที่จะร่วมทริป..."
                   templateLabel="ใส่แม่แบบรายละเอียดทริป"
                   onApplyTemplate={() => {
@@ -576,6 +578,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                   }}
                   minHeight="240px"
                 />
+                <FieldError message={fieldErrors.story} />
               </div>
 
               {/* 5. Itinerary Timeline Card */}
@@ -791,12 +794,14 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                       min={SPOT_TRIP_MIN_PEOPLE}
                       max={SPOT_TRIP_MAX_PEOPLE}
                       value={maxParticipants}
-                      onChange={(e) => setMaxParticipants(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 outline-none"
+                      onChange={(e) => { setMaxParticipants(Number(e.target.value)); clearError('maxParticipants'); }}
+                      aria-invalid={Boolean(fieldErrors.maxParticipants) || undefined}
+                      className={`w-full px-3 py-2 rounded-xl bg-white border text-xs font-bold text-slate-800 outline-none ${fieldErrors.maxParticipants ? 'border-rose-400' : 'border-slate-200'}`}
                     />
                     {(
                       <p className="mt-1 text-[11px] text-slate-500">ทริปยืนยันเมื่อครบ {SPOT_TRIP_MIN_PEOPLE} คน รวมคุณ</p>
                     )}
+                    <FieldError message={fieldErrors.maxParticipants} />
                   </div>
 
                   <div>
@@ -804,13 +809,16 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                     <select
                       id={`${fieldId}-gender`}
                       value={targetGender}
-                      onChange={(e) => setTargetGender(e.target.value as any)}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 outline-none cursor-pointer"
+                      onChange={(e) => { setTargetGender(e.target.value as 'all' | 'female_only' | 'male_only'); clearError('targetGender'); }}
+                      aria-invalid={Boolean(fieldErrors.targetGender) || undefined}
+                      className={`w-full px-3 py-2 rounded-xl bg-white border text-xs font-bold text-slate-800 outline-none cursor-pointer ${fieldErrors.targetGender ? 'border-rose-400' : 'border-slate-200'}`}
                     >
                       <option value="all">ทุกเพศ</option>
                       <option value="female_only">เฉพาะผู้หญิง</option>
                       <option value="male_only">เฉพาะผู้ชาย</option>
                     </select>
+                    {targetGender !== 'all' && <p className="mt-1 text-[11px] text-slate-500">ระบบให้เข้าร่วมได้เฉพาะสมาชิกเพศนี้</p>}
+                    <FieldError message={fieldErrors.targetGender} />
                   </div>
                 </div>
 
@@ -885,9 +893,9 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
-                required
                 checked={isSafetyAccepted}
-                onChange={(e) => setIsSafetyAccepted(e.target.checked)}
+                onChange={(e) => { setIsSafetyAccepted(e.target.checked); clearError('safety'); }}
+                aria-invalid={Boolean(fieldErrors.safety) || undefined}
                 className="mt-0.5 w-4 h-4 rounded text-[#2563EB] focus:ring-[#2563EB] border-slate-300 cursor-pointer shrink-0"
               />
               <span className="leading-relaxed">
@@ -902,6 +910,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                 นัดพบในพื้นที่สาธารณะ และรับทราบว่าแพลตฟอร์มเป็นเพียงพื้นที่สื่อกลางออนไลน์
               </span>
             </label>
+            <FieldError message={fieldErrors.safety} />
           </div>
 
           {/* Error Message */}
@@ -923,9 +932,9 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
             </button>
             <button
               type="submit"
-              disabled={!isSafetyAccepted || isSubmitting}
+              disabled={isSubmitting}
               className={`px-7 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm ${
-                isSafetyAccepted && !isSubmitting
+                !isSubmitting
                   ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white active:scale-95'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
               }`}
@@ -944,7 +953,9 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
         {/* Safety Guidelines Modal */}
         <SafetyGuidelinesModal
           isOpen={isSafetyModalOpen}
-          onClose={() => {
+          onClose={() => setIsSafetyModalOpen(false)}
+          // Only the "ยอมรับ" button ticks the consent; closing the guidelines leaves it as it was (FLOW_REVIEW 6.2)
+          onAccept={() => {
             setIsSafetyModalOpen(false);
             setIsSafetyAccepted(true);
           }}

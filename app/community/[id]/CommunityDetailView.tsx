@@ -6,6 +6,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useDialogBehavior } from '@/components/auth/DialogShell';
 import Link from 'next/link';
 import { useOutboundTracking } from '@/lib/social/trackClient';
+import { shareFailedMessage, shareLink } from '@/lib/sharePage';
+import { GenderAskDialog } from '@/components/members/GenderAskDialog';
 import { useParams, useRouter } from 'next/navigation';
 import { MobileNav } from '@/components/MobileNav';
 import { Navbar } from '@/components/Navbar';
@@ -154,6 +156,8 @@ export default function CommunityDetailPage({
   const [isETicketOpen, setIsETicketOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isConfirmJoinModalOpen, setIsConfirmJoinModalOpen] = useState(false);
+  // Why the member is asked their gender (a ตี้ for one gender), or null when not asked
+  const [genderAsk, setGenderAsk] = useState<string | null>(null);
   const joinPanelRef = useRef<HTMLDivElement>(null);
   useDialogBehavior(joinPanelRef, () => setIsConfirmJoinModalOpen(false), { active: isConfirmJoinModalOpen, focusField: false });
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
@@ -275,6 +279,8 @@ export default function CommunityDetailPage({
     const joinResult = await activityActions.join(eventData.id, undefined, invitedBy && invitedBy.id !== authMember?.id ? invitedBy.token : undefined);
     if (!joinResult.ok) {
       setIsConfirmJoinModalOpen(false);
+      // A ตี้ for one gender and no gender given yet: ask once, then join again (FLOW_REVIEW 9.1)
+      if (joinResult.needsGender) return setGenderAsk(`ตี้นี้เปิดรับเฉพาะ${eventData.targetGender === 'male_only' ? 'ผู้ชาย' : 'ผู้หญิง'}`);
       showToast(joinResult.message);
       return;
     }
@@ -357,22 +363,12 @@ export default function CommunityDetailPage({
       url: url,
     };
 
-    if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
-      try {
-        await navigator.share(shareData);
-        showToast('แชร์ตี้เรียบร้อย! 🎉');
-        return;
-      } catch {}
-    }
-
-    try {
-      await navigator.clipboard.writeText(url);
+    const outcome = await shareLink(shareData);
+    if (outcome === 'copied') {
       setIsCopied(true);
-      showToast('คัดลอกลิงก์ตี้แล้ว ส่งชวนเพื่อนใน LINE ได้เลย! 📋✨');
+      showToast('คัดลอกลิงก์ตี้แล้ว ส่งชวนเพื่อนได้เลย');
       setTimeout(() => setIsCopied(false), 2500);
-    } catch {
-      showToast('คัดลอกลิงก์เรียบร้อย');
-    }
+    } else if (outcome === 'failed') showToast(shareFailedMessage(url));
   };
 
   // Placeholder text below is for seed events only; a member's event shows what the member entered
@@ -1001,6 +997,17 @@ export default function CommunityDetailPage({
       />
       
       {/* 🌟 Editorial Boarding Pass Confirm Join Modal */}
+      {genderAsk && (
+        <GenderAskDialog
+          reason={genderAsk}
+          onClose={() => setGenderAsk(null)}
+          onSaved={() => {
+            setGenderAsk(null);
+            void handleExecuteJoin();
+          }}
+        />
+      )}
+
       {isConfirmJoinModalOpen && eventData && (
         <div 
           className="fixed inset-0 z-60 flex items-center justify-center p-4 sm:p-6 bg-slate-950/70 backdrop-blur-md animate-fade-in"
