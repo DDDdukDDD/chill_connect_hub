@@ -12,8 +12,9 @@ import type { CountedQuest, MomentLinkTarget, PostOptions } from './MomentCompos
 
 /**
  * Shrinks, uploads and posts a moment the composer handed over (lib/moments/postingJobs.ts runs it in the background
- * after the form closes). Progress is one share of the whole job: photos upload in turn; a clip's cover goes first,
- * then the clip is shrunk on this phone (about half the time) and uploaded.
+ * after the form closes). Progress is one share of the whole job: photos upload three at a time, most of them already
+ * while the caption was written (uploadEarly); a clip's cover goes first, then the clip is shrunk on this phone (about
+ * half the time) and uploaded.
  */
 
 export interface MomentDraft {
@@ -43,7 +44,7 @@ export async function uploadClip(file: File, onShare?: (share: number) => void):
     const ticket: { success?: boolean; uploadUrl?: string; url?: string; cacheControl?: string } | null = await fetch('/api/upload/video', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contentType: file.type, size: file.size, preview: file.name === 'clip-preview.mp4' }),
+      body: JSON.stringify({ contentType: file.type, size: file.size }),
     }).then((r) => r.json()).catch(() => null);
     if (!ticket?.success || !ticket.uploadUrl || !ticket.url) throw new PostingError((ticket as { message?: string } | null)?.message || 'ขอลิงก์อัปโหลดคลิปไม่สำเร็จ ลองอีกครั้งนะ');
     await new Promise<void>((resolve, reject) => {
@@ -59,7 +60,7 @@ export async function uploadClip(file: File, onShare?: (share: number) => void):
     return ticket.url;
   }
   if (mode === 'direct') {
-    const name = `moments/${file.name === 'clip-preview.mp4' ? 'clip-preview' : 'clip'}.${file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : 'mp4'}`;
+    const name = `moments/clip.${file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : 'mp4'}`;
     const blob = await uploadPresigned(name, file, {
       access: 'public',
       handleUploadUrl: '/api/upload/video',
@@ -83,11 +84,47 @@ export async function uploadPicture(picture: Blob): Promise<string> {
 }
 
 /**
- * Where the phone is right now, for a post at a place or fair: when it is at the place, the photo counts toward
- * challenges at once; without it (declined, no GPS) the photo waits for staff (lib/moments/evidence.ts)
+ * Photos upload while the member writes the caption, three at a time, the way Facebook does it (owner 2026-12-07,
+ * BE-541: posting took more than twice as long as Facebook, starting only at โพสต์ and one photo after another).
+ * An upload belongs to the edited photo and the post's shape it was made with: an edit makes a new photo object, so a
+ * changed photo uploads again. Files of a post that is never sent are deleted by lib/media/orphanCleanup.ts after 3 days.
  */
-const currentPosition = () =>
-  new Promise<{ lat: number; lng: number; accuracy: number; at: number } | undefined>((resolve) => {
+const UPLOADS_AT_ONCE = 3;
+let uploading = 0;
+const waiting: (() => void)[] = [];
+async function oneOfFew<T>(task: () => Promise<T>): Promise<T> {
+  if (uploading >= UPLOADS_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+  uploading += 1;
+  try {
+    return await task();
+  } finally {
+    uploading -= 1;
+    waiting.shift()?.();
+  }
+}
+
+const photoUploads = new WeakMap<EditedPhoto, { shape: PostShape; url: Promise<string> }>();
+function uploadPhoto(photo: EditedPhoto, shape: PostShape): Promise<string> {
+  const known = photoUploads.get(photo);
+  if (known && known.shape === shape) return known.url;
+  const url = oneOfFew(async () => uploadPicture(await exportPhoto(photo, shape)));
+  photoUploads.set(photo, { shape, url });
+  // A failed upload is tried again when the post goes, or on "ลองใหม่"
+  url.catch(() => {
+    if (photoUploads.get(photo)?.url === url) photoUploads.delete(photo);
+  });
+  return url;
+}
+
+/** Starts the photos' uploads before โพสต์; posting then waits only for what is still on its way */
+export function uploadEarly(photos: EditedPhoto[], shape: PostShape) {
+  for (const photo of photos) uploadPhoto(photo, shape).catch(() => undefined);
+}
+
+type Position = { lat: number; lng: number; accuracy: number; at: number };
+
+const readPosition = () =>
+  new Promise<Position | undefined>((resolve) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return resolve(undefined);
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, at: pos.timestamp }),
@@ -95,6 +132,30 @@ const currentPosition = () =>
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 }
     );
   });
+
+/** A fix asked for while the form was open; the server takes one up to 10 minutes old (lib/moments/evidence.ts) */
+const WARM_POSITION_MS = 5 * 60 * 1000;
+let warmPositionAsked: { at: number; position: Promise<Position | undefined> } | null = null;
+
+/**
+ * Asks for the position while the member writes, so posting does not wait up to 8 s for GPS (BE-541). Only where the
+ * member already allowed location: a member who has not been asked is still asked when the post goes, as before.
+ */
+export async function warmPosition() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation || !navigator.permissions) return;
+  if (warmPositionAsked && Date.now() - warmPositionAsked.at < WARM_POSITION_MS) return;
+  const state = await navigator.permissions.query({ name: 'geolocation' }).then((s) => s.state).catch(() => null);
+  if (state === 'granted') warmPositionAsked = { at: Date.now(), position: readPosition() };
+}
+
+/**
+ * Where the phone is right now, for a post at a place or fair: when it is at the place, the photo counts toward
+ * challenges at once; without it (declined, no GPS) the photo waits for staff (lib/moments/evidence.ts)
+ */
+const currentPosition = async () => {
+  const warm = warmPositionAsked && Date.now() - warmPositionAsked.at < WARM_POSITION_MS ? await warmPositionAsked.position : undefined;
+  return warm ?? readPosition();
+};
 
 const ratioOf = (src: string) =>
   new Promise<number | undefined>((resolve) => {
@@ -131,23 +192,27 @@ export async function publishMoment(draft: MomentDraft, report: ReportProgress, 
       if (clip.file.size > MAX_VIDEO_BYTES) throw new PostingError(`ย่อคลิปบนเครื่องนี้ไม่สำเร็จ และไฟล์ใหญ่เกิน ${MAX_VIDEO_BYTES / 1024 / 1024}MB ลองเลือกคลิปที่สั้นลงนะ`);
     }
     report(0.5, 'กำลังอัปโหลดคลิป…');
-    const clipUrl = await uploadClip(small?.file ?? clip.file, (share) => report(0.5 + share * 0.42, 'กำลังอัปโหลดคลิป…'));
+    const clipUrl = await uploadClip(small?.file ?? clip.file, (share) => report(0.5 + share * 0.45, 'กำลังอัปโหลดคลิป…'));
     if (!clipUrl) throw new PostingError('อัปโหลดคลิปไม่สำเร็จ ลองอีกครั้งนะ');
-    // The silent loop feeds autoplay; without it the post still goes, its clip then waits for a tap
-    const previewUrl = small?.preview ? await uploadClip(small.preview).catch(() => null) : null;
     // The song is mixed only into a shrunk clip, so only then does the post name it (shown on the clip, BE-446)
     done.video = small
-      ? { url: clipUrl, durationS: small.durationS, startS: 0, ...(previewUrl ? { previewUrl } : {}), ...(clip.music ? { musicId: clip.music.trackId } : {}) }
+      ? { url: clipUrl, durationS: small.durationS, startS: 0, ...(clip.music ? { musicId: clip.music.trackId } : {}) }
       : { url: clipUrl, durationS: Math.min(MAX_VIDEO_SECONDS, clip.endS - clip.startS), startS: clip.startS };
   }
   if (!clip) {
-    report(0.03, 'กำลังเตรียมรูป…');
+    // Most are often up already (uploadEarly); the rest go three at a time
     const count = draft.photos.length;
-    for (const [index, photo] of draft.photos.entries()) {
-      if (done.images[index]) continue;
-      report(0.08 + (index / count) * 0.84, count > 1 ? `กำลังอัปโหลดรูป ${index + 1}/${count}` : 'กำลังอัปโหลดรูป…');
-      done.images[index] = await uploadPicture(await exportPhoto(photo, draft.shape));
-    }
+    let finished = draft.photos.filter((_, index) => done.images[index]).length;
+    const say = () => report(0.05 + (finished / count) * 0.87, count > 1 ? `อัปโหลดรูปแล้ว ${finished}/${count}` : 'กำลังอัปโหลดรูป…');
+    say();
+    await Promise.all(
+      draft.photos.map(async (photo, index) => {
+        if (done.images[index]) return;
+        done.images[index] = await uploadPhoto(photo, draft.shape);
+        finished += 1;
+        say();
+      })
+    );
   }
   const imageUrls = done.images;
   const video = done.video;

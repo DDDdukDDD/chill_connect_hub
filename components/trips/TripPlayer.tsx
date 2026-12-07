@@ -2,7 +2,8 @@
 /* eslint-disable @next/next/no-img-element -- member photos load their phone-made small copy through optimizedImage, not the paid image optimizer */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Compass, Footprints, Music, RotateCcw, Share2, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Compass, Footprints, Loader2, Music, Plane, RotateCcw, Share2, Volume2, VolumeX, X } from 'lucide-react';
+import { buildFrames, CLIP_STORY_MS, frameDurations, frameItems, frameOfItem, MAX_CLIP_MS, partDays, type Frame, type GroupFrame, type Opener } from './storyFrames';
 import { DEFAULT_MUSIC_VOLUME, findTrack } from '@/lib/media/musicLibrary';
 import { TripLikeButton } from '@/components/trips/TripSocial';
 import { optimizedImage, safeImageSrc } from '@/lib/optimizedImage';
@@ -14,36 +15,25 @@ import {
   tripDistanceKm,
   tripParts,
   thaiShortDate,
-  daysBetween,
   tripCover,
   tripLength,
   tripPlaces,
   tripStops,
   tripTag,
-  TRIP_PACES,
   visibleItems,
-  type TripPace,
   type TripTheme,
-  type TripChapter,
-  type TripPart,
   type TripItemView,
   type TripStop,
   type TripView,
 } from '@/lib/trips/story';
 
 /**
- * The trip story player (docs/TRIPS_PLAN.md): full-screen cinematic frames, cover → route → each day's chapter and
- * its photos and clips → end. Supports 3 visual themes (classic, film, magazine), varied Ken Burns motion, smooth
- * music ducking/fading, animated route with distance, and a chapter jumper for multi-day trips.
+ * The trip story player (docs/TRIPS_PLAN.md): full-screen cinematic frames, cut by components/trips/storyFrames.ts:
+ * cover → each city's photos, single or grouped, with a short map frame at each move → end. Supports 3 visual themes
+ * (classic, film, magazine), varied Ken Burns motion and transitions, smooth music ducking/fading, and a day jumper.
+ * A photo frame starts its time only once its picture is on screen (BE-542): the phone's small copy shows first and the
+ * sharp one fades in over it, and the next frames' pictures load ahead.
  */
-
-type Frame =
-  | { kind: 'cover'; chapterKey: string }
-  | { kind: 'route'; chapterKey: string }
-  | { kind: 'part'; part: TripPart; of: number; chapterKey: string }
-  | { kind: 'chapter'; chapter: TripChapter; inPart: boolean; chapterKey: string }
-  | { kind: 'item'; item: TripItemView; chapter: TripChapter; chapterKey: string }
-  | { kind: 'end'; chapterKey: string };
 
 interface ChapterTarget {
   key: string;
@@ -55,49 +45,42 @@ interface ChapterTarget {
   thumb: string;
 }
 
-const DURATION = { cover: 4000, route: 5200, part: 3200, chapter: 2600, item: 5000, end: 0 } as const;
-const MAX_CLIP_MS = 30_000;
 const HOLD_MS = 180;
 const STAGE_SIZES = 1080;
+/** The phone's small copy (lib/media/uploadPhoto.ts): what a frame waits for before its time runs */
+const QUICK_SIZE = 640;
 /** One frame melts into the next (owner 2026-11-27) instead of a hard cut */
 const FADE_MS = 420;
 const LONG_TRIP_BAR_LIMIT = 24;
-
-/**
- * How long a photo stays (owner 2026-11-28, was 3.5 s): at the normal pace a bare photo moves on in 2 s so a long trip
- * keeps going; a caption adds time to read it, up to the pace's most, so nobody has to hold the screen to finish a line
- */
-export function photoMs(caption: string, pace: TripPace = 'normal'): number {
-  const { bareMs, maxMs } = TRIP_PACES[pace];
-  const length = caption.trim().length;
-  if (!length) return bareMs;
-  return Math.min(maxMs, Math.max(bareMs + 1000, bareMs + length * 30));
-}
+/** Frames whose pictures load ahead */
+const LOAD_AHEAD = 3;
+/** A frame whose picture has not come stops waiting after this, so a dead link never holds the story */
+const WAIT_AT_MOST_MS = 8000;
+/** Only after this does a waiting frame show it is loading */
+const SPINNER_AFTER_MS = 400;
 
 /**
  * Not close to the tall screen's shape: shown whole on its own blurred copy (or framed in Film/Magazine), not cropped.
  */
 const isWide = (ratio: number | undefined) => typeof ratio === 'number' && ratio > 0.7;
 
-/**
- * cover → route → each sub-trip's opening (when there are several) → each day's opening (when its sub-trip, or the
- * trip, has several days) → the day's photos and clips → end
- */
-function buildFrames(stops: TripStop[], parts: TripPart[], coverId?: string): Frame[] {
-  const frames: Frame[] = [{ kind: 'cover', chapterKey: 'intro' }];
-  if (stops.length >= 2) frames.push({ kind: 'route', chapterKey: 'intro' });
-  const days = parts.reduce((n, p) => n + p.chapters.length, 0);
-  for (const part of parts) {
-    if (parts.length > 1) frames.push({ kind: 'part', part, of: parts.length, chapterKey: `part:${part.id}` });
-    for (const chapter of part.chapters) {
-      const key = `day:${chapter.day}`;
-      if (parts.length > 1 ? part.chapters.length > 1 : days > 1) frames.push({ kind: 'chapter', chapter, inPart: parts.length > 1, chapterKey: key });
-      // The cover photo already opened the story, so it is not shown again inside (owner 2026-11-28); a cover clip still plays
-      for (const item of chapter.items) if (item.id !== coverId) frames.push({ kind: 'item', item, chapter, chapterKey: key });
-    }
+/** The pictures a frame shows, in the order they appear */
+const picturesOf = (frame: Frame | undefined, coverSrc: string): string[] => {
+  if (!frame) return [];
+  if (frame.kind === 'cover' || frame.kind === 'end') return coverSrc ? [coverSrc] : [];
+  if (frame.kind === 'move') {
+    const first = frame.to.chapters[0]?.items[0];
+    return first ? [itemPicture(first)] : [];
   }
-  frames.push({ kind: 'end', chapterKey: 'end' });
-  return frames;
+  return frameItems(frame).map(itemPicture);
+};
+
+/** How a frame comes in: a burst cuts straight in, groups slide, single photos alternate a fade and a soft zoom */
+function entranceOf(frame: Frame, index: number): string {
+  if (frame.kind === 'burst') return 'none';
+  if (frame.kind === 'stack' || frame.kind === 'trio') return `trip-slide ${FADE_MS}ms ease-out both`;
+  if (frame.kind === 'item' && index % 3 === 2) return `trip-zoom-fade ${FADE_MS + 80}ms ease-out both`;
+  return `trip-fade ${FADE_MS}ms ease-out both`;
 }
 
 /** One gentle arc per leg, like a flight route, so the line never swings past a stop */
@@ -170,8 +153,9 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   // Left out only when it is a photo and others remain to tell the story
   const frames = useMemo(() => {
     const others = parts.some((p) => p.chapters.some((c) => c.items.some((i) => i.id !== cover?.id)));
-    return buildFrames(stops, parts, cover && cover.kind !== 'video' && others ? cover.id : undefined);
-  }, [cover, stops, parts]);
+    return buildFrames(parts, cover && cover.kind !== 'video' && others ? cover.id : undefined, { hideTimes: trip.hideTimes });
+  }, [cover, parts, trip.hideTimes]);
+  const durations = useMemo(() => frameDurations(frames, trip.pace, Boolean(trip.intro)), [frames, trip.pace, trip.intro]);
   const coverSrc = cover ? itemPicture(cover) : '';
 
   // Jumpable days / cities for long trips (e.g. a 10-day multi-city journey)
@@ -179,29 +163,33 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
     const out: ChapterTarget[] = [];
     const seen = new Set<string>();
     frames.forEach((f, idx) => {
-      if (f.kind === 'chapter' || (f.kind === 'item' && !seen.has(`day:${f.chapter.day}`))) {
-        const ch = f.chapter;
-        const key = `day:${ch.day}`;
-        if (seen.has(key)) return;
-        seen.add(key);
-        const firstItem = ch.items[0];
-        out.push({
-          key,
-          frameIndex: idx,
-          label: ch.label,
-          sublabel: thaiShortDate(ch.day),
-          city: ch.title,
-          count: ch.items.length,
-          thumb: firstItem ? itemPicture(firstItem) : coverSrc,
-        });
-      }
+      if (f.kind === 'cover' || f.kind === 'end' || seen.has(f.chapterKey)) return;
+      seen.add(f.chapterKey);
+      const ch = f.chapter;
+      const firstItem = ch.items[0];
+      out.push({
+        key: f.chapterKey,
+        frameIndex: idx,
+        label: ch.label,
+        sublabel: thaiShortDate(ch.day),
+        city: ch.title,
+        count: ch.items.length,
+        thumb: firstItem ? itemPicture(firstItem) : coverSrc,
+      });
     });
     return out;
   }, [frames, coverSrc]);
 
-  const [index, setIndex] = useState(() => (startItemId ? Math.max(0, frames.findIndex((f) => f.kind === 'item' && f.item.id === startItemId)) : 0));
+  const [index, setIndex] = useState(() => (startItemId ? Math.max(0, frameOfItem(frames, startItemId)) : 0));
   const [elapsed, setElapsed] = useState(0);
   const [clipMs, setClipMs] = useState<number | null>(null);
+  // The reader asked for the whole clip, not only its first CLIP_STORY_MS
+  const [fullClip, setFullClip] = useState(false);
+  const [clipLengthMs, setClipLengthMs] = useState(0);
+  const clipDoneAt = useRef(-1);
+  // The frame whose pictures are on screen (its small copies at least), and whether it has waited long enough to say so
+  const [readyAt, setReadyAt] = useState(-1);
+  const [slowAt, setSlowAt] = useState(-1);
   const [held, setHeld] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [jumpOpen, setJumpOpen] = useState(false);
@@ -221,35 +209,62 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
 
   const frame = frames[index];
   const isClip = frame.kind === 'item' && frame.item.kind === 'video';
-  // A sub-trip with the author's line stays longer, so the line can be read
-  const duration = isClip
-    ? (clipMs ?? MAX_CLIP_MS)
-    : frame.kind === 'part' && frame.part.note
-      ? 5000
-      : frame.kind === 'item'
-        ? photoMs(frame.item.caption, trip.pace)
-        : DURATION[frame.kind];
-  const paused = held || hidden || jumpOpen || duration === 0;
-  const chapterOf = frame.kind === 'item' || frame.kind === 'chapter' ? frame.chapter : null;
-  const partOf = frame.kind === 'part' ? frame.part : null;
+  const duration = isClip ? (clipMs ?? MAX_CLIP_MS) : durations[index];
+  // Photo frames wait for their pictures; the map frame and the end need none
+  const needsPictures = frame.kind === 'cover' || frame.kind === 'stack' || frame.kind === 'trio' || frame.kind === 'burst' || (frame.kind === 'item' && !isClip);
+  const framePictures = picturesOf(frame, coverSrc);
+  const pictureKey = needsPictures ? framePictures.join('|') : '';
+  const waiting = Boolean(pictureKey) && readyAt !== index;
+  const paused = held || hidden || jumpOpen || duration === 0 || waiting;
+  const chapterOf = frame.kind === 'cover' || frame.kind === 'end' ? null : frame.chapter;
+  const partOf = frame.kind === 'move' ? frame.to : null;
 
   const last = frames.length - 1;
-  const jumpTo = useCallback((nextIndex: number) => {
-    setIndex(Math.min(last, Math.max(0, nextIndex)));
+  const restart = useCallback(() => {
     elapsedRef.current = 0;
     setElapsed(0);
     setClipMs(null);
-  }, [last]);
+    setFullClip(false);
+    setClipLengthMs(0);
+  }, []);
+  const jumpTo = useCallback((nextIndex: number) => {
+    setIndex(Math.min(last, Math.max(0, nextIndex)));
+    restart();
+  }, [last, restart]);
 
   const go = useCallback(
     (step: number) => {
       setIndex((i) => Math.min(last, Math.max(0, i + step)));
-      elapsedRef.current = 0;
-      setElapsed(0);
-      setClipMs(null);
+      restart();
     },
-    [last],
+    [last, restart],
   );
+
+  // The frame's pictures (their small copies, which come quickly) must be there before its time runs; a frame still
+  // waiting after SPINNER_AFTER_MS says it is loading, and one that never loads goes on after WAIT_AT_MOST_MS
+  useEffect(() => {
+    if (!pictureKey) return;
+    let live = true;
+    const done = () => live && setReadyAt(index);
+    const spinner = window.setTimeout(() => live && setSlowAt(index), SPINNER_AFTER_MS);
+    const giveUp = window.setTimeout(done, WAIT_AT_MOST_MS);
+    Promise.all(
+      pictureKey.split('|').map(
+        (src) =>
+          new Promise<void>((resolve) => {
+            const img = new window.Image();
+            img.onload = () => resolve();
+            img.onerror = () => resolve();
+            img.src = optimizedImage(src, QUICK_SIZE);
+          }),
+      ),
+    ).then(done);
+    return () => {
+      live = false;
+      window.clearTimeout(spinner);
+      window.clearTimeout(giveUp);
+    };
+  }, [pictureKey, index]);
 
   // Photos and title frames run on a timer; a clip runs on its own time
   useEffect(() => {
@@ -363,18 +378,9 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
     if (wasHold.current) setHeld(false);
   };
 
-  const pictureOf = (f: Frame | undefined): string => {
-    if (!f) return '';
-    if (f.kind === 'item') return itemPicture(f.item);
-    if (f.kind === 'chapter') return f.chapter.items[0] ? itemPicture(f.chapter.items[0]) : coverSrc;
-    if (f.kind === 'part') {
-      const first = f.part.chapters[0]?.items[0];
-      return first ? itemPicture(first) : coverSrc;
-    }
-    return coverSrc;
-  };
-  const picture = pictureOf(frame);
-  const nextPicture = pictureOf(frames[index + 1]);
+  const picture = framePictures[0] ?? coverSrc;
+  // The next frames' pictures, sharp and small, load while this one plays
+  const ahead = [...new Set(frames.slice(index + 1, index + 1 + LOAD_AHEAD).flatMap((f) => picturesOf(f, coverSrc)))].filter((src) => !framePictures.includes(src));
   // Photos saved without a size are measured when they load
   const [measured, setMeasured] = useState<Record<string, number>>({});
   const savedRatio = useMemo(() => new Map(trip.items.flatMap((i) => (i.ratio ? [[itemPicture(i), i.ratio] as const] : []))), [trip.items]);
@@ -412,7 +418,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   }, [frames, frame.chapterKey, index]);
 
   const stageBg = theme === 'film' ? 'bg-[#191512]' : theme === 'magazine' ? 'bg-[#111318]' : 'bg-slate-900';
-  const activeDayNumber = chapterOf ? chapterTargets.findIndex((c) => c.key === `day:${chapterOf.day}`) + 1 : 0;
+  const activeDayNumber = chapterOf ? chapterTargets.findIndex((c) => c.key === frame.chapterKey) + 1 : 0;
 
   return (
     <div role="dialog" aria-modal="true" aria-label={`เรื่องเล่า: ${trip.title}`} className="fixed inset-0 z-[100] flex items-center justify-center bg-black">
@@ -428,6 +434,9 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
         @keyframes trip-draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
         @keyframes trip-travel { from { stroke-dashoffset: 0 } to { stroke-dashoffset: -1 } }
         @keyframes trip-fade { from { opacity: 0 } to { opacity: 1 } }
+        @keyframes trip-slide { from { opacity: 0; transform: translateX(7%) } to { opacity: 1; transform: none } }
+        @keyframes trip-zoom-fade { from { opacity: 0; transform: scale(1.06) } to { opacity: 1; transform: none } }
+        @keyframes trip-spin { to { transform: rotate(360deg) } }
         @media (prefers-reduced-motion: reduce) { .trip-motion { animation: none !important } }
       `}</style>
 
@@ -454,7 +463,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
               <Picture src={under.src} wide={under.wide} theme={theme} frameIndex={Math.max(0, index - 1)} />
             </div>
           )}
-          <div key={index} className="trip-motion absolute inset-0" style={{ animation: `trip-fade ${FADE_MS}ms ease-out both` }}>
+          <div key={index} className="trip-motion absolute inset-0" style={{ animation: entranceOf(frame, index) }}>
             <FrameView
               trip={trip}
               theme={theme}
@@ -467,16 +476,46 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
               distanceKm={distanceKm}
               playState={playState}
               duration={duration}
+              elapsed={elapsed}
               videoRef={videoRef}
               muted={muted}
               onClipTime={(current, total) => {
-                const ms = Math.min(MAX_CLIP_MS, total * 1000);
+                // A clip plays its first CLIP_STORY_MS in the story, unless the reader asked for all of it
+                const ms = Math.min(fullClip ? MAX_CLIP_MS : CLIP_STORY_MS, total * 1000);
                 setClipMs(ms);
+                setClipLengthMs(total * 1000);
                 setElapsed(Math.min(ms, current * 1000));
+                if (total > 0 && current * 1000 >= ms && clipDoneAt.current !== index) {
+                  clipDoneAt.current = index;
+                  go(1);
+                }
               }}
-              onClipEnd={() => go(1)}
+              onClipEnd={() => {
+                if (clipDoneAt.current === index) return;
+                clipDoneAt.current = index;
+                go(1);
+              }}
             />
           </div>
+          {waiting && slowAt === index && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="status" aria-label="กำลังโหลดรูป">
+              <Loader2 className="size-8 text-white/85 drop-shadow" style={{ animation: 'trip-spin 0.9s linear infinite' }} aria-hidden />
+            </div>
+          )}
+          {isClip && !fullClip && clipLengthMs > CLIP_STORY_MS + 500 && (
+            <button
+              type="button"
+              onClick={() => {
+                setFullClip(true);
+                setClipMs(Math.min(MAX_CLIP_MS, clipLengthMs));
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              className="absolute bottom-[max(28px,env(safe-area-inset-bottom))] right-4 z-10 inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-white/20 px-4 text-sm font-medium text-white backdrop-blur transition hover:bg-white/30"
+            >
+              ดูทั้งคลิป
+            </button>
+          )}
           {theme === 'film' && (
             <div
               aria-hidden
@@ -485,9 +524,12 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
             />
           )}
         </div>
-        {nextPicture && nextPicture !== picture && (
-          <img src={optimizedImage(nextPicture, STAGE_SIZES)} alt="" aria-hidden className="pointer-events-none absolute size-px opacity-0" />
-        )}
+        {ahead.map((src) => (
+          <span key={src} aria-hidden>
+            <img src={optimizedImage(src, QUICK_SIZE)} alt="" className="pointer-events-none absolute size-px opacity-0" />
+            <img src={optimizedImage(src, STAGE_SIZES)} alt="" className="pointer-events-none absolute size-px opacity-0" />
+          </span>
+        ))}
 
         {/* Before the top bar, so the bar and its X stay on top: the end screen covered the X (2026-11-29) */}
         {frame.kind === 'end' && (
@@ -497,7 +539,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
             actions={actions}
             onReplay={() => jumpTo(0)}
             onJump={(itemId) => {
-              const target = frames.findIndex((f) => f.kind === 'item' && f.item.id === itemId);
+              const target = frameOfItem(frames, itemId);
               if (target >= 0) jumpTo(target);
             }}
           />
@@ -614,7 +656,7 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
                       <Compass className="size-5" aria-hidden />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">ปกและเส้นทางของทริป</span>
+                      <span className="block truncate text-sm font-semibold">ปกของทริป</span>
                       <span className="block text-xs text-slate-500">{thaiDateRange(trip.startsOn, trip.endsOn)}</span>
                     </span>
                   </button>
@@ -666,6 +708,36 @@ export function TripPlayer({ trip, onClose, actions = {}, startItemId }: { trip:
   );
 }
 
+/** The colour grade a theme gives every picture */
+const gradeOf = (theme: TripTheme): React.CSSProperties | undefined =>
+  theme === 'film' ? { filter: 'sepia(0.14) contrast(1.06) saturate(1.08)' } : theme === 'magazine' ? { filter: 'contrast(1.05) saturate(0.95)' } : undefined;
+
+/**
+ * A picture filling its box: the phone's small copy at once, the sharp one fading in over it when it has loaded (BE-542),
+ * so a slow network shows a softer photo instead of nothing
+ */
+function Sharp({ src, alt = '', style, onLoad }: { src: string; alt?: string; style?: React.CSSProperties; onLoad?: (e: React.SyntheticEvent<HTMLImageElement>) => void }) {
+  const quick = optimizedImage(src, QUICK_SIZE);
+  const sharp = optimizedImage(src, STAGE_SIZES);
+  const [loaded, setLoaded] = useState(false);
+  if (quick === sharp) return <img src={sharp} alt={alt} onLoad={onLoad} style={style} className="absolute inset-0 size-full object-cover" />;
+  return (
+    <>
+      <img src={quick} alt="" aria-hidden style={style} className="absolute inset-0 size-full object-cover" />
+      <img
+        src={sharp}
+        alt={alt}
+        onLoad={(e) => {
+          setLoaded(true);
+          onLoad?.(e);
+        }}
+        style={style}
+        className={`absolute inset-0 size-full object-cover transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+      />
+    </>
+  );
+}
+
 /** A photo filling the screen, or a wide one shown whole on its own blurred copy (or framed in Film / Magazine) */
 function Picture({
   src,
@@ -692,12 +764,12 @@ function Picture({
         if (w && h) onMeasure(w / h);
       }
     : undefined;
-  const grade = theme === 'film' ? { filter: 'sepia(0.14) contrast(1.06) saturate(1.08)' } : theme === 'magazine' ? { filter: 'contrast(1.05) saturate(0.95)' } : undefined;
+  const grade = gradeOf(theme);
 
   if (!wide) {
     return (
       <div className={motion ? 'trip-motion absolute inset-0' : 'absolute inset-0'} style={motion}>
-        <img src={optimizedImage(src, STAGE_SIZES)} alt={alt} onLoad={measure} style={grade} className="size-full object-cover" />
+        <Sharp src={src} alt={alt} onLoad={measure} style={grade} />
       </div>
     );
   }
@@ -706,7 +778,7 @@ function Picture({
     const tilt = frameIndex % 2 === 0 ? '-rotate-[0.7deg]' : 'rotate-[0.7deg]';
     return (
       <>
-        <img src={optimizedImage(src, 640)} alt="" aria-hidden style={grade} className="absolute inset-0 size-full scale-110 object-cover opacity-45 blur-2xl" />
+        <img src={optimizedImage(src, QUICK_SIZE)} alt="" aria-hidden style={grade} className="absolute inset-0 size-full scale-110 object-cover opacity-45 blur-2xl" />
         <div className="absolute inset-0 bg-[#191512]/55" />
         <div className="absolute inset-x-4 top-[44%] -translate-y-1/2">
           <div className={`trip-motion ${tilt}`} style={motion}>
@@ -725,7 +797,7 @@ function Picture({
   if (theme === 'magazine') {
     return (
       <>
-        <img src={optimizedImage(src, 640)} alt="" aria-hidden style={grade} className="absolute inset-0 size-full scale-110 object-cover opacity-35 blur-2xl" />
+        <img src={optimizedImage(src, QUICK_SIZE)} alt="" aria-hidden style={grade} className="absolute inset-0 size-full scale-110 object-cover opacity-35 blur-2xl" />
         <div className="absolute inset-0 bg-[#111318]/65" />
         <div className="absolute inset-x-3 top-[44%] -translate-y-1/2">
           <div className={motion ? 'trip-motion' : ''} style={motion}>
@@ -738,7 +810,7 @@ function Picture({
 
   return (
     <>
-      <img src={optimizedImage(src, 640)} alt="" aria-hidden className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" />
+      <img src={optimizedImage(src, QUICK_SIZE)} alt="" aria-hidden className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" />
       <div className="absolute inset-0 bg-black/35" />
       <div className="absolute inset-x-0 top-[44%] -translate-y-1/2">
         <div className={motion ? 'trip-motion' : ''} style={motion}>
@@ -746,6 +818,183 @@ function Picture({
         </div>
       </div>
     </>
+  );
+}
+
+type Rise = (delay?: number) => React.CSSProperties;
+
+/** A city's or a day's name over the first photo that opens it, in place of a title frame of its own (BE-542) */
+function OpenerText({ opener, theme, rise }: { opener: Opener; theme: TripTheme; rise: Rise }) {
+  return (
+    <div className={`mb-3 ${theme === 'magazine' ? 'border-b border-white/25 pb-3' : ''}`}>
+      <p className={`trip-motion text-3xl font-bold leading-tight tracking-tight ${theme === 'film' ? 'text-[#FAF7F2]' : 'text-white'}`} style={rise()}>
+        {opener.title}
+      </p>
+      <p className="trip-motion mt-1 text-sm tabular-nums text-white/80" style={rise(80)}>
+        {opener.sub}
+      </p>
+      {opener.note && (
+        <p className="trip-motion mt-2 max-w-sm text-base leading-relaxed text-white" style={rise(160)}>
+          {opener.note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The day and time under a photo; with an opener above, the day is already said */
+function whenLine(chapterLabel: string, takenLocal: string, hideTimes: boolean, opened: boolean): string {
+  if (opened) return hideTimes ? '' : `${timeOf(takenLocal)} น.`;
+  return hideTimes ? chapterLabel : `${chapterLabel} · ${timeOf(takenLocal)}`;
+}
+
+/**
+ * Photos from one moment in one frame: two square or wide ones one above the other, three as one large and two small,
+ * or a quick run of shots as a flip book that moves with the frame's time (so holding the screen holds it too)
+ */
+function GroupView({ frame, theme, elapsed, duration, playState, hideTimes, rise }: { frame: GroupFrame; theme: TripTheme; elapsed: number; duration: number; playState: React.CSSProperties; hideTimes: boolean; rise: Rise }) {
+  const { items } = frame;
+  const grade = gradeOf(theme);
+  const gaps = theme === 'film' ? 'gap-2.5 bg-[#FAF7F2] p-2.5' : theme === 'magazine' ? 'gap-3 bg-[#111318] p-3' : 'gap-1 bg-black';
+  const tileShape = theme === 'film' ? 'rounded-md' : theme === 'magazine' ? 'rounded-lg ring-1 ring-white/20' : '';
+  const motion = (i: number): React.CSSProperties => ({ animation: `${FULL_MOTIONS[(i + 1) % FULL_MOTIONS.length]} ${duration + 600}ms ease-out both`, ...playState });
+  const tile = (item: TripItemView, i: number, span = '') => (
+    <div key={item.id} className={`relative min-h-0 overflow-hidden ${tileShape} ${span}`}>
+      <div className="trip-motion absolute inset-0" style={motion(i)}>
+        <Sharp src={itemPicture(item)} alt={item.caption || frame.chapter.title} style={grade} />
+      </div>
+    </div>
+  );
+
+  let body: React.ReactNode;
+  if (frame.kind === 'burst') {
+    const shown = Math.min(items.length - 1, Math.floor(elapsed / Math.max(1, duration / items.length)));
+    body = (
+      <div className="trip-motion absolute inset-0" style={{ animation: `trip-zoom-in ${duration + 600}ms linear both`, ...playState }}>
+        {items.map((item, i) => (
+          <div key={item.id} className={`absolute inset-0 ${i === shown ? 'opacity-100' : 'opacity-0'}`} aria-hidden={i !== shown}>
+            <Sharp src={itemPicture(item)} alt={i === shown ? item.caption || frame.chapter.title : ''} style={grade} />
+          </div>
+        ))}
+      </div>
+    );
+  } else if (frame.kind === 'stack') {
+    body = <div className={`absolute inset-0 grid grid-rows-2 ${gaps}`}>{items.map((item, i) => tile(item, i))}</div>;
+  } else {
+    body = (
+      <div className={`absolute inset-0 grid grid-cols-2 grid-rows-[58fr_42fr] ${gaps}`}>
+        {tile(items[0], 0, 'col-span-2')}
+        {tile(items[1], 1)}
+        {tile(items[2], 2)}
+      </div>
+    );
+  }
+
+  const city = items[0].city || frame.chapter.title;
+  const when = whenLine(frame.chapter.label, items[0].takenLocal, hideTimes, Boolean(frame.opener));
+  return (
+    <div className="absolute inset-0">
+      {body}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-5 pb-[max(32px,env(safe-area-inset-bottom))] pt-24 text-white">
+        {frame.opener && <OpenerText opener={frame.opener} theme={theme} rise={rise} />}
+        {city && frame.opener?.title !== city && (
+          <div className="trip-motion" style={rise()}>
+            <PlacePill name={city} theme={theme} />
+          </div>
+        )}
+        {frame.kind === 'burst' && (
+          <div className="mt-2 flex gap-1" aria-hidden>
+            {items.map((item, i) => (
+              <span key={item.id} className={`h-1 w-4 rounded-full ${i <= Math.min(items.length - 1, Math.floor(elapsed / Math.max(1, duration / items.length))) ? 'bg-white' : 'bg-white/30'}`} />
+            ))}
+          </div>
+        )}
+        {when && <p className="trip-motion mt-1.5 text-xs tabular-nums text-white/75" style={rise(140)}>{when}</p>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The move from one city to the next (BE-542, in place of one long route frame at the start): the whole route faint,
+ * the way so far drawn, and this leg drawing itself as the traveller goes along it
+ */
+function MoveView({ frame, trip, theme, stops, picture, playState, rise }: { frame: Extract<Frame, { kind: 'move' }>; trip: TripView; theme: TripTheme; stops: TripStop[]; picture: string; playState: React.CSSProperties; rise: Rise }) {
+  const { from, to, hop, chapter } = frame;
+  const drawMs = 1800;
+  const hasLeg = hop >= 1 && Boolean(stops[hop]) && Boolean(stops[hop - 1]);
+  const full = routePath(stops);
+  const travelled = hop >= 2 ? routePath(stops.slice(0, hop)) : '';
+  const leg = hasLeg ? routePath([stops[hop - 1], stops[hop]]) : '';
+  const accent = theme === 'film' ? '#FDE68A' : 'white';
+  // The day it moved on: with the time, when the city before had part of the same day
+  const time = chapter.day === from.to && !trip.hideTimes ? ` · ${timeOf(chapter.items[0].takenLocal)} น.` : '';
+  return (
+    <div className="absolute inset-0">
+      {picture && <img src={optimizedImage(picture, QUICK_SIZE)} alt="" className="absolute inset-0 size-full scale-110 object-cover blur-md" />}
+      <div className={`absolute inset-0 ${theme === 'film' ? 'bg-[#1A1410]/78' : 'bg-slate-950/75'}`} />
+      <div className="absolute inset-x-0 top-24 px-6 text-white">
+        <p className="trip-motion flex items-center gap-2 text-sm font-semibold text-white/75" style={rise()}>
+          <span className="truncate">{from.city || 'ระหว่างทาง'}</span>
+          <Plane className="size-4 shrink-0" aria-hidden />
+        </p>
+        <p className={`trip-motion mt-1 text-4xl font-bold leading-tight tracking-tight ${theme === 'film' ? 'text-[#FAF7F2]' : 'text-white'}`} style={rise(80)}>
+          {to.city || 'ระหว่างทาง'}
+        </p>
+        <p className="trip-motion mt-2 text-sm tabular-nums text-white/75" style={rise(160)}>
+          {chapter.label} · {thaiShortDate(chapter.day)}
+          {time} · {partDays(to)} วัน
+        </p>
+      </div>
+      {hasLeg && (
+        <svg viewBox="-12 -12 124 124" className="absolute inset-x-5 top-1/2 aspect-square -translate-y-[34%]" aria-hidden>
+          <path d={full} fill="none" stroke="white" strokeOpacity={0.18} strokeWidth={0.9} strokeDasharray="1.8 2.4" />
+          {travelled && <path d={travelled} fill="none" stroke={accent} strokeOpacity={0.55} strokeWidth={1.2} strokeLinecap="round" />}
+          <path
+            className="trip-motion"
+            d={leg}
+            pathLength={1}
+            fill="none"
+            stroke={accent}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+            strokeDasharray={1}
+            style={{ strokeDashoffset: 0, animation: `trip-draw ${drawMs}ms ease-in-out both`, ...playState }}
+          />
+          {stops.map((p, i) => {
+            const named = i === hop - 1 || i === hop;
+            const labelLeft = p.x > 60;
+            return (
+              <g key={`${p.name}-${i}`} opacity={i <= hop ? 1 : 0.35}>
+                <circle cx={p.x} cy={p.y} r={named ? 2.8 : 1.8} fill="white" />
+                {named && <circle cx={p.x} cy={p.y} r={1.3} fill={theme === 'film' ? '#B45309' : '#4A7C59'} />}
+                {named && (
+                  <text x={labelLeft ? p.x - 4.8 : p.x + 4.8} y={p.y + 1.6} textAnchor={labelLeft ? 'end' : 'start'} fontSize={5.2} fontWeight={700} fill="white">
+                    {p.name}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+          <path
+            className="trip-motion"
+            d={leg}
+            pathLength={1}
+            fill="none"
+            stroke={theme === 'film' ? '#FDE68A' : '#60A5FA'}
+            strokeWidth={4.4}
+            strokeLinecap="round"
+            strokeDasharray="0 2"
+            style={{ strokeDashoffset: -1, animation: `trip-travel ${drawMs}ms ease-in-out both`, ...playState }}
+          />
+        </svg>
+      )}
+      {to.note && (
+        <p className="trip-motion absolute inset-x-6 bottom-[max(48px,env(safe-area-inset-bottom))] max-w-sm text-lg leading-relaxed text-white" style={rise(300)}>
+          {to.note}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -761,6 +1010,7 @@ function FrameView({
   distanceKm,
   playState,
   duration,
+  elapsed,
   videoRef,
   muted,
   onClipTime,
@@ -777,97 +1027,27 @@ function FrameView({
   distanceKm: number;
   playState: React.CSSProperties;
   duration: number;
+  elapsed: number;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   muted: boolean;
   onClipTime: (current: number, total: number) => void;
   onClipEnd: () => void;
 }) {
-  const rise = (delay = 0): React.CSSProperties => ({ animation: `trip-rise 360ms ease-out ${delay}ms both`, ...playState });
-  const blurred = picture ? <img src={optimizedImage(picture, 640)} alt="" className="absolute inset-0 size-full scale-110 object-cover blur-md" /> : null;
+  const rise: Rise = (delay = 0) => ({ animation: `trip-rise 360ms ease-out ${delay}ms both`, ...playState });
 
-  if (frame.kind === 'route') {
-    const drawMs = 3200;
-    const d = routePath(stops);
-    return (
-      <div className="absolute inset-0">
-        {blurred}
-        <div className={`absolute inset-0 ${theme === 'film' ? 'bg-[#1A1410]/78' : 'bg-slate-950/75'}`} />
-        <div className="absolute inset-x-0 top-24 px-6 text-white">
-          <p className="trip-motion text-xs font-semibold tracking-wider text-white/70" style={rise()}>
-            เส้นทางของทริป{distanceKm > 0 ? ` · ราว ${distanceKm.toLocaleString()} กม.` : ''}
-          </p>
-          <p className="trip-motion mt-1.5 text-2xl font-bold leading-snug" style={rise(80)}>
-            {stops.map((p) => p.name).join(' → ')}
-          </p>
-        </div>
-        <svg viewBox="-12 -12 124 124" className="absolute inset-x-5 top-1/2 aspect-square -translate-y-[38%]" aria-hidden>
-          {/* Subtle travel-map graticule lines */}
-          {[20, 50, 80].map((v) => (
-            <g key={v} stroke="white" strokeOpacity={0.07} strokeWidth={0.4}>
-              <line x1={-6} y1={v} x2={106} y2={v} />
-              <line x1={v} y1={-6} x2={v} y2={106} />
-            </g>
-          ))}
-          <path d={d} fill="none" stroke="white" strokeOpacity={0.22} strokeWidth={0.9} strokeDasharray="1.8 2.4" />
-          <path
-            className="trip-motion"
-            d={d}
-            pathLength={1}
-            fill="none"
-            stroke={theme === 'film' ? '#FDE68A' : 'white'}
-            strokeWidth={1.4}
-            strokeLinecap="round"
-            strokeDasharray={1}
-            style={{ strokeDashoffset: 0, animation: `trip-draw ${drawMs}ms ease-in-out both`, ...playState }}
-          />
-          {stops.map((p, i) => {
-            const delay = (drawMs / Math.max(1, stops.length - 1)) * i;
-            const labelLeft = p.x > 60;
-            return (
-              <g key={`${p.name}-${i}`} className="trip-motion" style={{ animation: `trip-fade 300ms ease-out ${delay}ms both`, ...playState }}>
-                <circle
-                  cx={p.x}
-                  cy={p.y}
-                  r={4.2}
-                  fill={theme === 'film' ? '#FDE68A' : 'white'}
-                  opacity={0.25}
-                />
-                <circle cx={p.x} cy={p.y} r={2.8} fill="white" />
-                <circle cx={p.x} cy={p.y} r={1.3} fill={theme === 'film' ? '#B45309' : '#4A7C59'} />
-                <text x={labelLeft ? p.x - 4.8 : p.x + 4.8} y={p.y + 1.6} textAnchor={labelLeft ? 'end' : 'start'} fontSize={5.2} fontWeight={700} fill="white">
-                  {i + 1}. {p.name}
-                </text>
-              </g>
-            );
-          })}
-          {/* The traveller: a dash with no length and round ends on the same path, so it keeps the line's pace and stops when held */}
-          <path
-            className="trip-motion"
-            d={d}
-            pathLength={1}
-            fill="none"
-            stroke={theme === 'film' ? '#FDE68A' : '#60A5FA'}
-            strokeWidth={4.4}
-            strokeLinecap="round"
-            strokeDasharray="0 2"
-            style={{ strokeDashoffset: -1, animation: `trip-travel ${drawMs}ms ease-in-out both`, ...playState }}
-          />
-        </svg>
-        <div className="absolute inset-x-6 bottom-[max(36px,env(safe-area-inset-bottom))] flex items-center justify-between border-t border-white/15 pt-4 text-xs text-white/75">
-          <span>{stops.length} เมือง</span>
-          <span>{thaiDateRange(trip.startsOn, trip.endsOn)}</span>
-        </div>
-      </div>
-    );
-  }
+  if (frame.kind === 'move') return <MoveView frame={frame} trip={trip} theme={theme} stops={stops} picture={picture} playState={playState} rise={rise} />;
 
   if (frame.kind === 'end') {
     return (
       <div className="absolute inset-0">
-        {blurred}
+        {picture && <img src={optimizedImage(picture, QUICK_SIZE)} alt="" className="absolute inset-0 size-full scale-110 object-cover blur-md" />}
         <div className={`absolute inset-0 ${theme === 'film' ? 'bg-[#191512]/78' : 'bg-black/72'}`} />
       </div>
     );
+  }
+
+  if (frame.kind === 'stack' || frame.kind === 'trio' || frame.kind === 'burst') {
+    return <GroupView frame={frame} theme={theme} elapsed={elapsed} duration={duration} playState={playState} hideTimes={trip.hideTimes} rise={rise} />;
   }
 
   const motionName = wide ? WIDE_MOTIONS[frameIndex % WIDE_MOTIONS.length] : FULL_MOTIONS[frameIndex % FULL_MOTIONS.length];
@@ -934,6 +1114,12 @@ function FrameView({
               {distanceKm > 0 ? ` · ${distanceKm.toLocaleString()} กม.` : ''}
             </p>
           )}
+          {stops.length > 1 && (
+            <p className="trip-motion mt-2 flex items-start gap-1.5 text-sm text-white/85" style={rise(170)}>
+              <Footprints className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span>{stops.map((s) => s.name).join(' → ')}</span>
+            </p>
+          )}
           {findTrack(trip.musicId) && (
             <p className="trip-motion mt-2 flex items-center gap-1.5 text-xs text-white/75" style={rise(180)}>
               <Music className="size-3.5 shrink-0" aria-hidden />
@@ -954,54 +1140,10 @@ function FrameView({
         </div>
       )}
 
-      {frame.kind === 'part' && (
-        <div className={`absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-white ${theme === 'film' ? 'bg-[#191512]/65' : 'bg-black/58'}`}>
-          <p className="trip-motion text-xs font-semibold tracking-wider text-white/75" style={rise()}>
-            ทริปย่อย {frame.part.number} จาก {frame.of}
-          </p>
-          <p className={`trip-motion mt-2 text-4xl font-bold tracking-tight ${theme === 'film' ? 'text-[#FAF7F2]' : 'text-white'}`} style={rise(80)}>
-            {frame.part.city || 'ระหว่างทาง'}
-          </p>
-          <p className="trip-motion mt-2 text-sm tabular-nums text-white/75" style={rise(160)}>
-            {daysBetween(frame.part.from, frame.part.to) + 1} วัน · {frame.part.from === frame.part.to ? thaiShortDate(frame.part.from) : `${thaiShortDate(frame.part.from)} – ${thaiShortDate(frame.part.to)}`}
-          </p>
-          {frame.part.note && <p className="trip-motion mt-5 max-w-sm text-lg leading-relaxed text-white" style={rise(260)}>{frame.part.note}</p>}
-        </div>
-      )}
-
-      {frame.kind === 'chapter' && (
-        <div className={`absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-white ${theme === 'film' ? 'bg-[#191512]/65' : 'bg-black/58'}`}>
-          {theme === 'magazine' ? (
-            <>
-              <p className="trip-motion text-xs font-semibold tracking-widest text-white/70" style={rise()}>
-                {thaiShortDate(frame.chapter.day)} · {frame.chapter.items.length} โมเมนต์
-              </p>
-              <p className="trip-motion mt-2 text-5xl font-bold tabular-nums tracking-tight" style={rise(80)}>
-                {frame.chapter.label}
-              </p>
-              {frame.chapter.title && (
-                <p className="trip-motion mt-2 border-t border-white/25 pt-2 text-lg font-semibold text-white/90" style={rise(150)}>
-                  {frame.chapter.title}
-                </p>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="trip-motion text-sm text-white/80" style={rise()}>{frame.inPart ? frame.chapter.title : frame.chapter.label}</p>
-              <p className={`trip-motion mt-1 text-4xl font-bold tracking-tight ${theme === 'film' ? 'text-[#FAF7F2]' : 'text-white'}`} style={rise(80)}>
-                {frame.inPart ? frame.chapter.label : frame.chapter.title || thaiShortDate(frame.chapter.day)}
-              </p>
-              <p className="trip-motion mt-2 text-sm text-white/75" style={rise(160)}>
-                {frame.inPart ? `${thaiShortDate(frame.chapter.day)} · ` : ''}{frame.chapter.items.length} โมเมนต์
-              </p>
-            </>
-          )}
-        </div>
-      )}
-
       {frame.kind === 'item' && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-5 pb-[max(32px,env(safe-area-inset-bottom))] pt-28 text-white">
-          {(frame.item.city || frame.chapter.title) && !(theme === 'film' && wide) && (
+          {frame.opener && <OpenerText opener={frame.opener} theme={theme} rise={rise} />}
+          {(frame.item.city || frame.chapter.title) && frame.opener?.title !== (frame.item.city || frame.chapter.title) && !(theme === 'film' && wide) && (
             <div className="trip-motion" style={rise()}>
               <PlacePill name={frame.item.city || frame.chapter.title} theme={theme} />
             </div>
@@ -1011,9 +1153,9 @@ function FrameView({
               {frame.item.caption}
             </p>
           )}
-          {!(theme === 'film' && wide) && (
+          {!(theme === 'film' && wide) && whenLine(frame.chapter.label, frame.item.takenLocal, trip.hideTimes, Boolean(frame.opener)) && (
             <p className={`trip-motion mt-1.5 text-xs tabular-nums text-white/75 ${theme === 'magazine' ? 'border-t border-white/20 pt-2' : ''}`} style={rise(140)}>
-              {trip.hideTimes ? frame.chapter.label : `${frame.chapter.label} · ${timeOf(frame.item.takenLocal)}`}
+              {whenLine(frame.chapter.label, frame.item.takenLocal, trip.hideTimes, Boolean(frame.opener))}
             </p>
           )}
         </div>

@@ -1271,8 +1271,8 @@ function SourcePlan({ source }: { source: NonNullable<TripView['follows']> }) {
 
 const daysOf = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 
-type LegDraft = { id?: string; city: string; from: string; to: string; note?: string };
-type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'error'; message: string } | { kind: 'needCity' };
+type LegDraft = { id?: string; city: string; from: string; to: string; fromTime?: string; note?: string };
+type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'error'; message: string } | { kind: 'needCity' } | { kind: 'needTime' };
 
 /**
  * Sub-trips by city (owner 2026-11-26): a few rows for the whole trip, e.g. กว่างโจว 4–6, เซินเจิ้น 7–9, ฮ่องกง 10–13.
@@ -1299,9 +1299,10 @@ function LegsEditor({
     setRowsState(list);
   };
   const [status, setStatus] = useState<SaveState>({ kind: 'idle' });
-  const plainOf = (list: LegDraft[]) => JSON.stringify(list.map(({ city, from, to, note }) => ({ city, from, to, note: note?.trim() || undefined })));
+  const plainOf = (list: LegDraft[]) => JSON.stringify(list.map(({ city, from, to, fromTime, note }) => ({ city, from, to, fromTime: fromTime || undefined, note: note?.trim() || undefined })));
   const saved = useRef(plainOf(trip.legs));
-  const suggestionDiffers = suggestions.length > 0 && JSON.stringify(suggestions) !== JSON.stringify(rows.map(({ city, from, to }) => ({ city, from, to })));
+  const placesOf = (list: Omit<LegDraft, 'id' | 'note'>[]) => JSON.stringify(list.map(({ city, from, to, fromTime }) => ({ city, from, to, fromTime: fromTime || undefined })));
+  const suggestionDiffers = suggestions.length > 0 && placesOf(suggestions) !== placesOf(rows);
 
   const save = async (list: LegDraft[]) => {
     const clean = list.map((row) => ({ ...row, city: row.city.trim(), note: row.note?.trim() || undefined }));
@@ -1309,12 +1310,17 @@ function LegsEditor({
       setStatus({ kind: 'needCity' });
       return;
     }
+    // Two cities on one day: saved once the time of arrival is in
+    if (clean.some((row, i) => i > 0 && clean[i - 1].to === row.from && !row.fromTime)) {
+      setStatus({ kind: 'needTime' });
+      return;
+    }
     const plain = plainOf(clean);
     if (plain === saved.current) return;
     setStatus({ kind: 'saving' });
     const legs = await onSave(clean);
     if (!legs) {
-      setStatus({ kind: 'error', message: 'บันทึกไม่สำเร็จ เช็กวันของแต่ละเมืองไม่ให้ซ้อนกันนะ' });
+      setStatus({ kind: 'error', message: 'บันทึกไม่สำเร็จ เช็กวันของแต่ละเมืองไม่ให้ซ้อนกัน ถ้าสองเมืองอยู่วันเดียวกัน ใส่เวลาที่ไปถึงเมืองหลังด้วยนะ' });
       onSaveError('บันทึกทริปย่อยไม่สำเร็จ');
       return;
     }
@@ -1343,10 +1349,11 @@ function LegsEditor({
           {status.kind === 'saving' && 'กำลังบันทึก…'}
           {status.kind === 'saved' && 'บันทึกแล้ว'}
           {status.kind === 'needCity' && 'ใส่ชื่อเมืองแล้วระบบบันทึกให้เอง'}
+          {status.kind === 'needTime' && 'ใส่เวลาที่ไปถึงแล้วระบบบันทึกให้เอง'}
           {status.kind === 'error' && <span className="text-rose-700">{status.message}</span>}
         </p>
       </div>
-      <p className="mt-0.5 text-xs text-slate-500">ไปหลายเมือง แบ่งเป็นช่วงได้ รูปจะเข้าเมืองตามวันที่ถ่ายเอง แต่ละทริปย่อยมีลิงก์แชร์แยก ชื่อเมืองแก้ได้ตามที่เรียก</p>
+      <p className="mt-0.5 text-xs text-slate-500">ไปหลายเมือง แบ่งเป็นช่วงได้ รูปจะเข้าเมืองตามวันที่ถ่ายเอง วันที่ย้ายเมืองใส่เป็นวันเดียวกันได้ แล้วบอกเวลาที่ไปถึง แต่ละทริปย่อยมีลิงก์แชร์แยก ชื่อเมืองแก้ได้ตามที่เรียก</p>
       {rows.length > 0 && (
         <ul className="mt-3 divide-y divide-slate-100 border-y border-slate-100">
           {rows.map((row, i) => (
@@ -1366,6 +1373,20 @@ function LegsEditor({
                 <div className="sm:w-72">
                   <DateRangeField label={`วันของทริปย่อย ${i + 1}`} from={row.from} to={row.to} min={trip.startsOn} max={trip.endsOn} onChange={(from, to) => change(i, { from, to }, true)} size="sm" />
                 </div>
+                {/* Half a day in one city, half in the next (owner 2026-12-07): the day is shared, split at the time of arrival */}
+                {i > 0 && rows[i - 1].to === row.from && (
+                  <label className="flex items-center gap-2 text-sm text-slate-700 sm:basis-full">
+                    <span className="whitespace-nowrap">ไปถึง{row.city.trim() || 'เมืองนี้'} {thaiShortDate(row.from)} เวลา</span>
+                    <input
+                      type="time"
+                      value={row.fromTime ?? ''}
+                      onChange={(e) => change(i, { fromTime: e.target.value || undefined }, false)}
+                      onBlur={() => void save(latest.current)}
+                      aria-label={`เวลาที่ไปถึง${row.city.trim() || `ทริปย่อย ${i + 1}`}`}
+                      className={`${inputClass} w-32 py-2 text-base`}
+                    />
+                  </label>
+                )}
                 <input
                   value={row.note ?? ''}
                   onChange={(e) => change(i, { note: e.target.value }, false)}

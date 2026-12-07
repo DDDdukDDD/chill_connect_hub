@@ -81,11 +81,18 @@ export interface TripLeg {
   /** "YYYY-MM-DD", both days included */
   from: string;
   to: string;
+  /**
+   * "HH:MM": the sub-trip starts at this time on its first day, which it shares with the sub-trip before (owner
+   * 2026-12-07: half a day in China, the other half in Hong Kong). Photos of that day taken before it stay in the one before.
+   */
+  fromTime?: string;
   /** One line about this city, shown on its opening frame ("เมืองที่เดินจนขาลาก") */
   note?: string;
 }
 
 export interface TripChapter {
+  /** Unique in the story: the day, and the sub-trip when two share the day */
+  key: string;
   /** "YYYY-MM-DD" */
   day: string;
   /** "วันที่ 2" */
@@ -256,29 +263,55 @@ function mostCommon(values: string[]): string {
 export const visibleItems = (trip: Pick<TripView, 'items'>) =>
   trip.items.filter((item) => !item.hidden).sort((a, b) => a.takenLocal.localeCompare(b.takenLocal));
 
-/** The sub-trip a day falls in */
-export const legOfDay = (legs: TripLeg[], day: string) => legs.find((leg) => day >= leg.from && day <= leg.to);
+const legOrder = (a: TripLeg, b: TripLeg) => a.from.localeCompare(b.from) || (a.fromTime ?? '').localeCompare(b.fromTime ?? '');
 
 /**
- * One chapter per day that has photos. A day is named after its sub-trip's city; outside every sub-trip, after the
- * city most of its photos were taken in, else after the nearest day that has a city.
+ * The sub-trip a photo belongs to: the one its day falls in, and on a day two sub-trips share, the later one from its
+ * `fromTime` on
+ */
+export function legOfTime(legs: TripLeg[], takenLocal: string): TripLeg | undefined {
+  const day = dayOf(takenLocal);
+  const time = timeOf(takenLocal);
+  let found: TripLeg | undefined;
+  for (const leg of [...legs].sort(legOrder)) {
+    if (day < leg.from || day > leg.to) continue;
+    if (!found || leg.from < day || !leg.fromTime || time >= leg.fromTime) found = leg;
+  }
+  return found;
+}
+
+/**
+ * One chapter per day that has photos, two on a day two sub-trips share. A chapter is named after its sub-trip's city;
+ * outside every sub-trip, after the city most of its photos were taken in, else after the nearest day that has a city.
  */
 export function tripChapters(trip: Pick<TripView, 'items' | 'startsOn' | 'legs'>): TripChapter[] {
-  const byDay = new Map<string, TripItemView[]>();
+  const groups: { day: string; leg?: TripLeg; items: TripItemView[] }[] = [];
   for (const item of visibleItems(trip)) {
     const day = dayOf(item.takenLocal);
-    byDay.set(day, [...(byDay.get(day) ?? []), item]);
+    const leg = legOfTime(trip.legs, item.takenLocal);
+    const last = groups[groups.length - 1];
+    if (last && last.day === day && last.leg?.id === leg?.id) last.items.push(item);
+    else groups.push({ day, leg, items: [item] });
   }
-  const days = [...byDay.keys()].sort();
-  const known = new Map(days.map((day) => [day, legOfDay(trip.legs, day)?.city || mostCommon(byDay.get(day)!.map(placeOf))]));
-  return days.map((day) => {
-    let title = known.get(day) || '';
+  const known = groups.map((g) => g.leg?.city || mostCommon(g.items.map(placeOf)));
+  return groups.map((group, i) => {
+    let title = known[i];
     if (!title) {
-      const nearest = days.filter((d) => known.get(d)).sort((a, b) => Math.abs(daysBetween(a, day)) - Math.abs(daysBetween(b, day)))[0];
-      title = nearest ? known.get(nearest)! : '';
+      const nearest = groups
+        .map((g, j) => ({ day: g.day, title: known[j] }))
+        .filter((g) => g.title)
+        .sort((a, b) => Math.abs(daysBetween(a.day, group.day)) - Math.abs(daysBetween(b.day, group.day)))[0];
+      title = nearest?.title ?? '';
     }
-    const number = daysBetween(trip.startsOn, day) + 1;
-    return { day, label: number >= 1 ? `วันที่ ${number}` : thaiShortDate(day), title, items: byDay.get(day)! };
+    const number = daysBetween(trip.startsOn, group.day) + 1;
+    const shared = groups.some((g, j) => j !== i && g.day === group.day);
+    return {
+      key: shared && group.leg ? `${group.day}:${group.leg.id}` : group.day,
+      day: group.day,
+      label: number >= 1 ? `วันที่ ${number}` : thaiShortDate(group.day),
+      title,
+      items: group.items,
+    };
   });
 }
 
@@ -289,7 +322,7 @@ export function tripChapters(trip: Pick<TripView, 'items' | 'startsOn' | 'legs'>
 export function tripParts(trip: Pick<TripView, 'items' | 'startsOn' | 'legs'>): TripPart[] {
   const parts: Omit<TripPart, 'number'>[] = [];
   for (const chapter of tripChapters(trip)) {
-    const leg = legOfDay(trip.legs, chapter.day);
+    const leg = legOfTime(trip.legs, chapter.items[0].takenLocal);
     const last = parts[parts.length - 1];
     const id = leg ? leg.id : `auto-${chapter.day}`;
     if (last && (leg ? last.id === leg.id : last.id.startsWith('auto-') && last.city === chapter.title)) {
@@ -300,11 +333,41 @@ export function tripParts(trip: Pick<TripView, 'items' | 'startsOn' | 'legs'>): 
   return parts.map((part, i) => ({ ...part, number: i + 1 }));
 }
 
-/** Sub-trips the photos suggest, for the editor's "ตามเมืองในรูป" */
+/** A city's run of photos shorter than this is taken as a stray position (a border, a weak fix), not a sub-trip */
+const MIN_RUN_PHOTOS = 2;
+
+/**
+ * Sub-trips the photos suggest, for the editor's "ตามเมืองในรูป" and the first upload: runs of photos in the same city,
+ * in time order, so a day that moved from one city to another gives two, the later starting at its first photo there
+ */
 export function suggestedLegs(trip: Pick<TripView, 'items' | 'startsOn'>): Omit<TripLeg, 'id'>[] {
-  return tripParts({ ...trip, legs: [] })
-    .filter((part) => part.city)
-    .map(({ city, from, to }) => ({ city, from, to }));
+  const runs: { city: string; items: TripItemView[] }[] = [];
+  for (const item of visibleItems(trip)) {
+    const city = placeOf(item);
+    const last = runs[runs.length - 1];
+    // A photo with no place stays with the run it was taken in
+    if (last && (!city || last.city === city)) last.items.push(item);
+    else runs.push({ city, items: [item] });
+  }
+  // Stray runs join the run before them (or after, at the start); then neighbours in the same city become one
+  const kept: typeof runs = [];
+  for (const [i, run] of runs.entries()) {
+    const stray = run.items.length < MIN_RUN_PHOTOS && runs.length > 1;
+    if (stray && kept.length) kept[kept.length - 1].items.push(...run.items);
+    else if (stray && runs[i + 1]) runs[i + 1].items.unshift(...run.items);
+    else if (kept.length && kept[kept.length - 1].city === run.city) kept[kept.length - 1].items.push(...run.items);
+    else kept.push({ city: run.city, items: [...run.items] });
+  }
+  const legs: Omit<TripLeg, 'id'>[] = [];
+  for (const run of kept.filter((r) => r.city)) {
+    const from = dayOf(run.items[0].takenLocal);
+    const to = dayOf(run.items[run.items.length - 1].takenLocal);
+    // Runs are in time order, so a run starts on or after the day the one before ended; on that same day it starts at
+    // its first photo there
+    const before = legs[legs.length - 1];
+    legs.push(before && before.to === from ? { city: run.city, from, to, fromTime: timeOf(run.items[0].takenLocal) } : { city: run.city, from, to });
+  }
+  return legs;
 }
 
 /**
@@ -369,7 +432,16 @@ export function subTrip(trip: TripView, partId: string): TripView | null {
   };
 }
 
-/** "YYYY-MM-DD" sub-trips from a request: cleaned, in order, inside the trip, not overlapping */
+const cleanTime = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  return match && Number(match[1]) <= 23 && Number(match[2]) <= 59 ? value : undefined;
+};
+
+/**
+ * "YYYY-MM-DD" sub-trips from a request: cleaned, in order, inside the trip, not overlapping. Two may share one day,
+ * the later one's first and the earlier one's last, when the later one says what time it starts (`fromTime`).
+ */
 export function cleanLegs(value: unknown, startsOn: string, endsOn: string): TripLeg[] | string {
   const list = Array.isArray(value) ? value : [];
   if (list.length > MAX_TRIP_LEGS) return `ทริปย่อยได้ไม่เกิน ${MAX_TRIP_LEGS} ช่วง`;
@@ -384,10 +456,22 @@ export function cleanLegs(value: unknown, startsOn: string, endsOn: string): Tri
     if (from < startsOn || to > endsOn) return `วันของ ${city} ต้องอยู่ในช่วงทริป`;
     const id = typeof r.id === 'string' && /^[a-z0-9]{6,12}$/.test(r.id) ? r.id : Math.random().toString(36).slice(2, 10).padEnd(8, '0');
     const note = typeof r.note === 'string' ? r.note.replace(/\s+/g, ' ').trim().slice(0, MAX_LEG_NOTE) : '';
-    legs.push({ id, city, from, to, ...(note ? { note } : {}) });
+    const fromTime = cleanTime(r.fromTime);
+    legs.push({ id, city, from, to, ...(fromTime ? { fromTime } : {}), ...(note ? { note } : {}) });
   }
-  legs.sort((a, b) => a.from.localeCompare(b.from));
-  for (let i = 1; i < legs.length; i++) if (legs[i].from <= legs[i - 1].to) return `${legs[i - 1].city} กับ ${legs[i].city} วันซ้อนกัน`;
+  legs.sort(legOrder);
+  for (let i = 0; i < legs.length; i++) {
+    const before = legs[i - 1];
+    const leg = legs[i];
+    if (!before || leg.from > before.to) {
+      // A time means something only on a day shared with the sub-trip before
+      delete leg.fromTime;
+      continue;
+    }
+    if (leg.from < before.to) return `${before.city} กับ ${leg.city} วันซ้อนกัน`;
+    if (!leg.fromTime) return `${before.city} กับ ${leg.city} อยู่วันเดียวกัน ใส่เวลาที่ไปถึง ${leg.city} ด้วย`;
+    if (before.from === leg.from && (before.fromTime ?? '00:00') >= leg.fromTime) return `เวลาที่ไปถึง ${leg.city} ต้องหลัง ${before.city}`;
+  }
   return legs;
 }
 
@@ -454,9 +538,9 @@ export function followedLegs(source: TripView, startsOn: string): { endsOn: stri
   };
   const offset = daysBetween(source.startsOn, startsOn);
   const endsOn = shift(source.endsOn, offset);
-  const from = source.legs.length ? source.legs : tripParts(source).filter((p) => p.city).map(({ city, from: f, to }) => ({ id: '', city, from: f, to }));
+  const from: TripLeg[] = source.legs.length ? source.legs : tripParts(source).filter((p) => p.city).map(({ city, from: f, to }) => ({ id: '', city, from: f, to }));
   const legs = from
-    .map((leg) => ({ city: leg.city, from: shift(leg.from, offset), to: shift(leg.to, offset) }))
+    .map((leg) => ({ city: leg.city, from: shift(leg.from, offset), to: shift(leg.to, offset), ...(leg.fromTime ? { fromTime: leg.fromTime } : {}) }))
     .filter((leg) => leg.from >= startsOn && leg.to <= endsOn);
   return { endsOn, legs };
 }

@@ -13,6 +13,7 @@ import {
   cleanPace,
   cleanTheme,
   followedLegs,
+  legOfTime,
   subTrip,
   cleanLocalTime,
   daysBetween,
@@ -22,6 +23,7 @@ import {
   MAX_TRIP_ITEMS,
   MAX_TRIP_TITLE,
   type TripItemView,
+  type TripLeg,
   type TripPerson,
   type TripStatus,
   type TripView,
@@ -104,8 +106,18 @@ const selectTrips = (db: Sql) => db`
     coalesce((select array_agg(m.legacy_id) from app.members m where m.id = any(t.tagged_ids)), '{}') as tagged
   from app.trips t join app.members a on a.id = t.author_id`;
 
+/**
+ * A reader's time when the author hid times: the day only, or on a day two sub-trips share, the time the later one
+ * starts (already in its `fromTime`), so the photo stays in its city (lib/trips/story.ts legOfTime)
+ */
+function dayOnly(taken: string, legs: TripLeg[]): string {
+  const day = taken.slice(0, 10);
+  const leg = legOfTime(legs, taken);
+  return `${day}T${leg?.fromTime && leg.from === day ? leg.fromTime : '00:00'}`;
+}
+
 /** `hideTime`: the author hid times, so a reader gets only the day; the order stays the server's (sorted by real time) */
-function toItem(r: Record<string, unknown>, owner: boolean, hideTime = false): TripItemView {
+function toItem(r: Record<string, unknown>, owner: boolean, hideTime = false, legs: TripLeg[] = []): TripItemView {
   return {
     id: r.id as string,
     kind: r.kind as 'photo' | 'video',
@@ -113,7 +125,7 @@ function toItem(r: Record<string, unknown>, owner: boolean, hideTime = false): T
     ...(r.poster_url ? { posterUrl: r.poster_url as string } : {}),
     ...(typeof r.ratio === 'number' ? { ratio: r.ratio } : {}),
     caption: r.caption as string,
-    takenLocal: hideTime ? `${(r.taken as string).slice(0, 10)}T00:00` : (r.taken as string),
+    takenLocal: hideTime ? dayOnly(r.taken as string, legs) : (r.taken as string),
     ...(r.city ? { city: r.city as string } : {}),
     ...(r.country ? { country: r.country as string } : {}),
     ...(r.country_code ? { countryCode: r.country_code as string } : {}),
@@ -182,7 +194,7 @@ export async function getTrip(id: string, viewer: Member | null): Promise<TripVi
     theme: cleanTheme(row.theme),
     hideTimes: Boolean(row.hide_times),
     // Cut on the server, not only hidden on screen: the times never reach a reader's browser
-    items: items.map((r) => toItem(r, owner, Boolean(row.hide_times) && !owner)),
+    items: items.map((r) => toItem(r, owner, Boolean(row.hide_times) && !owner, (row.legs as TripLeg[]) ?? [])),
     ...(row.published_at ? { publishedAt: iso(row.published_at) } : {}),
     createdAt: iso(row.created_at)!,
     isOwner: owner,

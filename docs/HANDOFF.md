@@ -20,6 +20,40 @@ Item template:
 
 ---
 
+### BE-542 · Memories: quicker and more varied player, two cities on one day (owner 2026-12-07)
+
+- **What changed:** The owner rated the memory player 3/10: slow, the same all the way through, and no way to tell a day spent half in China and half in Hong Kong. Phases 1 and 2 of the plan given that day:
+  1. **Two cities on one day** (`lib/trips/story.ts`): a sub-trip may start on the day the one before ends when it has `fromTime` ("HH:MM"). `legOfTime()` replaces `legOfDay()`: photos before that time stay in the earlier city. `TripChapter` has a unique `key` (two chapters can share a day). `suggestedLegs()` now follows runs of photos by city in time order, so the first upload and "ตั้งตามเมืองในรูป" split a travel day by itself; a city seen in fewer than 2 photos in a row is treated as a stray position. `cleanLegs()` asks for the arrival time on a shared day. With hidden times, readers get such photos at `fromTime` instead of 00:00 (`lib/trips/service.ts`), so they stay in their city. The editor shows a time field when two rows share a day and waits for it before saving. No migration (legs are JSON).
+  2. **New `components/trips/storyFrames.ts`** cuts the story into frames, testable without a browser:
+     - No title frames for cities and days. The first photo of each one carries its name (`opener`). A 2.6 s map frame (`move`) marks each move to a new city, in place of the 5 s route frame at the start; the cover lists the route.
+     - Photos from one moment share a frame: shots within 90 s play as a flip book (`burst`, 3–6 photos), photos within 20 min become `trio` (one large, two small) or `stack` (two square or wide ones). Never two shared frames in a row, except after a flip book.
+     - Clips play their first 8 s, with a "ดูทั้งคลิป" button for the rest. A story longer than 90 s speeds its photo frames up, at most to 60% of their time.
+     - Example: 120 photos over 3 days took about 250 s before and now take 97 s.
+  3. **Player loading:** a photo frame's time starts only when its small copies have loaded, with a spinner after 0.4 s and a timeout after 8 s. The sharp picture fades in over the small copy. The next 3 frames' pictures load ahead (was 1).
+  4. **Transitions:** groups slide in, every third photo zooms in as it fades, and a flip book cuts in with no fade.
+- **What to do about it:** Type check passes and lint has no errors. The pure functions were tested in Node with a China → Hong Kong trip; the player has not been seen in a browser. The owner's current trip keeps its sub-trips as they are; to split the travel day, tap "ตั้งตามเมืองในรูป" or set it in the editor. `components/trips/storyVideo.ts` (the 9:16 highlight video) still uses its own frames.
+
+---
+
+### BE-541 · Photo posts upload while the caption is written, three at a time (owner 2026-12-07)
+
+- **What changed:** The owner found posting photos more than twice as slow as Facebook. In `components/moments/publishMoment.ts`:
+  1. `uploadEarly()` starts each photo's upload when the composer reaches the caption step (`MomentComposer`). An upload belongs to the edited photo object and the post's shape, so a photo edited afterwards uploads again. Files of a post never sent are deleted by `lib/media/orphanCleanup.ts` after 3 days, as before.
+  2. Photos upload three at a time, at posting too (they went one after another).
+  3. `warmPosition()` gets the GPS fix while the caption is written, for a post at a place, an อีเวนต์ or during a trip, so posting does not wait up to 8 s. It runs only when location is already allowed; a member never asked is still asked at posting.
+  4. `R2StorageAdapter.upload` writes the small copy and the original at the same time (they went one after the other). If only the copy fails, the original is stored again under a plain name, as before.
+  5. `/api/upload` allows 40 uploads per IP in 10 minutes (was 20), since an edited photo uploads twice.
+- **What to do about it:** Type check passes, lint has no errors. Not tried on a phone yet: post 5 photos while writing a caption, edit one photo after reaching the caption step, post during a trip with location allowed.
+
+---
+
+### BE-540 · Feeds play the clip itself, sharp and whole; no second small clip (owner 2026-12-07)
+
+- **What changed:** Feed and grid clips played a 6 s, 360 px, low-quality loop (`previewUrl`, from 2026-11-07), which looked broken on a phone. It was made only to save Vercel Blob transfer; clips are on Cloudflare R2 now, which charges nothing per download and serves them without our servers. `ClipPlayer` lost its `preview` prop: feeds (`MomentPhotos`) and grid tiles (`MomentShowcase`) autoplay `video.url`, the 720 px clip, still one at a time, silent and loaded only once on screen. Older clips without a loop now autoplay too. `compressClip` no longer makes the loop, so posting a clip encodes and uploads one file instead of two.
+- **What to do about it:** `video.previewUrl` stays in the data and the API for posts that have one, and nothing reads it (API.md). Adaptive streaming (smaller files on slow networks) is in LAUNCH_CHECKLIST for when members report stuttering.
+
+---
+
 ### BE-539 · Flow review: what was tapped before signing in is finished, server reasons beside the field, 40 px buttons, one word for "saved" (owner 2026-12-07)
 
 - **What changed:** The four problems [FLOW_REVIEW.md](FLOW_REVIEW.md) found on several pages:

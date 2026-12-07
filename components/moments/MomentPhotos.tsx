@@ -180,7 +180,7 @@ export function MomentPhotos({ images, video, ratio, alt, onOpen, onDoubleTap, b
   };
 
   if (video) {
-    return <ClipPlayer url={video.url} preview={video.previewUrl ?? null} startS={video.startS} durationS={video.durationS} poster={optimizedImage(images[0], 828)} label={alt} fit="cover" onTap={() => onOpen(0)} onDoubleTap={onDoubleTap} musicId={video.musicId} className={`relative w-full ${frameOf(ratio)} overflow-hidden ${corners} bg-black`} />;
+    return <ClipPlayer url={video.url} startS={video.startS} durationS={video.durationS} poster={optimizedImage(images[0], 828)} label={alt} fit="cover" onTap={() => onOpen(0)} onDoubleTap={onDoubleTap} musicId={video.musicId} className={`relative w-full ${frameOf(ratio)} overflow-hidden ${corners} bg-black`} />;
   }
 
   return (

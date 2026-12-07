@@ -20,12 +20,12 @@ import { findTrack, type ClipMusic, type MusicTrack } from './musicLibrary';
 
 const SHORT_SIDE = 720;
 const MAX_FRAME_RATE = 30;
-/** The silent loop feeds and grids autoplay (docs/VIDEO_PLAN.md, stage 1): 6 s since 2026-11-09 (was 3, felt like a GIF), about 300–600 KB */
-const PREVIEW_SECONDS = 6;
-const PREVIEW_SHORT_SIDE = 360;
-const PREVIEW_FRAME_RATE = 24;
 
-export type CompressedClip = { file: File; durationS: number; preview: File | null };
+/**
+ * No second, smaller loop for feeds since 2026-12-07 (BE-540): it was 360 px and looked broken on a phone, and it was
+ * made only to save Vercel Blob transfer. Clips are on R2 now, which charges no download fee, so feeds play this file.
+ */
+export type CompressedClip = { file: File; durationS: number };
 /** What the member changed in the clip editor */
 export type ClipEdits = { texts?: PhotoText[]; stickers?: FunSticker[]; filter?: string; muted?: boolean; music?: ClipMusic | null };
 
@@ -105,8 +105,7 @@ export async function compressClip(file: File, startS: number, endS: number, onP
     }
     // Edits must go through even when the result is not smaller; without them a bigger file is not worth it
     if (!buffer || (!edited && buffer.byteLength >= file.size)) return null;
-    const small = new File([buffer], 'clip.mp4', { type: 'video/mp4' });
-    return { file: small, durationS: end - startS, preview: await makePreview(mb, small) };
+    return { file: new File([buffer], 'clip.mp4', { type: 'video/mp4' }), durationS: end - startS };
   } catch {
     return null;
   }
@@ -220,31 +219,4 @@ async function withSound(mb: Mediabunny, picture: ArrayBuffer, sound: AudioBuffe
   audioSource.close();
   await output.finalize();
   return target.buffer;
-}
-
-/** The first seconds of the small clip, smaller still and silent; null when it fails, and the post then simply has none */
-async function makePreview(mb: Mediabunny, clip: File): Promise<File | null> {
-  try {
-    const target = new mb.BufferTarget();
-    const conversion = await mb.Conversion.init({
-      input: new mb.Input({ source: new mb.BlobSource(clip), formats: mb.ALL_FORMATS }),
-      output: new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target }),
-      trim: { start: 0, end: PREVIEW_SECONDS },
-      video: async (track) => ({
-        ...fitShortSide(await track.getDisplayWidth(), await track.getDisplayHeight(), PREVIEW_SHORT_SIDE),
-        fit: 'fill',
-        codec: 'avc',
-        quality: new mb.Quality('low'),
-        frameRate: PREVIEW_FRAME_RATE,
-        forceTranscode: true,
-      }),
-      audio: { discard: true },
-      showWarnings: false,
-    });
-    if (!conversion.isValid || conversion.discardedTracks.some((t) => t.track.type === 'video')) return null;
-    await conversion.execute();
-    return target.buffer ? new File([target.buffer], 'clip-preview.mp4', { type: 'video/mp4' }) : null;
-  } catch {
-    return null;
-  }
 }
