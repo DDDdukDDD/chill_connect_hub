@@ -9,7 +9,8 @@ const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 // Only a signed-in member or staff may upload (2026-11-01: it was open to anyone while members had no server
 // identity; every caller is a signed-in screen now). Members are also limited per IP (shared by every server,
 // lib/rateLimit.ts) to curb abuse of paid storage; admin sessions are not limited.
-const UPLOAD_LIMIT = 20;
+// 40 since BE-541 (2026-12-07): a post's photos now upload while its caption is written, and again if one is edited after
+const UPLOAD_LIMIT = 40;
 const UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 /** An 800 px WebP is 60–150 KB; anything far past that is not a small copy */
 const MAX_SMALL_BYTES = 512 * 1024;

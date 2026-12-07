@@ -18,7 +18,7 @@ import { clipFrame, coverWithEdits, plainCover, readClipDuration, withClipType }
 import { canShrinkClips } from '@/lib/media/clipCompress';
 import { drawBase, drawOverlays, newPhoto, shapeOf, startIn, type EditedPhoto, type FunSticker, type PhotoText, type PostShape } from '@/lib/media/photoEdit';
 import { startPosting } from '@/lib/moments/postingJobs';
-import { publishMoment, type UploadsSoFar } from '@/components/moments/publishMoment';
+import { publishMoment, uploadEarly, warmPosition, type UploadsSoFar } from '@/components/moments/publishMoment';
 import { DEFAULT_CLIP_SECONDS, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from '@/lib/moments/types';
 import { useMemberSession } from '@/lib/useMemberSession';
 import { useMyActivity } from '@/lib/useMyActivity';
@@ -267,6 +267,16 @@ export function MomentComposer({ onClose, onPosted, onToast, initial, onSubmitte
   }, [linkedKey, targetQuests]);
   const linkedQuests = linkedKey ? targetQuests[linkedKey] ?? [] : [];
   const linkedQuest = linkedQuests.find((q) => joinedQuestIds.includes(q.questId)) ?? linkedQuests[0];
+
+  // The photos upload while the caption is written, and the position is fixed where it will be asked for (BE-541)
+  const onDetails = step === 'details';
+  useEffect(() => {
+    if (onDetails && !clip && photos.length > 0) uploadEarly(photos, shape);
+  }, [onDetails, clip, photos, shape]);
+  const needsPosition = Boolean(activeTrip && joinTrip) || linkedTarget?.type === 'spot' || linkedTarget?.type === 'fair';
+  useEffect(() => {
+    if (onDetails && needsPosition) void warmPosition();
+  }, [onDetails, needsPosition]);
 
   const pickTarget = (target: MomentLinkTarget) => {
     setLinkedTarget(target);

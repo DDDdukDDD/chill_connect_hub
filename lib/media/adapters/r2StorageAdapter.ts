@@ -40,23 +40,34 @@ export class R2StorageAdapter implements IMediaStorage {
   }
 
   public async upload(fileBuffer: Buffer, originalName: string, mimeType: string, options: UploadOptions = {}): Promise<UploadResult> {
-    let key = newMediaKey(options.folder, options.folder === 'moments' && mimeType.startsWith('video/') ? 'clip' : 'photo', mimeType);
-    // The small copy goes first: a name with `.o.` promises it exists (lib/media/ownMedia.ts). If it fails, the photo
-    // is stored alone under a plain name and screens show the original
-    let smallKey: string | null = null;
-    if (options.smallCopy && mimeType.startsWith('image/')) {
-      const keys = smallCopyKeys(key);
-      const small = await this.put(keys.small, options.smallCopy, mimeType).catch(() => null);
-      if (small?.ok) [key, smallKey] = [keys.original, keys.small];
-      else console.error('[R2StorageAdapter] small copy failed:', small?.status);
+    const plainKey = newMediaKey(options.folder, options.folder === 'moments' && mimeType.startsWith('video/') ? 'clip' : 'photo', mimeType);
+    const finish = (key: string) => {
+      const url = `${this.config.publicUrl}/${key}`;
+      return { url, key: url, size: fileBuffer.length, mimeType, originalName };
+    };
+    const failed = (res: Response | null) => new Error(`R2 upload failed: ${res?.status ?? 'network'}`);
+    if (!options.smallCopy || !mimeType.startsWith('image/')) {
+      const res = await this.put(plainKey, fileBuffer, mimeType);
+      if (!res.ok) throw failed(res);
+      return finish(plainKey);
     }
-    const res = await this.put(key, fileBuffer, mimeType);
-    if (!res.ok) {
-      if (smallKey) await this.delete(`${this.config.publicUrl}/${smallKey}`);
-      throw new Error(`R2 upload failed: ${res.status}`);
+    // A name with `.o.` promises the small copy exists (lib/media/ownMedia.ts). Both files go at once (BE-541, they went
+    // one after the other); if only the copy fails, the photo is stored again under a plain name and screens show the original
+    const keys = smallCopyKeys(plainKey);
+    const [small, original] = await Promise.all([
+      this.put(keys.small, options.smallCopy, mimeType).catch(() => null),
+      this.put(keys.original, fileBuffer, mimeType).catch(() => null),
+    ]);
+    if (small?.ok && original?.ok) return finish(keys.original);
+    if (small?.ok) {
+      await this.delete(`${this.config.publicUrl}/${keys.small}`);
+      throw failed(original);
     }
-    const url = `${this.config.publicUrl}/${key}`;
-    return { url, key: url, size: fileBuffer.length, mimeType, originalName };
+    console.error('[R2StorageAdapter] small copy failed:', small?.status);
+    if (original?.ok) await this.delete(`${this.config.publicUrl}/${keys.original}`);
+    const res = await this.put(plainKey, fileBuffer, mimeType);
+    if (!res.ok) throw failed(res);
+    return finish(plainKey);
   }
 
   public async delete(key: string): Promise<boolean> {
