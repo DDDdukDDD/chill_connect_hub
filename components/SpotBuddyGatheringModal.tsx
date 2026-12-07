@@ -4,7 +4,7 @@ import { formatThaiDateBE } from '@/lib/dateUtils';
 import React, { useId, useState, useEffect, useRef } from 'react';
 import { DateInput, TimeInput } from '@/components/create/fields';
 import { PhraseText } from '@/components/auth/PhraseText';
-import { useDialogBehavior } from '@/components/auth/DialogShell';
+import { dialogButton, useDialogBehavior } from '@/components/auth/DialogShell';
 import {
   X,
   MapPin,
@@ -461,7 +461,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                   onChange={(e) => { setTitle(e.target.value); clearError('title'); }}
                   aria-invalid={Boolean(fieldErrors.title) || undefined}
                   placeholder={'เช่น วิ่งเช้ารับลมที่สวนเบญจกิติ, จอยบอร์ดเกมคาเฟ่อารีย์'}
-                  className={`w-full px-4 py-2.5 rounded-2xl bg-slate-50 border text-xs sm:text-sm font-medium text-slate-900 focus:bg-white focus:border-[#2563EB] outline-none transition-all ${fieldErrors.title ? 'border-rose-400' : 'border-slate-200'}`}
+                  className={`w-full px-4 min-h-11 py-2.5 rounded-2xl bg-slate-50 border text-base font-medium text-slate-900 focus:bg-white focus:border-[#2563EB] outline-none transition-all ${fieldErrors.title ? 'border-rose-400' : 'border-slate-200'}`}
                 />
                 <FieldError message={fieldErrors.title} />
               </div>
@@ -525,7 +525,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                     readOnly
                     onChange={(e) => setLocationName(e.target.value)}
                     placeholder="หรือพิมพ์ระบุสถานที่ เช่น สวนเบญจกิติ / คาเฟ่ More Than Games อารีย์"
-                    className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#2563EB]"
+                    className="w-full px-3.5 min-h-11 py-2 rounded-xl bg-white border border-slate-200 text-base font-medium text-slate-800 outline-none focus:border-[#2563EB]"
                   />
                 </div>
 
@@ -541,7 +541,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                       id={`${fieldId}-point`}
                       value={meetingPoint}
                       onChange={(e) => setMeetingPoint(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 outline-none focus:border-[#2563EB] cursor-pointer"
+                      className="w-full px-3.5 min-h-11 py-2 rounded-xl bg-white border border-slate-200 text-base font-medium text-slate-800 outline-none focus:border-[#2563EB] cursor-pointer"
                     >
                       {SPOT_TRIP_MEETING_POINTS.map((point) => (
                         <option key={point} value={point}>{point} {spotTitle}</option>
@@ -613,7 +613,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                         value={item.time}
                         onChange={(e) => handleUpdateItinerary(idx, 'time', e.target.value)}
                         placeholder="เช่น 06:30 น."
-                        className="w-24 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 outline-none shrink-0"
+                        className="w-24 px-2.5 min-h-11 py-2 rounded-xl bg-white border border-slate-200 text-base font-bold text-slate-800 outline-none shrink-0"
                       />
                       <input
                         aria-label={`รายละเอียดช่วงที่ ${idx + 1}`}
@@ -621,7 +621,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                         value={item.title}
                         onChange={(e) => handleUpdateItinerary(idx, 'title', e.target.value)}
                         placeholder="รายละเอียดช่วงเวลานี้"
-                        className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 outline-none"
+                        className="flex-1 min-w-0 px-3 min-h-11 py-2 rounded-xl bg-white border border-slate-200 text-base font-medium text-slate-800 outline-none"
                       />
                       <button
                         type="button"
@@ -761,7 +761,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                       }
                     }}
                     placeholder="หรือพิมพ์ระบุเอง..."
-                    className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 outline-none"
+                    className="flex-1 px-3 min-h-11 py-2 rounded-xl bg-white border border-slate-200 text-base font-medium text-slate-800 outline-none"
                   />
                   <button
                     type="button"
@@ -796,7 +796,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                       value={maxParticipants}
                       onChange={(e) => { setMaxParticipants(Number(e.target.value)); clearError('maxParticipants'); }}
                       aria-invalid={Boolean(fieldErrors.maxParticipants) || undefined}
-                      className={`w-full px-3 py-2 rounded-xl bg-white border text-xs font-bold text-slate-800 outline-none ${fieldErrors.maxParticipants ? 'border-rose-400' : 'border-slate-200'}`}
+                      className={`w-full px-3 min-h-11 py-2 rounded-xl bg-white border text-base font-bold text-slate-800 outline-none ${fieldErrors.maxParticipants ? 'border-rose-400' : 'border-slate-200'}`}
                     />
                     {(
                       <p className="mt-1 text-[11px] text-slate-500">ทริปยืนยันเมื่อครบ {SPOT_TRIP_MIN_PEOPLE} คน รวมคุณ</p>
@@ -811,7 +811,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                       value={targetGender}
                       onChange={(e) => { setTargetGender(e.target.value as 'all' | 'female_only' | 'male_only'); clearError('targetGender'); }}
                       aria-invalid={Boolean(fieldErrors.targetGender) || undefined}
-                      className={`w-full px-3 py-2 rounded-xl bg-white border text-xs font-bold text-slate-800 outline-none cursor-pointer ${fieldErrors.targetGender ? 'border-rose-400' : 'border-slate-200'}`}
+                      className={`w-full px-3 min-h-11 py-2 rounded-xl bg-white border text-base font-bold text-slate-800 outline-none cursor-pointer ${fieldErrors.targetGender ? 'border-rose-400' : 'border-slate-200'}`}
                     >
                       <option value="all">ทุกเพศ</option>
                       <option value="female_only">เฉพาะผู้หญิง</option>
@@ -830,7 +830,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     placeholder="เช่น ฟรี หรือ 150 บาท"
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 outline-none"
+                    className="w-full px-3 min-h-11 py-2 rounded-xl bg-white border border-slate-200 text-base font-bold text-slate-800 outline-none"
                   />
                 </div>
 
@@ -845,7 +845,7 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
                     type="text"
                     value={targetAge}
                     onChange={(e) => setTargetAge(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 outline-none mb-1.5"
+                    className="w-full px-3 min-h-11 py-2 rounded-xl bg-white border border-slate-200 text-base font-bold text-slate-800 outline-none mb-1.5"
                   />
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {AGE_SUGGESTIONS.map((sug) => (
@@ -923,22 +923,11 @@ export const SpotBuddyGatheringModal: React.FC<SpotBuddyGatheringModalProps> = (
 
           {/* Footer Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 transition-all cursor-pointer"
-            >
+            {/* The dialogs' own buttons, at least 44 px (FLOW_REVIEW 6.5) */}
+            <button type="button" onClick={onClose} className={dialogButton.quiet}>
               ยกเลิก
             </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className={`px-7 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm ${
-                !isSubmitting
-                  ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white active:scale-95'
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-              }`}
-            >
+            <button type="submit" disabled={isSubmitting} className={dialogButton.primary}>
               {isSubmitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (

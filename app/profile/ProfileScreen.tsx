@@ -166,7 +166,7 @@ const ABOUT_LEADS: Partial<Record<ProfileFieldKey, string>> = {
 const trayCard = 'min-w-0 scroll-mt-24';
 const ACCOUNT_ROW = 'w-full flex items-center gap-3 min-h-11 text-left text-sm font-semibold text-slate-700 hover:text-slate-900 cursor-pointer';
 const inputClass =
-  'w-full px-4 py-3 bg-white border border-slate-300 rounded-2xl text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20';
+  'w-full px-4 py-3 bg-white border border-slate-300 rounded-2xl text-base font-semibold text-slate-800 placeholder-slate-500 focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20';
 
 const monthYear = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }) : '');
 
@@ -928,7 +928,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
             {own && previewPublic && (
               <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 mt-4 flex items-center justify-between gap-3 rounded-2xl bg-slate-900 text-white px-4 py-3">
                 <p className="text-sm font-bold">นี่คือโปรไฟล์ที่คนอื่นเห็น</p>
-                <button type="button" onClick={() => setPreviewPublic(false)} className="inline-flex items-center min-h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/25 text-sm font-bold cursor-pointer whitespace-nowrap">
+                <button type="button" onClick={() => setPreviewPublic(false)} className="inline-flex items-center min-h-10 px-3.5 rounded-full bg-white/15 hover:bg-white/25 text-sm font-bold cursor-pointer whitespace-nowrap">
                   กลับไปแก้ไข
                 </button>
               </div>
@@ -1054,7 +1054,7 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
 
                   {/* One action: edit for the owner, follow for a visitor */}
                   {viewOwn && (
-                    <button type="button" onClick={() => setEditTab('me')} className="mt-6 w-full inline-flex items-center justify-center gap-2 min-h-11 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer">
+                    <button type="button" onClick={() => setEditTab('me')} className="mt-6 w-full inline-flex items-center justify-center gap-2 min-h-11 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-bold cursor-pointer">
                       <Pencil className="w-4 h-4" aria-hidden="true" />
                       แก้ไขโปรไฟล์
                     </button>
@@ -1325,8 +1325,8 @@ export function ProfileScreen({ profileId }: { profileId: string }) {
                             <span className="font-bold text-slate-900">{r.authorName}</span>
                             <span className="text-slate-500">{r.timeAgo}</span>
                             {isLoggedIn && r.authorId !== member?.id && (
-                              <button type="button" onClick={() => setReportingReview({ id: r.id, eventTitle: r.eventTitle })} className="ml-auto inline-flex items-center gap-1 text-xs text-slate-500 hover:text-rose-600 cursor-pointer" aria-label={`รายงานรีวิวของ ${r.authorName}`}>
-                                <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                              <button type="button" onClick={() => setReportingReview({ id: r.id, eventTitle: r.eventTitle })} className="ml-auto -my-2 -mr-2 w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-full text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" aria-label={`รายงานรีวิวของ ${r.authorName}`}>
+                                <Flag className="w-4 h-4" aria-hidden="true" />
                               </button>
                             )}
                           </p>

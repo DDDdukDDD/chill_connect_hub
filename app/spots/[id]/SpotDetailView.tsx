@@ -17,6 +17,7 @@ import { PhoneActionBar } from '@/components/detail/PhoneActionBar';
 import { InviteBanner } from '@/components/invites/InviteBanner';
 import { useAuth } from '@/lib/useAuth';
 import { activityActions, useMyActivity } from '@/lib/useMyActivity';
+import { useAfterLogin } from '@/lib/useAfterLogin';
 import { CreateEventModal, type PlacePick } from '@/components/LazyCreateEventModal';
 import type { EventItem } from '@/data/mockData';
 import type { LifestyleSpotItem } from '@/data/spotsData';
@@ -217,20 +218,28 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
     showToast(json?.message || 'ส่งไม่สำเร็จ ลองอีกครั้งนะ');
   };
 
-  const toggleFavorite = (spotId: string) => {
-    if (!isLoggedIn) {
-      setMembershipActionTitle('เพื่อบันทึกที่ที่ไปมาแล้ว');
-      setIsRequireMembershipOpen(true);
-      return;
-    }
-    // Saved on the account, the list My Hub shows under "ที่บันทึก"
-    const wasSaved = favorites.includes(spotId);
-    void activityActions.setSaved('spot', spotId, !wasSaved).then((ok) => {
+  // Saved on the account, the list My Hub shows under "ที่บันทึก". One word for it on every screen (FLOW_REVIEW 6.10)
+  const setSpotSaved = (spotId: string, save: boolean) => {
+    void activityActions.setSaved('spot', spotId, save).then((ok) => {
       if (!ok) return showToast('บันทึกไม่สำเร็จ ลองอีกครั้งนะ');
-      if (wasSaved) return showToast('เอาออกจากที่บันทึกแล้ว');
+      if (!save) return showToast('เอาออกจากที่บันทึกในมายฮับแล้ว');
       const addedSpotTitle = spotId === spot?.id ? spot?.title : (nearbySpots.find((s) => s.id === spotId)?.title || spot?.title);
       showToast(`บันทึก "${cleanText(addedSpotTitle)}" ไว้ในมายฮับแล้ว`);
     });
+  };
+  // A save tapped before signing in is finished after it (FLOW_REVIEW 6.11)
+  const after = useAfterLogin(isAuthReady && isLoggedIn, (action) => {
+    const spotId = action.startsWith('save:') ? action.slice(5) : '';
+    if (spotId && !favorites.includes(spotId)) setSpotSaved(spotId, true);
+  });
+  const toggleFavorite = (spotId: string) => {
+    if (!isLoggedIn) {
+      setMembershipActionTitle('เพื่อบันทึกที่นี่ไว้ดูทีหลัง');
+      after.ask(`save:${spotId}`);
+      setIsRequireMembershipOpen(true);
+      return;
+    }
+    setSpotSaved(spotId, !favorites.includes(spotId));
   };
 
   const handleShare = async () => {
@@ -356,7 +365,7 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
               </button>
             </>
           }
-          note={!isFavorite ? 'บันทึกลงสมุดท่องเที่ยว ไว้วางแผนไปทีหลัง' : undefined}
+          note={!isFavorite ? 'บันทึกไว้ในมายฮับ ไว้วางแผนไปทีหลัง' : undefined}
         />
 
         {/* Like the challenge page: the story, the details as a plain table and the map on the left; on the right
@@ -544,10 +553,15 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
       {/* Auth Modals */}
       <AuthModal
         isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
+        returnTo={after.returnTo}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          after.cancel();
+        }}
         onLoginSuccess={(name) => {
           handleSetIsLoggedIn(true);
           showToast(`ยินดีต้อนรับ ${name}! เข้าสู่ระบบเรียบร้อย`);
+          after.resume();
         }}
       />
       <LogoutConfirmModal
@@ -561,10 +575,15 @@ export default function SpotDetailPage({ initialSpot = null, nearbyPool, station
       <RequireMembershipModal
         photo={galleryImages[0] || resolveSpotImage(spot)}
         isOpen={isRequireMembershipOpen}
-        onClose={() => setIsRequireMembershipOpen(false)}
+        returnTo={after.returnTo}
+        onClose={() => {
+          setIsRequireMembershipOpen(false);
+          after.cancel();
+        }}
         onOpenLogin={() => {
           setIsRequireMembershipOpen(false);
           setIsAuthModalOpen(true);
+          after.keep();
         }}
         actionTitle={membershipActionTitle}
       />

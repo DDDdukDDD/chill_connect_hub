@@ -108,7 +108,7 @@ export function EventQuestions({ eventId, initial, isLoggedIn, onRequireLogin }:
                 }}
               >
                 <label htmlFor={`answer-${q.id}`} className="sr-only">ตอบคำถามนี้</label>
-                <input id={`answer-${q.id}`} value={answers[q.id] ?? ''} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} maxLength={200} placeholder="ตอบคำถามนี้" className="flex-1 h-10 px-4 border border-slate-300 rounded-full text-sm focus:outline-hidden focus:border-[#2563EB]" />
+                <input id={`answer-${q.id}`} value={answers[q.id] ?? ''} onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))} maxLength={200} placeholder="ตอบคำถามนี้" className="flex-1 h-10 px-4 border border-slate-300 rounded-full text-base sm:text-sm focus:outline-hidden focus:border-[#2563EB]" />
                 <button type="submit" disabled={busy} className="h-10 px-4 rounded-full bg-[#2563EB] text-white text-sm font-semibold cursor-pointer">ตอบ</button>
               </form>
             ) : (

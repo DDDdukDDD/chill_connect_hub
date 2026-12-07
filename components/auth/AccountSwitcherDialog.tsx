@@ -13,7 +13,7 @@ import { useNameCheck } from '@/lib/useNameCheck';
 import { NameCheckHint } from './NameCheckHint';
 
 const inputClass =
-  'w-full px-4 py-3 bg-white border border-slate-300 rounded-2xl text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20';
+  'w-full px-4 py-3 bg-white border border-slate-300 rounded-2xl text-base font-semibold text-slate-800 placeholder-slate-500 focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20';
 
 function Avatar({ account, size = 'w-11 h-11' }: { account: Pick<AccountChoice, 'displayName' | 'avatarUrl'>; size?: string }) {
   return (

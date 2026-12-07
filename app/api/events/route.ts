@@ -253,7 +253,7 @@ export async function POST(req: Request) {
       }
       // A ตี้ in the nightlife category is hosted by someone old enough for it too
       const hostAgeBlock = nightlifeAgeBlock(member, eventData);
-      if (hostAgeBlock) return NextResponse.json({ success: false, message: hostAgeBlock }, { status: 403 });
+      if (hostAgeBlock) return NextResponse.json({ success: false, message: hostAgeBlock, field: 'lifestyleCategory' }, { status: 403 });
       // A ตี้ or trip for one gender is opened by a member of that gender, and joining is checked too (FLOW_REVIEW 9.1)
       if (!isPublicVenue) {
         eventData.targetGender = targetGenderOf(eventData.targetGender);
@@ -297,10 +297,11 @@ export async function POST(req: Request) {
       try {
         if (isPublicVenue) teeFields = await prepareFair(eventData);
         else if (!eventData.spotId) teeFields = await prepareTee(eventData);
-        if (BANNED_KEYWORDS.some((word) => (teeFields.description ?? '').toLowerCase().includes(word))) throw new MemberAuthError('ขออภัย ตรวจพบข้อความที่ไม่สอดคล้องกับข้อกำหนดความปลอดภัยของคอมมูนิตี้', 400);
+        if (BANNED_KEYWORDS.some((word) => (teeFields.description ?? '').toLowerCase().includes(word))) throw new MemberAuthError('ขออภัย ตรวจพบข้อความที่ไม่สอดคล้องกับข้อกำหนดความปลอดภัยของคอมมูนิตี้', 400, 'description');
         refuseContactInfo({ ...eventData, ...teeFields });
       } catch (error) {
-        if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });
+        // ield: the form shows the reason beside that field, on its own step (FLOW_REVIEW 9.2)
+        if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message, field: error.field }, { status: error.status });
         throw error;
       }
     }

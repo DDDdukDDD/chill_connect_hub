@@ -214,6 +214,16 @@ const initialForm = (type: CreationEntityType, seed: Seed) => ({
 export type Form = ReturnType<typeof initialForm>;
 type Errors = Partial<Record<keyof Form, string>>;
 
+/**
+ * The step each field is on (the step checks in teeState/createState), so a reason the server sends with a ield
+ * opens that step and shows beside the field (FLOW_REVIEW 9.2). A field not listed is on step 2.
+ */
+const FIELD_STEPS: Partial<Record<CreationEntityType, Partial<Record<keyof Form, number>>>> = {
+  community: { title: 0, lifestyleCategory: 0, onlineJoinUrl: 1, locationName: 1, district: 1, meetingPoint: 1, transportation: 1, date: 1, days: 1, startTime: 1, endTime: 1 },
+  fair: { photos: 0, title: 0, fairCategory: 0, organizer: 0, locationName: 1, hall: 1, startDate: 1, endDate: 1, startTime: 1, endTime: 1 },
+  spot: { locationName: 0, title: 0, district: 0, spotCategory: 0, photos: 1, description: 1, highlights: 1, goodForPicks: 1, knowBefore: 1 },
+};
+
 /** What must be filled in on each step; the server checks again */
 function validate(type: CreationEntityType, step: number, f: Form, minDate: string, maxDate: string, publishesNow = false, host?: { birthYear?: number; gender?: MemberGender } | null, daysBeforeFair: number = FAIR_LIMITS.daysBefore): Errors {
   if (type === 'community') return teeStepErrors(step, f, minDate, maxDate, publishesNow, host);
@@ -553,7 +563,17 @@ function CreateDialog({ onClose, initialType, kinds, initialCategory, initialLoc
       const res = await fetch(request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request.body) });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
-        setServerError(adminMode && res.status === 401 ? 'เซสชันแอดมินหมดอายุ กรุณาเข้าสู่ระบบใหม่' : (data?.message || data?.error || 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'));
+        const message = adminMode && res.status === 401 ? 'เซสชันแอดมินหมดอายุ กรุณาเข้าสู่ระบบใหม่' : (data?.message || data?.error || 'ส่งไม่สำเร็จ ลองใหม่อีกครั้ง');
+        // A reason about one field goes back to that field's step and stands beside it (owner 2026-12-04)
+        const field = typeof data?.field === 'string' && data.field in form ? (data.field as keyof Form) : null;
+        const fieldStep = field && FIELD_STEPS[type] ? FIELD_STEPS[type]?.[field] ?? 2 : null;
+        if (field && fieldStep !== null) {
+          setErrors({ [field]: message });
+          setStep(fieldStep);
+          requestAnimationFrame(() => requestAnimationFrame(() => bodyRef.current?.querySelector('[data-field-error]')?.scrollIntoView({ block: 'center', behavior: 'smooth' })));
+          return;
+        }
+        setServerError(message);
         return;
       }
       try {

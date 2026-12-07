@@ -233,7 +233,7 @@ export const ExpoMeetupPassModal: React.FC<ExpoMeetupPassModalProps> = ({
         <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium">
           <ShieldCheck className="w-4 h-4 text-[#2B527A] shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            บันทึกกลุ่มนัดเดินนี้ลง <strong>MyHub</strong> ของคุณเรียบร้อยแล้ว แนะนำให้ไปถึงจุดนัดพบล่วงหน้า 5-10 นาที และพบกันในบริเวณพื้นที่เปิดของศูนย์นิทรรศการเพื่อความปลอดภัย
+            บันทึกกลุ่มนัดเดินนี้ไว้ใน<strong>มายฮับ</strong>แล้ว แนะนำให้ไปถึงจุดนัดพบล่วงหน้า 5-10 นาที และพบกันในบริเวณพื้นที่เปิดของศูนย์นิทรรศการเพื่อความปลอดภัย
           </p>
         </div>
 
@@ -245,7 +245,7 @@ export const ExpoMeetupPassModal: React.FC<ExpoMeetupPassModalProps> = ({
               onClick={onClose}
               className="py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold text-center transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span>เปิดดูใน MyHub</span>
+              <span>เปิดดูในมายฮับ</span>
               <ExternalLink className="w-3.5 h-3.5 opacity-70" />
             </Link>
 

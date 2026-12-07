@@ -532,7 +532,7 @@ function CommentComposer({
             type="submit"
             disabled={!draft.trim() || isSending}
             aria-label="ส่งความคิดเห็น"
-            className="w-9 h-9 rounded-full text-[#2563EB] hover:bg-blue-50 disabled:text-slate-300 disabled:hover:bg-transparent flex items-center justify-center cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-full text-[#2563EB] hover:bg-blue-50 disabled:text-slate-300 disabled:hover:bg-transparent flex items-center justify-center cursor-pointer shrink-0"
           >
             <Send className="w-4 h-4" />
           </button>
@@ -615,7 +615,7 @@ function SuggestedToFollow({ onFollow, onSeePosts }: { onFollow: (id: string) =>
                 type="button"
                 onClick={() => void follow(person.id)}
                 disabled={busy === person.id}
-                className="shrink-0 h-9 px-4 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold whitespace-nowrap disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer"
+                className="shrink-0 h-10 px-4 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold whitespace-nowrap disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer"
               >
                 {busy === person.id ? 'กำลังติดตาม…' : 'ติดตาม'}
               </button>
