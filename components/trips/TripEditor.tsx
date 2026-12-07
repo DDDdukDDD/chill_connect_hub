@@ -570,7 +570,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                 rows={2}
                 placeholder="เล่าสั้นๆ ว่าทริปนี้เป็นยังไง (ไม่ใส่ก็ได้)"
                 aria-label="เกริ่นทริป"
-                className={`${inputClass} resize-none text-sm`}
+                className={`${inputClass} resize-none text-base sm:text-sm`}
                 onBlur={(e) => e.target.value.trim() !== trip.intro && patch({ intro: e.target.value }, showToast, 'บันทึกแล้ว')}
               />
               <div>

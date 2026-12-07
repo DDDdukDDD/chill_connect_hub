@@ -35,14 +35,22 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     // The name is checked first (BE-394: taken names refused), so a refused name saves nothing else either
     if (body?.displayName !== undefined) {
-      const name = cleanDisplayName(body.displayName);
-      if (nameKey(name) !== nameKey(member.displayName)) await ensureNameFree(name, member.id);
+      try {
+        const name = cleanDisplayName(body.displayName);
+        if (nameKey(name) !== nameKey(member.displayName)) await ensureNameFree(name, member.id);
+      } catch (error) {
+        // Said beside the name field (FLOW_REVIEW 10.4)
+        if (error instanceof MemberAuthError) throw new MemberAuthError(error.message, error.status, 'displayName');
+        throw error;
+      }
     }
     const withDetails = await updateProfileDetails(member, body);
     const updated = await updateProfile(withDetails, body);
     return NextResponse.json({ success: true, member: toPublicMember(updated), details: updated.profile });
   } catch (error) {
     const message = error instanceof MemberAuthError ? error.message : 'บันทึกโปรไฟล์ไม่สำเร็จ';
-    return NextResponse.json({ success: false, message }, { status: error instanceof MemberAuthError ? error.status : 400 });
+    // ield: the profile field the reason is about, so the dialog opens its tab and says it beside it
+    const field = error instanceof MemberAuthError ? error.field : undefined;
+    return NextResponse.json({ success: false, message, field }, { status: error instanceof MemberAuthError ? error.status : 400 });
   }
 }

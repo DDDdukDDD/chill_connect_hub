@@ -20,6 +20,17 @@ Item template:
 
 ---
 
+### BE-539 · Flow review: what was tapped before signing in is finished, server reasons beside the field, 40 px buttons, one word for "saved" (owner 2026-12-07)
+
+- **What changed:** The four problems [FLOW_REVIEW.md](FLOW_REVIEW.md) found on several pages:
+  1. **Finished after signing in** (5.3, 6.11, 7.3): new `lib/useAfterLogin.ts`. The page names the action when it asks for an account (`ask`); after an in-page login, or back from sign-up that left the page (LINE, onboarding, the email link carry `?after=<action>` in `returnTo`), the action runs once the page has rendered signed in. Used on the challenge page (join), the place page (save) and the อีเวนต์ page (save, join a group, open a group; its old `onLoginSuccess` code still saw the signed-out page). The ตี้ page keeps its own `?join=1`.
+  2. **Server reasons beside the field** (9.2, 10.4): `MemberAuthError` takes an optional `field`. `POST /api/events` and `POST /api/spots` answer `{ field }` with a refusal from the standard (`lib/social/teeCheck.ts` names the create form's field for each reason, contact details included) and for the nightlife age; the create form opens that field's step and shows the reason there. `PATCH /api/auth/member/profile` answers `field` for the name and for contact details in a field; the edit dialog opens that field's tab. `memberActions` throw `MemberActionError` with `field`.
+  3. **40 px to tap, 16 px to type** (4.6, 5.5, 6.5, 7.4, 8.2, 8.3, 10.5, 10.7, 10.8): Circle close buttons, comment send, follow, liked-สาย chips (32 px); the challenge page's mobile bar uses the page's blue button and "ตั้งตี้ของฉัน" opens the form; Spot Buddy fields 16 px and the dialogs' own buttons; "ขอแจมกลุ่ม" says "กำลังขอแจม…" and a full group offers "ตั้งกลุ่มใหม่"; check-in in มายฮับ shows it is working and undo is its own button; calendar days work by keyboard with a spoken label; profile edit is the blue button. Inputs at 14 px went to 16 px (sign-in, onboarding, account switcher, profile, moment comments, ตี้ questions), so iPhone does not zoom in.
+  4. **One word for saving** (6.10, 7.6): บันทึก, in มายฮับ, on the place page, the อีเวนต์ page and its group pass ("MyHub", "คลัง", "สมุดท่องเที่ยว" are gone).
+- **What to do about it:** Type check passes, lint has no errors. Not tried in a browser yet: save a place and join a challenge while signed out (in-page login and LINE), a ตี้ refused by the server for contact details, a profile with a phone number in the intro on a new account.
+
+---
+
 ### BE-538 · Flow review fixes: the screen says only what is true, ตี้ for one gender are kept by the server (owner 2026-12-06)
 
 - **What changed:** The "ต้องแก้" items of [FLOW_REVIEW.md](FLOW_REVIEW.md), with the owner's answers to its questions:

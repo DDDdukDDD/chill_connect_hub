@@ -32,6 +32,7 @@ import { parseEventPrice } from '@/lib/priceUtils';
 import { renderDescriptionContent } from '@/components/RichTextEditor';
 import type { ExpoMeetupPassData } from '@/components/ExpoMeetupPassModal';
 import { RequireMembershipModal } from '@/components/RequireMembershipModal';
+import { useAfterLogin, useRunAfterLogin } from '@/lib/useAfterLogin';
 import { RelatedFairTiles } from '@/components/detail/RelatedTiles';
 import { DetailHero, DetailTable, ItineraryList, heroButton } from '@/components/detail/DetailHero';
 import { VisitReviews } from '@/components/detail/VisitReviews';
@@ -85,7 +86,8 @@ import {
   CalendarPlus,
   Ticket,
   Footprints,
-  CalendarDays
+  CalendarDays,
+  Loader2
 } from 'lucide-react';
 import { avatarImage } from '@/lib/optimizedImage';
 
@@ -143,7 +145,6 @@ export default function FairDetailPage({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isRequireMembershipOpen, setIsRequireMembershipOpen] = useState(false);
   const [membershipActionTitle, setMembershipActionTitle] = useState('เพื่อดำเนินการต่อ');
-  const [pendingAction, setPendingAction] = useState<string | null>(null);
 
   // Favorites state
   const [isCopied, setIsCopied] = useState(false);
@@ -192,6 +193,8 @@ export default function FairDetailPage({
   const [chatGroup, setChatGroup] = useState<{ id: string; title: string } | null>(null);
 
   const [joinedSubIds, setJoinedSubIds] = useState<string[]>([]);
+  // The group being asked to join, so its button says so and cannot be tapped twice
+  const [joiningSub, setJoiningSub] = useState<string | null>(null);
   const [joinedEventIds, setJoinedEventIds] = useState<string[]>([]);
   const [selectedPassData, setSelectedPassData] = useState<ExpoMeetupPassData | null>(null);
   const [isPassModalOpen, setIsPassModalOpen] = useState(false);
@@ -271,10 +274,13 @@ export default function FairDetailPage({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  // What was tapped before signing in is done after it (the handlers below say what; useRunAfterLogin runs it)
+  const after = useAfterLogin(isAuthReady && isLoggedIn);
+
   const toggleFavorite = (eventId: string) => {
     if (!isLoggedIn) {
       setMembershipActionTitle('เพื่อบันทึกงานนี้ลงมายฮับ');
-      setPendingAction(`favorite:${eventId}`);
+      after.ask(`favorite:${eventId}`);
       setIsRequireMembershipOpen(true);
       return;
     }
@@ -287,7 +293,8 @@ export default function FairDetailPage({
         setNudgeText('บันทึกแล้ว ชวนเพื่อนไปด้วยไหม?');
         setJustSaved(!wasSaved && !isTargetEnded);
       }
-      showToast(wasSaved ? 'ลบออกจากรายการบันทึกแล้ว' : isTargetEnded ? 'เพิ่มเข้าคลังเพื่อติดตามรอบถัดไปเรียบร้อย' : 'บันทึกอีเวนต์นี้ใน MyHub เรียบร้อย');
+      // One word for it on every screen: บันทึก, in มายฮับ (FLOW_REVIEW 7.6)
+      showToast(wasSaved ? 'เอาออกจากที่บันทึกในมายฮับแล้ว' : isTargetEnded ? 'บันทึกไว้ในมายฮับแล้ว รอติดตามรอบหน้า' : 'บันทึกไว้ในมายฮับแล้ว');
     });
   };
 
@@ -297,7 +304,7 @@ export default function FairDetailPage({
     if (!eventData) return;
     if (!isLoggedIn) {
       setMembershipActionTitle('เพื่อบันทึกงานนี้ลงมายฮับ');
-      setPendingAction(`hub:${eventData.id}`);
+      after.ask(`favorite:${eventData.id}`);
       setIsRequireMembershipOpen(true);
       return;
     }
@@ -342,7 +349,7 @@ export default function FairDetailPage({
   const handleJoinSubActivity = async (sub: FairSubActivityItem) => {
     if (!isLoggedIn) {
       setMembershipActionTitle('เพื่อขอร่วมกลุ่มเดินชมงานนี้');
-      setPendingAction(`join_sub:${sub.id}`);
+      after.ask(`join_sub:${sub.id}`);
       setIsRequireMembershipOpen(true);
       return;
     }
@@ -398,6 +405,38 @@ export default function FairDetailPage({
       });
       setIsPassModalOpen(true);
       showToast(`ขอแจมกลุ่ม "${sub.title}" สำเร็จ เปิดตั๋วนัดพบแล้ว`);
+    }
+  };
+
+  // What was tapped before signing in is done after it, once the page sees the member (FLOW_REVIEW 7.3: called
+  // straight from onLoginSuccess it still saw the signed-out page and asked for an account again)
+  useRunAfterLogin(after, (action) => {
+    const [kind, id] = action.split(':');
+    if (kind === 'create_sub_trip') setIsFairBuddyModalOpen(true);
+    else if (kind === 'favorite' && id && !favorites.includes(id) && !joinedEventIds.includes(id)) toggleFavorite(id);
+    else if (kind === 'join_sub' && id && !joinedSubIds.includes(id)) {
+      const sub = fairSubActivities.find((s) => s.id === id);
+      if (sub) void handleJoinSubActivity(sub);
+    }
+  });
+
+  const joinSub = async (sub: FairSubActivityItem) => {
+    setJoiningSub(sub.id);
+    try {
+      await handleJoinSubActivity(sub);
+    } finally {
+      setJoiningSub(null);
+    }
+  };
+
+  // "ตั้งกลุ่ม": beside the heading, and offered by a group that is full
+  const openNewGroup = () => {
+    if (!isLoggedIn) {
+      setMembershipActionTitle(`เพื่อสร้างกลุ่มนัด${groupWord}`);
+      after.ask('create_sub_trip');
+      setIsRequireMembershipOpen(true);
+    } else {
+      setIsFairBuddyModalOpen(true);
     }
   };
 
@@ -826,17 +865,9 @@ export default function FairDetailPage({
                 {!isEnded && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!isLoggedIn) {
-                        setMembershipActionTitle(`เพื่อสร้างกลุ่มนัด${groupWord}`);
-                        setPendingAction('create_sub_trip');
-                        setIsRequireMembershipOpen(true);
-                      } else {
-                        setIsFairBuddyModalOpen(true);
-                      }
-                    }}
-                    // A small chip beside the heading (owner 2026-11-15: the full hero button was too big here)
-                    className="self-start sm:self-auto shrink-0 h-9 px-3.5 inline-flex items-center gap-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap cursor-pointer transition-colors"
+                    onClick={openNewGroup}
+                    // A small chip beside the heading (owner 2026-11-15: the full hero button was too big here); 40 px to tap
+                    className="self-start sm:self-auto shrink-0 h-10 px-3.5 inline-flex items-center gap-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap cursor-pointer transition-colors"
                   >
                     <Plus className="w-4 h-4" aria-hidden="true" />
                     ตั้งกลุ่ม{groupWord}
@@ -903,21 +934,27 @@ export default function FairDetailPage({
                           </div>
                         </div>
 
+                        {/* 40 px, says it is working, and a full group offers a new one instead of a dead grey button (FLOW_REVIEW 7.4) */}
                         <button
                           type="button"
-                          onClick={() => handleJoinSubActivity(sub)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer active:scale-95 flex items-center gap-1.5 ${
+                          onClick={() => (isFull && !isJoined && !isEnded ? openNewGroup() : void joinSub(sub))}
+                          className={`min-h-10 px-4 rounded-full text-sm font-bold transition-colors shrink-0 cursor-pointer flex items-center gap-1.5 disabled:cursor-not-allowed ${
                             isJoined
                               ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100'
                               : isEnded
-                              ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                              ? 'bg-slate-100 text-slate-500'
                               : isFull
-                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                              : 'bg-slate-900 hover:bg-slate-800 text-white shadow-2xs'
+                              ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                              : 'bg-slate-100 hover:bg-slate-200 text-slate-800 disabled:text-slate-400'
                           }`}
-                          disabled={(isFull && !isJoined) || (isEnded && !isJoined)}
+                          disabled={(isEnded && !isJoined) || joiningSub === sub.id}
                         >
-                          {isJoined ? (
+                          {joiningSub === sub.id ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                              <span>กำลังขอแจม…</span>
+                            </>
+                          ) : isJoined ? (
                             <>
                               <Check className="w-3.5 h-3.5 text-emerald-600" />
                               <span>{isEnded ? 'ประวัติเข้าร่วม (ดูตั๋ว)' : 'เข้าร่วมแล้ว (ดูตั๋ว)'}</span>
@@ -925,7 +962,7 @@ export default function FairDetailPage({
                           ) : isEnded ? (
                             <span>สิ้นสุดกิจกรรม</span>
                           ) : isFull ? (
-                            <span>เต็มแล้ว</span>
+                            <span>{`เต็มแล้ว · ตั้งกลุ่มใหม่`}</span>
                           ) : (
                             <>
                               <span>ขอแจมกลุ่ม</span>
@@ -957,39 +994,30 @@ export default function FairDetailPage({
       <RequireMembershipModal
         photo={galleryImages[0] || eventData.image}
         isOpen={isRequireMembershipOpen}
+        returnTo={after.returnTo}
         onClose={() => {
           setIsRequireMembershipOpen(false);
-          setPendingAction(null);
+          after.cancel();
         }}
         onOpenLogin={() => {
           setIsRequireMembershipOpen(false);
           setIsAuthModalOpen(true);
+          after.keep();
         }}
         actionTitle={membershipActionTitle}
       />
 
       <AuthModal
         isOpen={isAuthModalOpen}
+        returnTo={after.returnTo}
         onClose={() => {
           setIsAuthModalOpen(false);
-          setPendingAction(null);
+          after.cancel();
         }}
         onLoginSuccess={(name) => {
           handleSetIsLoggedIn(true);
           showToast(`ยินดีต้อนรับ ${name}! เข้าสู่ระบบเรียบร้อย`);
-          if (pendingAction === 'create_sub_trip') {
-            setIsFairBuddyModalOpen(true);
-          } else if (pendingAction && pendingAction.startsWith('hub:')) {
-            toggleInHub();
-          } else if (pendingAction && pendingAction.startsWith('favorite:')) {
-            const targetId = pendingAction.split(':')[1];
-            if (targetId) toggleFavorite(targetId);
-          } else if (pendingAction && pendingAction.startsWith('join_sub:')) {
-            const subId = pendingAction.split(':')[1];
-            const subObj = fairSubActivities.find((s) => s.id === subId);
-            if (subObj) handleJoinSubActivity(subObj);
-          }
-          setPendingAction(null);
+          after.resume();
         }}
       />
 

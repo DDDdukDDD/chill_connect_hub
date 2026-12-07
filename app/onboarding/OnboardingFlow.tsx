@@ -1069,7 +1069,7 @@ export function OnboardingFlow({ preview, pledgeOnly = false, returnTo, cameFor 
   };
 
   const inputClass =
-    'w-full px-4 py-3 bg-white border border-slate-300 rounded-2xl text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20';
+    'w-full px-4 py-3 bg-white border border-slate-300 rounded-2xl text-base font-semibold text-slate-800 placeholder-slate-500 focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20';
 
   // Preview mode is stated beside the main button, so the page itself looks exactly like the real one
   const previewNote = preview && (

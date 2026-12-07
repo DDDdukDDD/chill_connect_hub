@@ -839,7 +839,7 @@ function DetailBody({ initialMoment, openFullScreen = false, reel, isLoggedIn, r
                   {...mention.fieldProps}
                   maxLength={300}
                   placeholder="เขียนความคิดเห็น…"
-                  className="flex-1 min-w-0 h-11 px-4 rounded-full bg-slate-100 text-sm font-medium text-slate-900 placeholder:text-slate-500 outline-hidden focus:ring-2 focus:ring-[#2563EB]"
+                  className="flex-1 min-w-0 h-11 px-4 rounded-full bg-slate-100 text-base sm:text-sm font-medium text-slate-900 placeholder:text-slate-500 outline-hidden focus:ring-2 focus:ring-[#2563EB]"
                 />
                 <button
                   type="submit"

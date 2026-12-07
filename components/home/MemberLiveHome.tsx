@@ -597,7 +597,7 @@ function FirstPicks({ meetups, likedCategories, xp }: MemberLiveHomeProps) {
           เพราะคุณชอบ
           {/* Three at most: a member who liked every สาย got a wall of 20 chips above the picks */}
           {liked.slice(0, LIKED_CHIPS).map((cat) => (
-            <Link key={cat.id} href={`/community?category=${cat.id}`} className="h-6 px-2 inline-flex items-center rounded-full bg-[#FFF4EE] text-[#C2410C] font-semibold hover:opacity-80">
+            <Link key={cat.id} href={`/community?category=${cat.id}`} className="h-8 px-3 inline-flex items-center rounded-full bg-[#FFF4EE] text-[#C2410C] font-semibold hover:opacity-80">
               {cat.name}
             </Link>
           ))}

@@ -10,7 +10,8 @@ import type { LoginMethod, Member, OAuthProvider } from './types';
 export const MIN_MEMBER_PASSWORD = 8;
 
 export class MemberAuthError extends Error {
-  constructor(message: string, readonly status = 400) {
+  /** ield: the form field the reason belongs to, so the form shows it beside that field (FLOW_REVIEW 9.2, 10.4) */
+  constructor(message: string, readonly status = 400, readonly field?: string) {
     super(message);
   }
 }
