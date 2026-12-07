@@ -10,10 +10,10 @@ import { SongBadge } from './SongBadge';
  * Only the topmost clip on screen plays, so a page of clips spends the data of one, and nothing loads before it plays.
  * On a computer the clip under the mouse plays instead (owner 2026-11-02), and the topmost takes over when the mouse leaves.
  *
- * Feeds and grids pass `preview` (docs/VIDEO_PLAN.md, stage 1, owner 2026-11-07): they autoplay the clip's small silent
- * loop, and the full file loads only when the reader turns the sound on or opens the post. A clip posted before previews
- * existed (`preview` null) shows its cover and loads nothing until a tap. Without `preview` (the post's own page) the
- * full clip plays as before.
+ * Feeds and grids play the clip itself, whole and sharp (BE-540, 2026-12-07). From 2026-11-07 they played a 360 px
+ * silent loop to save Vercel Blob transfer; clips are on Cloudflare R2 now, which charges nothing per download, and the
+ * file is the 720 px clip made on the poster's phone with its index up front, so it starts before it has all loaded.
+ * `preload="none"` and one clip at a time keep a page of clips to the data of the one being watched.
  */
 
 /** How much of a clip must be on screen before it plays */
@@ -25,8 +25,6 @@ const AUTOPLAY_REFUSED = 'clip-autoplay-refused';
 
 const onScreen = new Set<HTMLVideoElement>();
 const pausedByReader = new WeakSet<HTMLVideoElement>();
-/** Clips that wait for a tap: no preview to play, and the full file is too heavy to start by itself in a feed */
-const waitsForTap = new WeakSet<HTMLVideoElement>();
 /** Clips under a page that covers them: on screen for the browser, not for the reader */
 const covered = new WeakSet<HTMLVideoElement>();
 let playing: HTMLVideoElement | null = null;
@@ -96,7 +94,7 @@ function start(el: HTMLVideoElement) {
 }
 
 function settle() {
-  const next = (hovered && !waitsForTap.has(hovered) && !covered.has(hovered) ? hovered : null) ?? [...onScreen].filter((el) => !waitsForTap.has(el) && !covered.has(el)).sort((a, b) => {
+  const next = (hovered && !covered.has(hovered) ? hovered : null) ?? [...onScreen].filter((el) => !covered.has(el)).sort((a, b) => {
     const [boxA, boxB] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
     // Tiles in one row are not quite level while a hovered one still leans, so the row counts first, then the leftmost
     return Math.abs(boxA.top - boxB.top) > SAME_ROW_PX ? boxA.top - boxB.top : boxA.left - boxB.left;
@@ -108,8 +106,6 @@ function settle() {
 
 interface ClipPlayerProps {
   url: string;
-  /** The small silent loop to autoplay in place of `url`; null for an older clip with none (then it waits for a tap) */
-  preview?: string | null;
   /** The part of the file to play and loop, when the member picked one from a longer clip */
   startS?: number;
   durationS?: number;
@@ -189,7 +185,7 @@ function TimeBar({ videoRef, startS, durationS }: { videoRef: React.RefObject<HT
   );
 }
 
-export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label, fit = 'contain', interactive = true, onTap: onSingleTap, onDoubleTap, showTime = false, fullScreen = false, isCovered = false, musicId, className = '' }: ClipPlayerProps) {
+export function ClipPlayer({ url, startS = 0, durationS, poster, label, fit = 'contain', interactive = true, onTap: onSingleTap, onDoubleTap, showTime = false, fullScreen = false, isCovered = false, musicId, className = '' }: ClipPlayerProps) {
   const video = useRef<HTMLVideoElement>(null);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isPaused, setIsPaused] = useState(true);
@@ -199,9 +195,6 @@ export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label,
   // The video has painted a frame; until then the cover picture shows instead of black
   const [hasFrame, setHasFrame] = useState(false);
   const sound = useSyncExternalStore(subscribeSound, () => soundOn, () => false);
-  // The full file, rather than the preview or nothing; switched on by the reader, never back
-  const [isFull, setIsFull] = useState(preview === undefined);
-  const switchedToFull = useRef(false);
 
   // Full screen is the Reel: sound on while it is open
   useEffect(() => {
@@ -241,9 +234,7 @@ export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label,
     const onRefused = () => setNeedsTap(true);
     el.addEventListener(AUTOPLAY_REFUSED, onRefused);
     // Data saver and reduced motion start clips with a tap
-    const startsByItself = mayAutoplay() && preview !== null;
-    if (preview === null) waitsForTap.add(el);
-    if (!startsByItself) queueMicrotask(onRefused);
+    if (!mayAutoplay()) queueMicrotask(onRefused);
     // A grid tile's player lets the pointer through to its link, so there the mouse is watched on the tile
     const wrapper = el.parentElement;
     const host = interactive ? wrapper : wrapper?.parentElement;
@@ -270,23 +261,7 @@ export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label,
       if (playing === el) playing = null;
       settle();
     };
-  }, [interactive, preview]);
-
-  // Preview to full file: the reader asked for it, so it plays at once, in place of whatever else was playing
-  useEffect(() => {
-    const el = video.current;
-    if (!isFull || !switchedToFull.current || !el) return;
-    waitsForTap.delete(el);
-    pausedByReader.delete(el);
-    if (playing && playing !== el) playing.pause();
-    playing = el;
-    start(el);
-  }, [isFull]);
-
-  const goFull = () => {
-    switchedToFull.current = true;
-    setIsFull(true);
-  };
+  }, [interactive]);
 
   useEffect(() => () => {
     if (tapTimer.current) clearTimeout(tapTimer.current);
@@ -295,7 +270,7 @@ export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label,
   // Stays inside the chosen part. A shrunk clip is exactly that part and just loops; an original file that could not be
   // shrunk may run on past the chosen end (the end can be pulled in since 2026-11-09), so the end is held too
   const keepInPart = (e: React.SyntheticEvent<HTMLVideoElement>) => {
-    if (!isFull || !durationS) return;
+    if (!durationS) return;
     const el = e.currentTarget;
     if (el.currentTime < startS - 0.25 || el.currentTime >= startS + durationS + 0.1) el.currentTime = startS;
   };
@@ -303,7 +278,6 @@ export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label,
   const togglePlay = () => {
     const el = video.current;
     if (!el) return;
-    if (!isFull) return goFull();
     if (el.paused) {
       pausedByReader.delete(el);
       if (playing && playing !== el) playing.pause();
@@ -337,7 +311,7 @@ export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label,
     <div className={`${className} ${interactive ? '' : 'pointer-events-none'}`}>
       <video
         ref={video}
-        src={isFull ? url : (preview ?? undefined)}
+        src={url}
         poster={poster}
         muted
         loop
@@ -383,22 +357,25 @@ export function ClipPlayer({ url, preview, startS = 0, durationS, poster, label,
           <button
             type="button"
             onClick={() => {
-              // The preview has no sound: turning it on brings the full clip
-              if (!isFull) {
-                setSound(true);
-                return goFull();
-              }
               setSound(!sound);
+              // A clip the browser would not start by itself starts with its sound
+              const el = video.current;
+              if (el?.paused && !sound) {
+                pausedByReader.delete(el);
+                if (playing && playing !== el) playing.pause();
+                playing = el;
+                start(el);
+              }
             }}
-            aria-label={sound && isFull ? 'ปิดเสียง' : 'เปิดเสียง'}
-            aria-pressed={sound && isFull}
+            aria-label={sound ? 'ปิดเสียง' : 'เปิดเสียง'}
+            aria-pressed={sound}
             // Full screen: below the iPhone status bar, as the close button is (the battery icon sat on it, owner 2026-11-20)
             className={`absolute z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white ${fullScreen ? 'top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))]' : 'top-3 right-3'}`}
           >
-            {sound && isFull ? <Volume2 className="h-5 w-5" aria-hidden="true" /> : <VolumeX className="h-5 w-5" aria-hidden="true" />}
+            {sound ? <Volume2 className="h-5 w-5" aria-hidden="true" /> : <VolumeX className="h-5 w-5" aria-hidden="true" />}
           </button>
           {musicId && <SongBadge musicId={musicId} />}
-          {showTime && isFull && <TimeBar videoRef={video} startS={startS} durationS={durationS} />}
+          {showTime && <TimeBar videoRef={video} startS={startS} durationS={durationS} />}
           {hearts > 0 && (
             <span key={hearts} className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
               <Heart className="w-24 h-24 text-white fill-white drop-shadow-lg motion-safe:animate-heart-pop motion-reduce:opacity-0" />

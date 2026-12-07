@@ -189,7 +189,7 @@ function MomentCard({ moment, onLike, first }: { moment: FeedItem; onLike?: (mom
         <span className={`${frameClass} transition-[filter] duration-200 group-hover:brightness-95`}>
           {/* The width the screen needs (a phone tile is ~185 px wide, 384 covers it at 2x), and the first row at once: it is what a visitor sees first */}
           <CardPhoto key={moment.images[0]} src={moment.images[0]} alt={title || `โมเมนต์จาก ${place || moment.userName}`} first={first} />
-          {moment.video?.previewUrl && <ClipPlayer url={moment.video.url} preview={moment.video.previewUrl} startS={moment.video.startS} durationS={moment.video.durationS} fit="cover" interactive={false} className="absolute inset-0" />}
+          {moment.video && <ClipPlayer url={moment.video.url} startS={moment.video.startS} durationS={moment.video.durationS} fit="cover" interactive={false} className="absolute inset-0" />}
           {moment.video && (
             <span className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white">
               <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
