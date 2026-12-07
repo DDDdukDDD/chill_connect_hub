@@ -160,7 +160,7 @@ export function ChallengeCircleBody({ item, detail, onDetail, onRetry, onClose, 
           <span className="block text-sm font-bold text-slate-900 truncate">{hot ? `${questWord(item.quest)}กำลังฮิต` : `เพื่อน ${item.people.length} คน`}</span>
           <span className="block text-xs text-slate-500">{hot ? `${hot.total.toLocaleString()} คนกำลังทำ` : item.timeAgo}</span>
         </span>
-        <button type="button" onClick={onClose} aria-label="ปิด" className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
+        <button type="button" onClick={onClose} aria-label="ปิด" className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
       </header>

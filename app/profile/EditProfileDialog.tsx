@@ -15,7 +15,7 @@ import type { MemberPreferences, MemberProfile, ProfileFieldKey, PublicMember } 
 import { safeImageSrc } from '@/lib/optimizedImage';
 import { AvatarCropDialog } from './AvatarCropDialog';
 import { useMasterData } from '@/lib/useMasterData';
-import { memberActions } from '@/lib/useMemberSession';
+import { MemberActionError, memberActions } from '@/lib/useMemberSession';
 
 /** Labels for everything that can appear on a public profile */
 export const FIELD_LABELS: Record<ProfileFieldKey, string> = {
@@ -56,8 +56,23 @@ const TABS: { id: EditTab; label: string }[] = [
   { id: 'interests', label: 'สายที่ชอบ' },
 ];
 
+// 16 px text: a phone zooms the page in when a smaller field is tapped (FLOW_REVIEW 10.5)
 const inputClass =
-  'w-full px-4 py-3 bg-white border border-slate-300 rounded-2xl text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20';
+  'w-full px-4 py-3 bg-white border border-slate-300 rounded-2xl text-base font-semibold text-slate-800 placeholder-slate-500 focus:outline-hidden focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 aria-[invalid=true]:border-rose-400';
+
+/** The tab each field is on, so a reason about a field opens its tab */
+const tabOf = (key: string): EditTab => (ABOUT_FIELDS.some((f) => f.key === key) || key === 'province' ? 'about' : 'me');
+
+/** A reason said beside its field (owner 2026-12-04) */
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" className="flex items-start gap-1.5 text-sm font-semibold text-rose-700">
+      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+      <span><PhraseText text={message} /></span>
+    </p>
+  );
+}
 
 /** Shown on my profile or hidden: a quiet eye button beside the field */
 function VisibilityToggle({ shown, onChange, label }: { shown: boolean; onChange: (shown: boolean) => void; label: string }) {
@@ -115,6 +130,14 @@ export function EditProfileDialog({
   const [sai, setSai] = useState<string[]>(() => preferences?.interests.communityCategories ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A reason about one field: shown beside it, on its tab (FLOW_REVIEW 10.4)
+  const [fieldError, setFieldError] = useState<{ key: string; message: string } | null>(null);
+  const errorOf = (key: string) => (fieldError?.key === key ? fieldError.message : undefined);
+  const showFieldError = (key: string, message: string) => {
+    setFieldError({ key, message });
+    setTab(tabOf(key));
+    requestAnimationFrame(() => document.getElementById(`pf-${key}`)?.focus());
+  };
   const nameCheck = useNameCheck(name, { current: member.displayName });
 
   const setShown = (key: string, shown: boolean) => setHidden((list) => (shown ? list.filter((k) => k !== key) : [...new Set([...list, key])]));
@@ -138,16 +161,11 @@ export function EditProfileDialog({
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim().length < 2) {
-      setTab('me');
-      return setError('ชื่อต้องมีอย่างน้อย 2 ตัวอักษร');
-    }
-    if (nameCheck.state === 'taken') {
-      setTab('me');
-      return setError(nameCheck.message ?? 'ชื่อนี้มีคนใช้แล้ว');
-    }
+    if (name.trim().length < 2) return showFieldError('name', 'ชื่อต้องมีอย่างน้อย 2 ตัวอักษร');
+    if (nameCheck.state === 'taken') return showFieldError('name', nameCheck.message ?? 'ชื่อนี้มีคนใช้แล้ว');
     setBusy(true);
     setError('');
+    setFieldError(null);
     try {
       let avatarUrl: string | undefined;
       if (photo) {
@@ -174,10 +192,20 @@ export function EditProfileDialog({
       }
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ');
       setBusy(false);
+      const message = err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ';
+      const field = err instanceof MemberActionError ? err.field : undefined;
+      if (field === 'displayName') showFieldError('name', message);
+      else if (field && [...ME_FIELDS, ...ABOUT_FIELDS].some((f) => f.key === field)) showFieldError(field, message);
+      else setError(message);
     }
   };
+
+  const setValue = (key: string, value: string) => {
+    setValues((v) => ({ ...v, [key]: value }));
+    if (fieldError?.key === key) setFieldError(null);
+  };
+  const invalid = (key: string) => ({ 'aria-invalid': errorOf(key) ? true : undefined, 'aria-describedby': errorOf(key) ? `pf-${key}-error` : undefined });
 
   const textField = (field: TextField) => (
     <div key={field.key} className="space-y-1.5">
@@ -186,16 +214,17 @@ export function EditProfileDialog({
         <VisibilityToggle shown={!hidden.includes(field.key)} onChange={(shown) => setShown(field.key, shown)} label={FIELD_LABELS[field.key]} />
       </div>
       {field.options ? (
-        <select id={`pf-${field.key}`} value={values[field.key]} onChange={(e) => setValues((v) => ({ ...v, [field.key]: e.target.value }))} className={inputClass}>
+        <select id={`pf-${field.key}`} value={values[field.key]} onChange={(e) => setValue(field.key, e.target.value)} {...invalid(field.key)} className={inputClass}>
           {field.options.map((option) => (
             <option key={option || 'none'} value={option}>{option || 'ไม่บอก'}</option>
           ))}
         </select>
       ) : field.long ? (
-        <textarea id={`pf-${field.key}`} rows={3} maxLength={field.max} value={values[field.key]} onChange={(e) => setValues((v) => ({ ...v, [field.key]: e.target.value }))} placeholder={field.placeholder} className={inputClass} />
+        <textarea id={`pf-${field.key}`} rows={3} maxLength={field.max} value={values[field.key]} onChange={(e) => setValue(field.key, e.target.value)} placeholder={field.placeholder} {...invalid(field.key)} className={inputClass} />
       ) : (
-        <input id={`pf-${field.key}`} type="text" maxLength={field.max} value={values[field.key]} onChange={(e) => setValues((v) => ({ ...v, [field.key]: e.target.value }))} placeholder={field.placeholder} className={inputClass} />
+        <input id={`pf-${field.key}`} type="text" maxLength={field.max} value={values[field.key]} onChange={(e) => setValue(field.key, e.target.value)} placeholder={field.placeholder} {...invalid(field.key)} className={inputClass} />
       )}
+      <FieldError id={`pf-${field.key}-error`} message={errorOf(field.key)} />
     </div>
   );
 
@@ -244,13 +273,13 @@ export function EditProfileDialog({
                   )}
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer whitespace-nowrap">
+                  <label className="inline-flex items-center gap-2 min-h-10 px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer whitespace-nowrap">
                     <Camera className="w-4 h-4" aria-hidden="true" />
                     {member.avatarUrl || photo ? 'เปลี่ยนรูป' : 'เพิ่มรูป'}
                     <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" onChange={pickPhoto} />
                   </label>
                   {photo && cropSrc && (
-                    <button type="button" onClick={() => setIsCropping(true)} className="px-3 py-2.5 rounded-full text-sm font-bold text-slate-600 hover:bg-slate-100 cursor-pointer whitespace-nowrap">
+                    <button type="button" onClick={() => setIsCropping(true)} className="min-h-10 px-3 py-2.5 rounded-full text-sm font-bold text-slate-600 hover:bg-slate-100 cursor-pointer whitespace-nowrap">
                       ปรับตำแหน่ง
                     </button>
                   )}
@@ -268,8 +297,22 @@ export function EditProfileDialog({
               )}
               <div className="space-y-1.5">
                 <label htmlFor="pf-name" className="block text-sm font-bold text-slate-800">ชื่อที่แสดง</label>
-                <input id="pf-name" data-autofocus type="text" autoComplete="nickname" maxLength={40} value={name} onChange={(e) => setName(tidyDisplayName(e.target.value))} aria-invalid={nameCheck.state === 'taken' || undefined} aria-describedby="pf-name-check" className={`${inputClass} aria-[invalid=true]:border-rose-400`} />
-                <NameCheckHint check={nameCheck} id="pf-name-check" />
+                <input
+                  id="pf-name"
+                  data-autofocus
+                  type="text"
+                  autoComplete="nickname"
+                  maxLength={40}
+                  value={name}
+                  onChange={(e) => {
+                    setName(tidyDisplayName(e.target.value));
+                    if (fieldError?.key === 'name') setFieldError(null);
+                  }}
+                  aria-invalid={nameCheck.state === 'taken' || Boolean(errorOf('name')) || undefined}
+                  aria-describedby={errorOf('name') ? 'pf-name-error' : 'pf-name-check'}
+                  className={inputClass}
+                />
+                {errorOf('name') ? <FieldError id="pf-name-error" message={errorOf('name')} /> : <NameCheckHint check={nameCheck} id="pf-name-check" />}
               </div>
               {ME_FIELDS.map(textField)}
             </>

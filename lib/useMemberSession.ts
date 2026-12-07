@@ -85,8 +85,15 @@ export function refreshMemberSession(): Promise<void> {
 async function postJson(url: string, body: unknown, method = 'POST') {
   const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.success) throw new Error(json.message || 'ทำรายการไม่สำเร็จ');
+  if (!res.ok || !json.success) throw new MemberActionError(json.message || 'ทำรายการไม่สำเร็จ', typeof json.field === 'string' ? json.field : undefined);
   return json;
+}
+
+/** A refused member action; ield names the form field the reason is about, when the server says */
+export class MemberActionError extends Error {
+  constructor(message: string, readonly field?: string) {
+    super(message);
+  }
 }
 
 export const memberActions = {

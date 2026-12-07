@@ -280,7 +280,7 @@ function AchievementBody({ item, detail, busy, onAct, onRetry, onInvite, onClose
           )}
           <span className="block text-xs text-slate-500">{item.kind === 'doing' ? `${questWord(item.quest)}ที่ทำอยู่` : item.timeAgo}</span>
         </span>
-        <button type="button" onClick={onClose} aria-label="ปิด" className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
+        <button type="button" onClick={onClose} aria-label="ปิด" className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
       </header>

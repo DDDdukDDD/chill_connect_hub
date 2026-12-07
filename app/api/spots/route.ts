@@ -102,7 +102,7 @@ export async function POST(request: Request) {
     const spot = await suggestSpot(member, body as Record<string, unknown>);
     return NextResponse.json({ success: true, spot, message: 'ส่งให้ทีมงานตรวจแล้ว' }, { status: 201 });
   } catch (error) {
-    if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message }, { status: error.status });
+    if (error instanceof MemberAuthError) return NextResponse.json({ success: false, message: error.message, field: error.field }, { status: error.status });
     console.error('Error in member submission POST:', error);
     return NextResponse.json({ success: false, message: 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
   }

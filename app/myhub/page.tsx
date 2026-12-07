@@ -68,6 +68,7 @@ import {
   Trash2,
   Sparkles,
   ChevronLeft,
+  Loader2,
   ChevronRight,
   PlusCircle,
   CheckCircle2,
@@ -310,10 +311,14 @@ function MyHubContent() {
     setCheckInNote(null);
     void loadCheckInList(ev.id);
   };
+  // The row being checked in or undone, so its button says so and is not tapped twice at the meeting point (FLOW_REVIEW 8.2)
+  const [checkInBusy, setCheckInBusy] = useState<string | null>(null);
   const sendCheckIn = async (body: { action: 'check_in' | 'undo'; code?: string; userId?: string }) => {
     if (!checkInEvent) return;
+    setCheckInBusy(body.userId ?? 'code');
     const res = await fetch(`/api/events/${encodeURIComponent(checkInEvent.id)}/participants`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const json = await res.json().catch(() => null);
+    setCheckInBusy(null);
     if (!res.ok || !json?.success) return setCheckInNote({ ok: false, text: json?.message || 'ทำรายการไม่สำเร็จ ลองอีกครั้งนะ' });
     setCheckInNote({ ok: true, text: body.action === 'undo' ? `ยกเลิกเช็กอินของ ${json.participant.userName} แล้ว` : `เช็กอิน ${json.participant.userName} แล้ว` });
     setCheckInCode('');
@@ -1334,10 +1339,10 @@ function MyHubContent() {
                     setSelectedCalDay(null);
                     setCalendarTimeScope('month');
                   }}
-                  className="p-1.5 rounded-xl hover:bg-white text-slate-700 transition-colors cursor-pointer"
-                  title="เดือนก่อนหน้า"
+                  className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-white text-slate-700 transition-colors cursor-pointer"
+                  aria-label="เดือนก่อนหน้า"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <div className="px-3 py-1 text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <CalendarDays className="w-4 h-4 text-slate-600" />
@@ -1357,10 +1362,10 @@ function MyHubContent() {
                     setSelectedCalDay(null);
                     setCalendarTimeScope('month');
                   }}
-                  className="p-1.5 rounded-xl hover:bg-white text-slate-700 transition-colors cursor-pointer"
-                  title="เดือนถัดไป"
+                  className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-white text-slate-700 transition-colors cursor-pointer"
+                  aria-label="เดือนถัดไป"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
@@ -1374,7 +1379,7 @@ function MyHubContent() {
                   setSelectedCalDay(today.getDate());
                   setCalendarTimeScope('month');
                 }}
-                className="text-xs font-bold text-slate-600 hover:text-slate-900 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/70 transition-all cursor-pointer"
+                className="min-h-10 text-xs font-bold text-slate-600 hover:text-slate-900 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/70 transition-all cursor-pointer"
               >
                 วันนี้
               </button>
@@ -1384,7 +1389,7 @@ function MyHubContent() {
                 <button
                   type="button"
                   onClick={() => setSelectedCalDay(null)}
-                  className="text-xs font-bold text-slate-500 hover:text-slate-900 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all cursor-pointer inline-flex items-center gap-1.5"
+                  className="min-h-10 text-xs font-bold text-slate-500 hover:text-slate-900 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <span>แสดงทุกวันในเดือนนี้</span>
                 </button>
@@ -1533,8 +1538,18 @@ function MyHubContent() {
                 return (
                   <div
                     key={`day-${day}`}
+                    // A day is picked by keyboard too, and read out with what is on it (FLOW_REVIEW 8.3)
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    aria-label={`วันที่ ${day} ${THAI_MONTH_NAMES[calMonth]}${isToday ? ' (วันนี้)' : ''} ${eventsOnDay.length ? `มี ${eventsOnDay.length} รายการ` : 'ไม่มีรายการ'}`}
                     onClick={() => setSelectedCalDay(isSelected ? null : day)}
-                    className={`min-h-[64px] sm:min-h-[70px] p-1.5 sm:p-2 flex flex-col transition-all cursor-pointer hover:bg-slate-50/90 ${
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      setSelectedCalDay(isSelected ? null : day);
+                    }}
+                    className={`min-h-[64px] sm:min-h-[70px] p-1.5 sm:p-2 flex flex-col transition-all cursor-pointer hover:bg-slate-50/90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB] ${
                       isSelected
                         ? activeRing
                         : isToday
@@ -2627,12 +2642,24 @@ function MyHubContent() {
                   </Link>
                   {p.isHost ? (
                     <span className="text-xs font-bold text-slate-500 whitespace-nowrap">คนจัด</span>
+                  ) : checkInBusy === p.userId ? (
+                    <span role="status" className="shrink-0 min-h-10 px-3 inline-flex items-center gap-1.5 text-sm font-bold text-slate-500 whitespace-nowrap">
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      {p.checkedInAt ? 'กำลังยกเลิก…' : 'กำลังเช็กอิน…'}
+                    </span>
                   ) : p.checkedInAt ? (
-                    <button type="button" onClick={() => void sendCheckIn({ action: 'undo', userId: p.userId })} className="shrink-0 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold cursor-pointer whitespace-nowrap" title="แตะเพื่อยกเลิกเช็กอิน">
-                      เช็กอินแล้ว
-                    </button>
+                    // Done is a label; undoing is its own button anyone can see (a title does not show on a phone)
+                    <span className="shrink-0 flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700 whitespace-nowrap">
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                        เช็กอินแล้ว
+                      </span>
+                      <button type="button" onClick={() => void sendCheckIn({ action: 'undo', userId: p.userId })} aria-label={`ยกเลิกเช็กอินของ ${tidyDisplayName(p.userName)}`} className="min-h-10 px-3 rounded-full text-sm font-bold text-slate-600 hover:bg-slate-100 cursor-pointer whitespace-nowrap">
+                        ยกเลิก
+                      </button>
+                    </span>
                   ) : (
-                    <button type="button" onClick={() => void sendCheckIn({ action: 'check_in', userId: p.userId })} className="shrink-0 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer whitespace-nowrap">
+                    <button type="button" disabled={checkInBusy !== null} onClick={() => void sendCheckIn({ action: 'check_in', userId: p.userId })} className="shrink-0 min-h-10 px-4 rounded-full bg-slate-100 hover:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-slate-800 text-sm font-bold cursor-pointer whitespace-nowrap">
                       เช็กอิน
                     </button>
                   )}

@@ -185,7 +185,7 @@ export async function updateProfileDetails(member: Member, input: unknown): Prom
     const value = typeof raw[key] === 'string' ? tidyDisplayName(raw[key] as string).trim().slice(0, PROFILE_MAX[key]) : '';
     if (value && !trusted && containsContactInfo(value)) {
       await addRiskFlags(member.id, [makeFlag('contact_info', `โปรไฟล์: ${value.slice(0, 60)}`)]);
-      throw new MemberAuthError(`บัญชีใหม่ยังใส่ลิงก์ เบอร์โทร หรือไอดีไลน์ในโปรไฟล์ไม่ได้ในช่วง ${NEW_ACCOUNT_DAYS} วันแรก`);
+      throw new MemberAuthError(`บัญชีใหม่ยังใส่ลิงก์ เบอร์โทร หรือไอดีไลน์ในโปรไฟล์ไม่ได้ในช่วง ${NEW_ACCOUNT_DAYS} วันแรก`, 400, key);
     }
     const terms = riskTermsIn(value);
     if (terms.length) flags.push(makeFlag('risky_text', `โปรไฟล์: ${terms.join(', ')}`));

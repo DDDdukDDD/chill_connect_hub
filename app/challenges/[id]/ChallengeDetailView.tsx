@@ -20,6 +20,7 @@ import { InvitePill } from '@/components/invites/InvitePill';
 import { InviteBanner } from '@/components/invites/InviteBanner';
 import { useAuth } from '@/lib/useAuth';
 import { useMyRewards } from '@/lib/useMyRewards';
+import { useAfterLogin } from '@/lib/useAfterLogin';
 import { ChallengeChecklist } from '@/components/detail/ChallengeChecklist';
 import { ChallengePlan } from '@/components/detail/ChallengePlan';
 import { planNeeded, planSummary, planTotal } from '@/lib/social/questPlan';
@@ -107,6 +108,20 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
     void load();
   }, [load, isLoggedIn]);
 
+  // Joined from here, by a tap now or one made before signing in (useAfterLogin)
+  const joinNow = async (id: string) => {
+    setIsSaving(true);
+    const result = await myRewards.joinQuest(id);
+    await load();
+    setIsSaving(false);
+    // Joining is answered on the page itself (what happened, what to do first), not by a passing toast
+    if (result.ok) setJustJoined(true);
+    else showToast(result.message || 'ร่วมไม่สำเร็จ ลองใหม่อีกครั้งนะ');
+  };
+  const after = useAfterLogin(isAuthReady && isLoggedIn && loadState === 'ready', (action) => {
+    if (action === 'join' && detail?.quest && !detail.mine?.joined) void joinNow(detail.quest.id);
+  });
+
   const quest = detail?.quest;
   // A กิจกรรมสนุกๆ (BE-505) uses the same page; only the word changes, and the back link goes to กิจกรรม
   const isFun = quest ? isFunActivity(quest) : false;
@@ -136,14 +151,30 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
       <RequireMembershipModal
         photo={quest?.image || quest?.badgeCoverImg}
         isOpen={isRequireMembershipOpen}
-        onClose={() => setIsRequireMembershipOpen(false)}
+        returnTo={after.returnTo}
+        onClose={() => {
+          setIsRequireMembershipOpen(false);
+          after.cancel();
+        }}
         onOpenLogin={() => {
           setIsRequireMembershipOpen(false);
           setIsAuthModalOpen(true);
+          after.keep();
         }}
         actionTitle={`เพื่อร่วม${W}และสะสม XP`}
       />
-      <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} onLoginSuccess={() => handleSetIsLoggedIn(true)} />
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        returnTo={after.returnTo}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          after.cancel();
+        }}
+        onLoginSuccess={() => {
+          handleSetIsLoggedIn(true);
+          after.resume();
+        }}
+      />
       <LogoutConfirmModal
         isOpen={isLogoutModalOpen}
         onClose={() => setIsLogoutModalOpen(false)}
@@ -270,16 +301,11 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
 
   const handleJoin = async () => {
     if (!isLoggedIn) {
+      after.ask('join');
       setIsRequireMembershipOpen(true);
       return;
     }
-    setIsSaving(true);
-    const result = await myRewards.joinQuest(quest.id);
-    await load();
-    setIsSaving(false);
-    // Joining is answered on the page itself (what happened, what to do first), not by a passing toast
-    if (result.ok) setJustJoined(true);
-    else showToast(result.message || 'ร่วมไม่สำเร็จ ลองใหม่อีกครั้งนะ');
+    await joinNow(quest.id);
   };
   const handleLeave = async () => {
     setIsLeaveOpen(false);
@@ -394,7 +420,9 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
     : quest.daysRemaining !== undefined
     ? `เหลือ ${quest.daysRemaining} วัน`
     : '';
-  const barButton = 'px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shrink-0 cursor-pointer active:scale-95 inline-flex items-center gap-1.5';
+  // The bar's one action is the page's main action, so it looks the same: blue, at least 40 px (FLOW_REVIEW 5.5)
+  const barButton = 'min-h-10 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shrink-0 cursor-pointer active:scale-95 inline-flex items-center gap-1.5';
+  const barMain = `${barButton} bg-[#2563EB] hover:bg-[#1D4ED8] text-white disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed`;
   const bottomBar = (
     <MobileNav activeTab={isFun ? 'explore' : activeTab} setActiveTab={setActiveTab} actionBar={(
       <div className="flex items-center gap-2.5">
@@ -413,25 +441,28 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
           {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4 text-slate-600" />}
         </button>
         {earned ? (
-          <Link href={earnedHref} className={`${barButton} bg-[#2563EB] hover:bg-[#1D4ED8] text-white`}>
+          <Link href={earnedHref} className={barMain}>
             {earnedLabel}
           </Link>
         ) : isEnded ? (
           <button type="button" disabled className={`${barButton} bg-slate-100 text-slate-500 cursor-not-allowed`}>จบแล้ว</button>
         ) : !joined ? (
-          <button type="button" onClick={handleJoin} disabled={isSaving} className={`${barButton} bg-[#2563EB] hover:bg-[#1D4ED8] text-white`}>
+          <button type="button" onClick={handleJoin} disabled={isSaving} className={barMain}>
             {isSaving ? 'กำลังบันทึก…' : `ร่วม${W}นี้`}
           </button>
         ) : plan ? (
-          <a href="#plan" className={`${barButton} bg-slate-900 hover:bg-slate-800 text-white`}>แผนของฉัน</a>
+          <a href="#plan" className={barMain}>แผนของฉัน</a>
         ) : tracked && actionLink ? (
-          <Link href={actionLink.href} className={`${barButton} bg-slate-900 hover:bg-slate-800 text-white`}>{actionLink.label}</Link>
+          <Link href={actionLink.href} className={barMain}>{actionLink.label}</Link>
         ) : tracked && isPostQuest ? (
-          <Link href={postHref} className={`${barButton} bg-slate-900 hover:bg-slate-800 text-white`}>โพสต์โมเมนต์</Link>
+          <Link href={postHref} className={barMain}>โพสต์โมเมนต์</Link>
+        ) : tracked && isHostQuest ? (
+          // Opens the form, as the button on the page does (it only scrolled before)
+          <Link href="/community?create=1" className={barMain}>ตั้งตี้ของฉัน</Link>
         ) : tracked ? (
-          <a href="#places" onClick={(e) => { e.preventDefault(); if (isHostQuest) document.getElementById('places')?.scrollIntoView({ behavior: 'smooth' }); else scrollToPlaces(); }} className={`${barButton} bg-slate-900 hover:bg-slate-800 text-white`}>{isHostQuest ? 'ตั้งตี้ของฉัน' : placesButton}</a>
+          <a href="#places" onClick={(e) => { e.preventDefault(); scrollToPlaces(); }} className={barMain}>{placesButton}</a>
         ) : (
-          <button type="button" onClick={handleNote} disabled={selfDone} className={`${barButton} bg-slate-900 hover:bg-slate-800 text-white`}>
+          <button type="button" onClick={handleNote} disabled={selfDone} className={barMain}>
             <Check className="w-4 h-4" aria-hidden="true" />
             บันทึกเอง
           </button>
@@ -448,7 +479,7 @@ export default function ChallengeDetailPage({ initialDetail = null }: { initialD
       {joined && <ChallengeChecklist questId={questId} proof={rules?.proof} />}
       <h2 className={SECTION_TITLE}>เปิดตี้ของคุณ</h2>
       <p className={BODY}>ตั้งตี้เรื่องที่คุณชอบ ชวนเพื่อนมาเจอกัน แล้วเช็กอินเพื่อนที่มาถึงจุดนัดในหน้าตี้ของคุณ ครบ {quest.rule?.asHost} คน{W}นี้ก็สำเร็จ</p>
-      <Link href="/community?create=1" className="inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer">
+      <Link href="/community?create=1" className="inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold cursor-pointer">
         ตั้งตี้ของฉัน
         <ArrowRight className="w-4 h-4" aria-hidden="true" />
       </Link>
