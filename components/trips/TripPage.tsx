@@ -188,12 +188,12 @@ export function TripPage({ trip: fullTrip, autoplay, legId, justPublished = fals
                     )}
                   </div>
                   {part.chapters.map((chapter) => (
-                    <DaySection key={chapter.day} chapter={chapter} hideTimes={trip.hideTimes} level="h3" onOpen={(id) => setPlaying({ startItemId: id })} />
+                    <DaySection key={chapter.key} chapter={chapter} hideTimes={trip.hideTimes} level="h3" onOpen={(id) => setPlaying({ startItemId: id })} />
                   ))}
                 </section>
               ))
             : parts.flatMap((part) => part.chapters).map((chapter) => (
-                <DaySection key={chapter.day} chapter={chapter} hideTimes={trip.hideTimes} level="h2" onOpen={(id) => setPlaying({ startItemId: id })} />
+                <DaySection key={chapter.key} chapter={chapter} hideTimes={trip.hideTimes} level="h2" onOpen={(id) => setPlaying({ startItemId: id })} />
               ))}
 
           {!draft && <TripOnward trip={trip} canFollow={canFollow} onFollow={() => startFollow(legId)} />}
