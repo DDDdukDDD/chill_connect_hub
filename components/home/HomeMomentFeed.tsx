@@ -445,8 +445,12 @@ function MomentPost({ moment, handlers, myAvatar, myName, first }: { moment: Fee
 
       {moment.achievement && <AchievementLine achievement={moment.achievement} />}
 
-      {/* What to do there, in one slim line: the name is already in the header (option B, owner 2026-11-18) */}
-      {target && (
+      {/*
+        What the place still offers, in one slim line: the name is already in the header (option B, owner 2026-11-18).
+        Only when it says something the header does not (owner 2026-12-08): a ตี้'s day and seats, an อีเวนต์ still on,
+        a challenge's XP. A place, or a ตี้/อีเวนต์ that is over, only repeated the header's link.
+      */}
+      {target && live && moment.targetType !== 'spot' && (
         <Link
           href={targetHref}
           // What the reader does there is credited to this post (docs/TRACEABILITY.md)
@@ -454,8 +458,8 @@ function MomentPost({ moment, handlers, myAvatar, myName, first }: { moment: Fee
           className="group flex items-center gap-1.5 min-w-0 text-[13px] font-semibold"
         >
           {/* What it still offers (FEED_PLAN: the feed takes people out): the day and seats left, XP, open now */}
-          {live && <span className={`min-w-0 truncate font-normal ${live.status === 'เปิดอยู่' ? 'text-[#2D5A3C]' : 'text-slate-500'}`}>{live.status} ·</span>}
-          <span className={`shrink-0 inline-flex items-center gap-1 whitespace-nowrap group-hover:underline underline-offset-4 ${target.ink}`}>{live?.go ?? target.go}<ArrowRight className="w-3.5 h-3.5" aria-hidden="true" /></span>
+          <span className="min-w-0 truncate font-normal text-slate-500">{live.status} ·</span>
+          <span className={`shrink-0 inline-flex items-center gap-1 whitespace-nowrap group-hover:underline underline-offset-4 ${target.ink}`}>{live.go ?? target.go}<ArrowRight className="w-3.5 h-3.5" aria-hidden="true" /></span>
         </Link>
       )}
 
