@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeftRight, Check, CheckSquare, ChevronLeft, ChevronRight, GripVertical, Eye, Sparkles, EyeOff, ImagePlus, Loader2, MapPin, MessageCircle, MessageSquareText, Music, Pencil, Play, Plus, Star, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, Check, CheckSquare, ChevronLeft, ChevronRight, GripVertical, Eye, Sparkles, EyeOff, ImagePlus, Loader2, MapPin, MessageCircle, MessageSquareText, Music, Pencil, Play, Plus, RotateCcw, Star, Trash2, X } from 'lucide-react';
 import { MomentsChrome } from '@/components/moments/MomentsChrome';
 import { MusicPicker } from '@/components/moments/MusicPicker';
 import { openLineShare } from '@/components/moments/lineInvite';
@@ -410,6 +410,23 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     toast(failed ? `ทำไม่สำเร็จ ${failed} รูป ลองอีกครั้งนะ` : done);
   };
 
+  /**
+   * The photos the last automatic pick hid (รูปเด่น, ถ่ายรัวซ้ำ), so "ยกเลิก" brings back exactly those (owner
+   * 2026-12-08: after a try, only "แสดงทุกรูป" was left, which also showed photos hidden by hand).
+   */
+  const [autoHidden, setAutoHidden] = useState<{ ids: string[]; what: string } | null>(null);
+  const autoHide = async (ids: string[], toast: (m: string) => void, done: string, what: string) => {
+    if (!ids.length || busy) return;
+    await bulk(ids, { hidden: true }, toast, done);
+    setAutoHidden({ ids, what });
+  };
+  const undoAutoHide = async (toast: (m: string) => void) => {
+    if (!autoHidden || busy) return;
+    const ids = autoHidden.ids.filter((id) => trip.items.some((i) => i.id === id && i.hidden));
+    setAutoHidden(null);
+    await bulk(ids, { hidden: false }, toast, `แสดง ${ids.length} รูปกลับมาแล้ว เหมือนก่อนกด`);
+  };
+
   /** Photos to another day, each keeping its time of day (owner 2026-12-08: photos with no date of their own landed off the trip) */
   const moveToDay = (ids: string[], day: string, toast: (m: string) => void) => {
     const timeOfItem = new Map(trip.items.map((i) => [i.id, timeOf(i.takenLocal)]));
@@ -765,11 +782,21 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
 
           {(visibleCount > STORY_PICK || burstDupes.length >= 2 || hiddenCount > 0) && (
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              {autoHidden && (
+                <button
+                  type="button"
+                  disabled={Boolean(busy)}
+                  onClick={() => void undoAutoHide(showToast)}
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-900 px-4 py-1.5 font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <RotateCcw className="size-4" aria-hidden /> ยกเลิก{autoHidden.what} (แสดง {autoHidden.ids.length} รูปกลับ)
+                </button>
+              )}
               {burstDupes.length >= 2 && (
                 <button
                   type="button"
                   disabled={Boolean(busy)}
-                  onClick={() => void bulk(burstDupes, { hidden: true }, showToast, `ซ่อนรูปถ่ายรัวซ้ำ ${burstDupes.length} รูปแล้ว แสดงกลับได้เสมอ`)}
+                  onClick={() => void autoHide(burstDupes, showToast, `ซ่อนรูปถ่ายรัวซ้ำ ${burstDupes.length} รูปแล้ว กดยกเลิกได้`, 'รูปถ่ายรัวซ้ำ')}
                   className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-50 px-3.5 py-1.5 font-semibold text-[#1D4ED8] transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Sparkles className="size-4" aria-hidden /> ซ่อนรูปถ่ายรัวซ้ำ ({burstDupes.length})
@@ -784,7 +811,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                     onClick={() => {
                       const keep = pickHighlights(trip.items, trip.coverItemId);
                       const hide = trip.items.filter((i) => !i.hidden && !keep.has(i.id)).map((i) => i.id);
-                      void bulk(hide, { hidden: true }, showToast, `เก็บไว้ ${keep.size} รูปเด่น ที่เหลือซ่อนไว้ แก้ได้ทุกรูป`);
+                      void autoHide(hide, showToast, `เก็บไว้ ${keep.size} รูปเด่น ที่เหลือซ่อนไว้ กดยกเลิกได้`, 'รูปเด่น');
                     }}
                     className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-50 px-3.5 py-1.5 font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -796,7 +823,10 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                 <button
                   type="button"
                   disabled={Boolean(busy)}
-                  onClick={() => bulk(trip.items.filter((i) => i.hidden).map((i) => i.id), { hidden: false }, showToast, 'แสดงทุกรูปแล้ว')}
+                  onClick={() => {
+                    setAutoHidden(null);
+                    void bulk(trip.items.filter((i) => i.hidden).map((i) => i.id), { hidden: false }, showToast, 'แสดงทุกรูปแล้ว');
+                  }}
                   className="whitespace-nowrap font-medium text-slate-600 hover:text-slate-900 hover:underline"
                 >
                   แสดงทุกรูป (ซ่อนอยู่ {hiddenCount})
