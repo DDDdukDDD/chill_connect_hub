@@ -93,8 +93,28 @@ function start(el: HTMLVideoElement) {
   });
 }
 
+/**
+ * Forms that cover the whole page (the post composer) hold every clip still while open, and so does a hidden page
+ * (the phone's photo picker over it). Since BE-540 a feed clip is the whole file, and on the iPhone app one kept playing
+ * under the composer while the picked photos were read in, which froze the app after "ตกลง" (owner 2026-12-08).
+ */
+let holds = 0;
+export function holdClips(): () => void {
+  holds += 1;
+  settle();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holds -= 1;
+    settle();
+  };
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => settle());
+
 function settle() {
-  const next = (hovered && !covered.has(hovered) ? hovered : null) ?? [...onScreen].filter((el) => !covered.has(el)).sort((a, b) => {
+  const held = holds > 0 || (typeof document !== 'undefined' && document.visibilityState === 'hidden');
+  const next = held ? null : (hovered && !covered.has(hovered) ? hovered : null) ?? [...onScreen].filter((el) => !covered.has(el)).sort((a, b) => {
     const [boxA, boxB] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
     // Tiles in one row are not quite level while a hovered one still leans, so the row counts first, then the leftmost
     return Math.abs(boxA.top - boxB.top) > SAME_ROW_PX ? boxA.top - boxB.top : boxA.left - boxB.left;

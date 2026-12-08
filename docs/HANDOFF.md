@@ -20,6 +20,19 @@ Item template:
 
 ---
 
+### BE-547 · Trip editor: undo for the automatic hiding (owner 2026-12-08)
+
+- **What changed:** "เลือกรูปเด่น 30 รูปให้" and "ซ่อนรูปถ่ายรัวซ้ำ" hide photos for the member. The only way back was "แสดงทุกรูป", which also showed the photos hidden by hand, so a try could not be undone. After either button, `TripEditor.tsx` now shows "ยกเลิก… (แสดง N รูปกลับ)". It shows again exactly the photos that button hid. It lasts until the page is left or reloaded.
+
+---
+
+### BE-546 · Feed clips hold still while the post form is open; app froze after picking photos (owner 2026-12-08)
+
+- **What changed:** On the iPhone app, picking photos for a new post and tapping ตกลง froze the app, which then had to be closed. This started the day after BE-540, which made feed clips play the whole file. A feed clip kept playing under the composer while the phone read in the picked photos. The likely cause is the web view running out of memory; this was not confirmed on a device. `holdClips()` in `components/moments/ClipPlayer.tsx` now pauses every clip while it is held. `MomentComposer` holds clips while it is open. A hidden page (the phone's picker over it, another app) also stops clips.
+- **What to do about it:** Try posting photos from Home on the iPhone app. If it still freezes, the cause is elsewhere: the next suspect is `uploadEarly` (BE-541), which shrinks three full-size photos at once on the details step.
+
+---
+
 ### BE-545 · Clip covers: no more black stills from iPhone and iPad (owner 2026-12-08)
 
 - **What changed:** Three clips (30 Nov, and two on 7 Dec) show a black tile in the Reel grid and on every page. The still saved with them is pure black (all three files are byte for byte the same). `clipFrame()` in `lib/media/clip.ts` drew the picture as soon as `seeked` fired. Safari can fire it before it has painted a frame, which leaves the canvas empty, and an empty canvas saves as a black JPEG. Now `clipFrame()`:

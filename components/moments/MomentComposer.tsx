@@ -18,6 +18,7 @@ import { clipFrame, coverWithEdits, plainCover, readClipDuration, withClipType }
 import { canShrinkClips } from '@/lib/media/clipCompress';
 import { drawBase, drawOverlays, newPhoto, shapeOf, startIn, type EditedPhoto, type FunSticker, type PhotoText, type PostShape } from '@/lib/media/photoEdit';
 import { startPosting } from '@/lib/moments/postingJobs';
+import { holdClips } from '@/components/moments/ClipPlayer';
 import { publishMoment, uploadEarly, warmPosition, type UploadsSoFar } from '@/components/moments/publishMoment';
 import { DEFAULT_CLIP_SECONDS, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from '@/lib/moments/types';
 import { useMemberSession } from '@/lib/useMemberSession';
@@ -328,6 +329,9 @@ export function MomentComposer({ onClose, onPosted, onToast, initial, onSubmitte
       setIsPreparing(false);
     }
   };
+
+  // Clips in the feed behind the form stay still while it is open (holdClips)
+  useEffect(() => holdClips(), []);
 
   // Files already chosen from the feed's buttons
   const startedFromFiles = useRef(false);
