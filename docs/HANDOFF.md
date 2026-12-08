@@ -20,6 +20,67 @@ Item template:
 
 ---
 
+### BE-545 · Clip covers: no more black stills from iPhone and iPad (owner 2026-12-08)
+
+- **What changed:** Three clips (30 Nov, and two on 7 Dec) show a black tile in the Reel grid and on every page. The still saved with them is pure black (all three files are byte for byte the same). `clipFrame()` in `lib/media/clip.ts` drew the picture as soon as `seeked` fired. Safari can fire it before it has painted a frame, which leaves the canvas empty, and an empty canvas saves as a black JPEG. Now `clipFrame()`:
+  - puts the hidden player in the page while it reads the clip;
+  - checks the drawn frame, and if it is blank, plays the clip a moment and draws again (`requestVideoFrameCallback` or `timeupdate`);
+  - if it is still blank, tries 1.5 s later, for clips that open on black.
+  - This applies to moments and trip clips alike.
+- **What to do about it:** Tested in Chrome with a recorded clip that opens on 2 s of black: the still is now the coloured picture after it. **Not yet tried on an iPhone or iPad,** where the bug happens. The three posted clips are repaired by `node db/fix-black-clip-covers.mjs` (lists them) and `--apply` (owner agreed 2026-12-08). It must run in the clone with `.env.local` (live database and R2). For each clip it:
+  - finds clips whose cover is black;
+  - makes a still from the clip with ffmpeg;
+  - stores it under a new name, since covers are cached as immutable for a year;
+  - points the post and any trip item at it;
+  - deletes the black files.
+
+  The stills from the three clips were made and checked by eye on the notebook (`--try`). The notebook has no settings to apply them.
+
+---
+
+### BE-544 · Memories: the highlight video tells the trip like the player, with photos picked (owner 2026-12-08)
+
+- **What changed:** The 9:16 video (`components/trips/storyVideo.ts`) used 8 photos spread evenly through the trip, with frames of its own. It is now split in three:
+  - `videoPlan.ts` (pure) chooses the photos and times the frames.
+  - `videoDraw.ts` draws any moment of the video.
+  - `storyVideo.ts` loads the pictures and records.
+- **Frames:** the player's own frames (`storyFrames.ts buildFrames`):
+  - the cover;
+  - a map frame drawing each move to a new city;
+  - the first photo of each city and day carrying its name;
+  - two- and three-photo frames for one moment;
+  - an end frame with up to 8 of the photos, the numbers and the route.
+  - 3:4 portrait photos now fill the screen (wider ones sit on a blurred copy, as before).
+  - About 20–30 s: the number of photos is fitted so the video stays within 30 s.
+- **Choosing photos:**
+  - What the author chose leads: a caption, a photo posted as a moment, a clip.
+  - Each sub-trip and day gets its share, preferring moments not yet in.
+  - The browser looks at each candidate's small copy (`?small=1`, see API.md) and keeps out:
+    - blurred photos: detail at 256 px over detail at 64 px, under 0.10;
+    - photos too dark or too bright;
+    - near copies (a 64-bit look, within 30 min).
+  - Up to 2 picked photos bring 1–2 good photos from their moment, to make a group frame.
+  - Nothing judges which photo "means" more; that stays the author's choice.
+- **Checked by looking:** a test page rendered every frame of a test trip in headless Chrome, using the real modules and a China → Hong Kong trip with planted bad photos:
+  - all three themes, and with times hidden;
+  - the blurred, dark and near-copy photos were all left out;
+  - a sharp beach photo was kept (an edge measure at one size alone had taken it for blurred);
+  - a real recording came out as MP4, 720×1280, 28.3 s, 3.2 MB.
+  - Not yet seen on a phone.
+
+---
+
+### BE-543 · Memories: put a trip together day by day, move photos between days (owner 2026-12-08)
+
+- **What changed:** A trip could only take photos through one button, and each photo went to the day written in its file. Photos with no date in the file (sent through a chat app, saved from the web, screenshots) went to the day they were saved, outside the trip, and nothing could move them back. Changes in `components/trips/TripEditor.tsx`:
+  - **Every day of the trip shows,** empty ones included, each with its city from the sub-trips and a **เพิ่มรูปวันนี้** button.
+  - **Files added from a day go on that day,** whatever their file says (owner's choice). A photo or clip with its own time keeps its time of day. One with no time goes after the day's last photo, in the order picked (`dayPlacer`).
+  - **Moving photos:** the photo sheet has a day and time field ("วันและเวลาในเรื่อง"), select mode has **ย้ายไปวัน…**, and a day outside the trip is labelled and has **ย้ายทั้งหมดไปวัน…**. Each move keeps the photo's time of day. "N รูปอยู่นอกวันทริป" links to the first such day.
+  - **No API change:** the editor uses the existing `PATCH /api/trips/[id]/items/[itemId]` with `takenLocal`.
+- **What to do about it:** Type check and lint pass. Not yet seen in a browser; checks are in [TRIPS_GUIDE.md](TRIPS_GUIDE.md).
+
+---
+
 ### BE-542 · Memories: quicker and more varied player, two cities on one day (owner 2026-12-07)
 
 - **What changed:** The owner rated the memory player 3/10: slow, the same all the way through, and no way to tell a day spent half in China and half in Hong Kong. Phases 1 and 2 of the plan given that day:

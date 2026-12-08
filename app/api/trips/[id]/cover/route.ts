@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionMember } from '@/lib/members/session';
-import { OWN_MEDIA_HOSTS } from '@/lib/media/ownMedia';
+import { OWN_MEDIA_HOSTS, smallCopyOf } from '@/lib/media/ownMedia';
 import { getTrip } from '@/lib/trips/service';
 import { itemPicture, tripCover } from '@/lib/trips/story';
 import { tripFailure } from '@/lib/trips/http';
@@ -12,15 +12,17 @@ import { tripFailure } from '@/lib/trips/http';
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const itemId = new URL(request.url).searchParams.get('item');
+  const query = new URL(request.url).searchParams;
+  const itemId = query.get('item');
   try {
     const trip = await getTrip(id, await getSessionMember(request));
     if (!trip) return new NextResponse(null, { status: 404 });
     const target = itemId ? trip.items.find((i) => i.id === itemId && !i.hidden) : tripCover(trip);
     if (!target) return new NextResponse(null, { status: 404 });
     const src = itemPicture(target);
-    // The full picture (trip photos are made 1600 px on the phone): the small copy is too soft for a 1080 px card
-    const url = new URL(src);
+    // The full picture (trip photos are made 1600 px on the phone): the small copy is too soft for a 1080 px card.
+    // `small=1` asks for the 800 px copy where there is one: the video looks at many photos before choosing (BE-544)
+    const url = new URL((query.get('small') === '1' && smallCopyOf(src)) || src);
     if (url.protocol !== 'https:' || !(OWN_MEDIA_HOSTS as readonly string[]).includes(url.hostname)) return new NextResponse(null, { status: 404 });
     const picture = await fetch(url, { cache: 'no-store' });
     // Pictures only: a clip saved without its still would send the whole clip through here

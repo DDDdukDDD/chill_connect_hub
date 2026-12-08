@@ -126,29 +126,97 @@ function readDurationByPlaying(file: File): Promise<number> {
   });
 }
 
-/** One frame as a data URL for the cover; null when the device cannot show this clip's picture */
+/**
+ * Nothing was drawn: every part of the picture black or empty. Safari may answer `seeked` before it has the picture,
+ * and the empty canvas saves as a black JPEG (owner 2026-12-08: three clips had black covers in every grid).
+ */
+function isBlank(canvas: HTMLCanvasElement): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = probe.height = 16;
+    const c = probe.getContext('2d', { willReadFrequently: true });
+    if (!c) return false;
+    c.drawImage(canvas, 0, 0, 16, 16);
+    const { data } = c.getImageData(0, 0, 16, 16);
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 0 && Math.max(data[i], data[i + 1], data[i + 2]) > 6) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How far past the asked moment the last try looks, for a clip that opens on black (a fade in) */
+const LATER_S = 1.5;
+
+/**
+ * One frame as a data URL for the cover; null when the device cannot show this clip's picture. A blank frame is tried
+ * again: first with the clip played a moment, so Safari paints a picture, then LATER_S further on.
+ */
 export function clipFrame(file: File, atSeconds: number): Promise<string | null> {
   return new Promise((resolve) => {
     const { el, close } = openClip(file);
+    // In the page, nearly invisible: Safari may not paint the picture of a clip that is nowhere on screen
+    Object.assign(el.style, { position: 'fixed', top: '0', left: '0', width: '2px', height: '2px', opacity: '0.01', pointerEvents: 'none' });
+    document.body.appendChild(el);
+    const at = Math.max(0.1, atSeconds);
+    let tries = 0;
+    let done = false;
     const finish = (frame: string | null) => {
+      if (done) return;
+      done = true;
       clearTimeout(timer);
+      el.pause();
+      el.remove();
       close();
       resolve(frame);
     };
     const timer = setTimeout(() => finish(null), READ_TIMEOUT_MS);
-    el.onerror = () => finish(null);
-    el.onloadedmetadata = () => {
-      el.currentTime = Math.max(0.1, atSeconds);
-    };
-    el.onseeked = () => {
+    const draw = (): string | null => {
       const scale = Math.min(1, 1080 / Math.max(el.videoWidth, el.videoHeight, 1));
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(el.videoWidth * scale);
       canvas.height = Math.round(el.videoHeight * scale);
-      if (!canvas.width) return finish(null);
+      if (!canvas.width) return null;
       canvas.getContext('2d')?.drawImage(el, 0, 0, canvas.width, canvas.height);
-      finish(canvas.toDataURL('image/jpeg', 0.82));
+      return isBlank(canvas) ? null : canvas.toDataURL('image/jpeg', 0.82);
     };
+    const later = () => {
+      el.pause();
+      el.onseeked = attempt;
+      el.currentTime = Math.min(Math.max(0.1, (el.duration || at) - 0.1), at + LATER_S);
+    };
+    const attempt = () => {
+      if (done) return;
+      const frame = draw();
+      if (frame) return finish(frame);
+      tries += 1;
+      if (tries === 1) {
+        // Played a moment, the clip shows a picture; drawn as soon as one is on screen
+        el.onseeked = null;
+        let shown = false;
+        const onShown = () => {
+          if (shown) return;
+          shown = true;
+          el.pause();
+          attempt();
+        };
+        const video = el as HTMLVideoElement & { requestVideoFrameCallback?: (callback: () => void) => number };
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onShown);
+        el.addEventListener('timeupdate', onShown, { once: true });
+        el.play().catch(() => {
+          shown = true;
+          later();
+        });
+        return;
+      }
+      if (tries === 2) return later();
+      finish(null);
+    };
+    el.onerror = () => finish(null);
+    el.onloadedmetadata = () => {
+      el.currentTime = at;
+    };
+    el.onseeked = attempt;
   });
 }
 
