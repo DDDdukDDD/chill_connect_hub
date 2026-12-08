@@ -23,7 +23,9 @@ import { MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from '@/lib/moments/types';
 import { optimizedImage } from '@/lib/optimizedImage';
 import {
   cleanTheme,
+  daysBetween,
   findBurstDuplicates,
+  legOfTime,
   itemPicture,
   localNow,
   MAX_ITEM_CAPTION,
@@ -60,7 +62,7 @@ const SEND_EVERY = 4;
 const PLACE_ROUNDS = 25;
 
 type UploadState = { total: number; done: number; failed: number } | null;
-type Pending = { key: string; file: File; preview: string; video: boolean; state: 'wait' | 'done' | 'failed' };
+type Pending = { key: string; file: File; preview: string; video: boolean; state: 'wait' | 'done' | 'failed'; day?: string };
 
 const fileKey = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
 const unhidden = (trip: TripView) => ({ ...trip, items: trip.items.map((i) => ({ ...i, hidden: false })) });
@@ -70,6 +72,36 @@ function legsFromPhotos(trip: TripView) {
   return suggestedLegs(unhidden(trip))
     .map((leg) => ({ ...leg, from: leg.from < trip.startsOn ? trip.startsOn : leg.from, to: leg.to > trip.endsOn ? trip.endsOn : leg.to }))
     .filter((leg) => leg.from <= leg.to);
+}
+
+/** Every day of the trip, first to last */
+function tripDays(from: string, to: string): string[] {
+  const days: string[] = [];
+  const end = Date.parse(`${to}T00:00:00Z`);
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= end && days.length < 400; t += 86_400_000) days.push(new Date(t).toISOString().slice(0, 10));
+  return days;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const minuteOfDay = (takenLocal: string) => Number(takenLocal.slice(11, 13)) * 60 + Number(takenLocal.slice(14, 16));
+
+/** "วันที่ 3" inside the trip, the date outside it */
+const dayName = (trip: Pick<TripView, 'startsOn' | 'endsOn'>, day: string) =>
+  day >= trip.startsOn && day <= trip.endsOn ? `วันที่ ${daysBetween(trip.startsOn, day) + 1}` : thaiShortDate(day);
+
+/**
+ * Times for files added to one chosen day (owner 2026-12-08: a trip put together after it, day by day, goes on the day
+ * picked even when the file says another). A file keeps the time of day it was taken; one with no time of its own (sent
+ * through a chat app, saved from the web, a screenshot) goes after the day's last photo, in the order picked.
+ */
+function dayPlacer(day: string, dayItems: TripItemView[], count: number) {
+  const last = dayItems.reduce((latest, item) => Math.max(latest, minuteOfDay(item.takenLocal)), -1);
+  const start = Math.max(0, Math.min(last >= 0 ? last + 1 : 9 * 60, 1439 - Math.max(0, count - 1)));
+  return (index: number, taken?: string) => {
+    if (taken) return `${day}T${timeOf(taken)}`;
+    const minute = Math.min(1439, start + index);
+    return `${day}T${pad2(Math.floor(minute / 60))}:${pad2(minute % 60)}`;
+  };
 }
 
 async function upload(file: File): Promise<{ url: string; ratio?: number }> {
@@ -99,7 +131,7 @@ async function upload(file: File): Promise<{ url: string; ratio?: number }> {
  * file's own header, so it sorts among the day's photos; it is shrunk here to the first 30 s when this browser can, and
  * gets a still from its first moments as the picture grids show.
  */
-async function uploadTripClip(picked: File): Promise<Record<string, unknown>> {
+async function uploadTripClip(picked: File): Promise<{ item: Record<string, unknown>; timeKnown: boolean }> {
   const file = withClipType(picked);
   if (!file) throw new Error('รองรับคลิป MP4, MOV และ WEBM');
   const seconds = await readClipDuration(file).catch(() => null);
@@ -119,7 +151,7 @@ async function uploadTripClip(picked: File): Promise<Record<string, unknown>> {
   const poster = await upload(new File([await (await fetch(still)).blob()], 'clip-cover.jpg', { type: 'image/jpeg' }));
   const url = await uploadClip(send);
   if (!url) throw new Error('ตอนนี้ยังอัปโหลดคลิปไม่ได้');
-  return { kind: 'video', mediaUrl: url, posterUrl: poster.url, ratio: poster.ratio, takenLocal };
+  return { item: { kind: 'video', mediaUrl: url, posterUrl: poster.url, ratio: poster.ratio, takenLocal }, timeKnown: Boolean(recordedLocal || recorded) };
 }
 
 export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: TripView; autoPreview?: boolean }) {
@@ -149,6 +181,12 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
   // Remounts the sub-trip rows when they change from outside them (set from photos, trip dates moved)
   const [legsKey, setLegsKey] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** The day the next picked files go on: a day's own add button sets it, the main one clears it */
+  const pickDay = useRef<string | undefined>(undefined);
+  const pickFiles = (day?: string) => {
+    pickDay.current = day;
+    fileRef.current?.click();
+  };
   const sent = useRef(new Set<string>());
 
   // Closing or reloading the page mid-upload loses the photos not sent yet: the browser asks first
@@ -206,7 +244,8 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     [trip.id, refresh, patch],
   );
 
-  const addPhotos = async (picked: File[], toast: (m: string) => void) => {
+  /** Files from the phone; with `day`, they go on that day whatever the file says (dayPlacer) */
+  const addPhotos = async (picked: File[], toast: (m: string) => void, day?: string) => {
     const room = MAX_TRIP_ITEMS - trip.items.length;
     const files = picked.filter((f) => (f.type.startsWith('image/') || withClipType(f)) && !sent.current.has(fileKey(f)));
     if (fileRef.current) fileRef.current.value = '';
@@ -218,8 +257,10 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     // Every picked photo shows at once, faded until it is in the trip
     setPending((list) => [
       ...list.filter((p) => p.state !== 'failed' || !queue.some((f) => fileKey(f) === p.key)),
-      ...queue.map((file) => ({ key: fileKey(file), file, preview: URL.createObjectURL(file), video: !file.type.startsWith('image/'), state: 'wait' as const })),
+      ...queue.map((file) => ({ key: fileKey(file), file, preview: URL.createObjectURL(file), video: !file.type.startsWith('image/'), state: 'wait' as const, day })),
     ]);
+    const place = day ? dayPlacer(day, trip.items.filter((i) => i.takenLocal.startsWith(day)), queue.length) : null;
+    const order = new Map(queue.map((file, i) => [file, i]));
     const mark = (keys: string[], state: Pending['state']) => setPending((list) => list.map((p) => (keys.includes(p.key) ? { ...p, state } : p)));
     const drop = (keys: string[]) =>
       setPending((list) => {
@@ -263,7 +304,8 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
           const { url, ratio } = await upload(file);
           sent.current.add(key);
           mark([key], 'done');
-          buffer.push({ key, item: { mediaUrl: url, ratio, takenLocal: facts.takenLocal, lat: facts.lat, lng: facts.lng } });
+          const takenLocal = place ? place(order.get(file) ?? 0, facts.fromFileDate ? undefined : facts.takenLocal) : facts.takenLocal;
+          buffer.push({ key, item: { mediaUrl: url, ratio, takenLocal, lat: facts.lat, lng: facts.lng } });
           if (buffer.length >= SEND_EVERY) await flush();
         } catch (error) {
           state.failed += 1;
@@ -278,7 +320,8 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
       for (const file of clips) {
         const key = fileKey(file);
         try {
-          const item = await uploadTripClip(file);
+          const { item, timeKnown } = await uploadTripClip(file);
+          if (place) item.takenLocal = place(order.get(file) ?? 0, timeKnown ? (item.takenLocal as string) : undefined);
           sent.current.add(key);
           mark([key], 'done');
           buffer.push({ key, item });
@@ -297,7 +340,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     setUploading(null);
     const what = clips.length && photos.length ? `${photos.length} รูป ${clips.length} คลิป` : clips.length ? `${clips.length} คลิป` : `${photos.length} รูป`;
     if (state.failed) toast(`เพิ่มไม่สำเร็จ ${state.failed} ไฟล์${reason ? ` (${reason})` : ''}`);
-    else toast(`เพิ่ม ${what}แล้ว`);
+    else toast(day ? `เพิ่ม ${what}ใน${dayName(trip, day)}แล้ว` : `เพิ่ม ${what}แล้ว`);
     void nameCities(toast);
   };
 
@@ -339,7 +382,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     });
 
   /** The same change for many photos (select mode, highlights, show all): four at a time, then one refresh */
-  const bulk = async (ids: string[], body: Record<string, unknown> | 'delete', toast: (m: string) => void, done: string) => {
+  const bulk = async (ids: string[], body: Record<string, unknown> | 'delete' | ((id: string) => Record<string, unknown>), toast: (m: string) => void, done: string) => {
     if (!ids.length || busy) return;
     setBusy('bulk');
     let failed = 0;
@@ -347,10 +390,11 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     const worker = async () => {
       while (next < ids.length) {
         const id = ids[next++];
+        const change = typeof body === 'function' ? body(id) : body;
         const ok = await fetch(`/api/trips/${trip.id}/items/${id}`, {
-          method: body === 'delete' ? 'DELETE' : 'PATCH',
+          method: change === 'delete' ? 'DELETE' : 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          ...(body === 'delete' ? {} : { body: JSON.stringify(body) }),
+          ...(change === 'delete' ? {} : { body: JSON.stringify(change) }),
         })
           .then((r) => r.json())
           .then((j) => Boolean(j?.success))
@@ -364,6 +408,12 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     setSelected(new Set());
     if (mode === 'select') setMode('view');
     toast(failed ? `ทำไม่สำเร็จ ${failed} รูป ลองอีกครั้งนะ` : done);
+  };
+
+  /** Photos to another day, each keeping its time of day (owner 2026-12-08: photos with no date of their own landed off the trip) */
+  const moveToDay = (ids: string[], day: string, toast: (m: string) => void) => {
+    const timeOfItem = new Map(trip.items.map((i) => [i.id, timeOf(i.takenLocal)]));
+    return bulk(ids, (id) => ({ takenLocal: `${day}T${timeOfItem.get(id) ?? '12:00'}` }), toast, `ย้าย ${ids.length} รูปไป${dayName(trip, day)}แล้ว`);
   };
 
   /**
@@ -478,23 +528,28 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
     return order;
   };
 
-  // Every day that has photos, hidden ones too; names come from the story so the editor shows what viewers will see
-  const { days, partCount } = useMemo(() => {
+  // Every day of the trip, empty ones too so a trip can be put together day by day (owner 2026-12-08), and any day
+  // outside it that has photos; hidden photos count. Names come from the story so the editor shows what viewers will see
+  const { days, partCount, dayChoices } = useMemo(() => {
     const parts = tripParts(unhidden(trip));
     const partOf = new Map(parts.flatMap((p) => p.chapters.map((c) => [c.day, { part: p, chapter: c }] as const)));
-    const byDay = new Map<string, TripItemView[]>();
+    const byDay = new Map<string, TripItemView[]>(tripDays(trip.startsOn, trip.endsOn).map((day) => [day, []]));
     for (const item of [...trip.items].sort((a, b) => a.takenLocal.localeCompare(b.takenLocal))) {
       const day = item.takenLocal.slice(0, 10);
       byDay.set(day, [...(byDay.get(day) ?? []), item]);
     }
+    const cityOn = (day: string) => legOfTime(trip.legs, `${day}T23:59`)?.city ?? '';
+    const list = [];
     let lastPart = '';
-    const list = [...byDay.entries()].map(([day, items]) => {
-      const found = partOf.get(day);
+    for (const [day, items] of [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const found = items.length ? partOf.get(day) : undefined;
       const startsPart = Boolean(found && found.part.id !== lastPart);
       if (found) lastPart = found.part.id;
-      return { day, items, label: found?.chapter.label ?? thaiShortDate(day), part: found?.part, startsPart };
-    });
-    return { days: list, partCount: parts.length };
+      const outside = day < trip.startsOn || day > trip.endsOn;
+      list.push({ day, items, label: found?.chapter.label ?? dayName(trip, day), city: cityOn(day), outside, part: found?.part, startsPart });
+    }
+    const choices = list.filter((d) => !d.outside).map((d) => ({ day: d.day, label: `${d.label} · ${thaiShortDate(d.day)}${d.city ? ` · ${d.city}` : ''}` }));
+    return { days: list, partCount: parts.length, dayChoices: choices };
   }, [trip]);
   useEffect(() => {
     daysRef.current = days;
@@ -602,11 +657,11 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
           <TripMomentPicker tripId={trip.id} startsOn={trip.startsOn} endsOn={trip.endsOn} onAdded={refresh} onToast={showToast} />
 
           <section className="mt-6 flex flex-wrap items-center gap-3 border-y border-slate-200 py-5">
-            <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => addPhotos([...(e.target.files ?? [])], showToast)} />
+            <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => addPhotos([...(e.target.files ?? [])], showToast, pickDay.current)} />
             <button
               type="button"
               disabled={Boolean(uploading)}
-              onClick={() => fileRef.current?.click()}
+              onClick={() => pickFiles()}
               className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
             >
               {uploading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ImagePlus className="size-4" aria-hidden />}
@@ -750,7 +805,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
             </div>
           )}
 
-          {days.length > 0 && (
+          {trip.items.length > 0 && (
             <div className="mt-6 flex flex-wrap items-center gap-2">
               {mode === 'view' ? (
                 <>
@@ -771,6 +826,8 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                       <button type="button" disabled={Boolean(busy)} onClick={() => bulk([...selected], { hidden: true }, showToast, `ซ่อน ${selected.size} รูปแล้ว`)} className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-3.5 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-200">
                         <EyeOff className="size-4" aria-hidden /> ซ่อน
                       </button>
+                      <DayChoice choices={dayChoices} disabled={Boolean(busy)} placeholder="ย้ายไปวัน…" onPick={(day) => void moveToDay([...selected], day, showToast)} />
+
                       <button type="button" disabled={Boolean(busy)} onClick={() => bulk([...selected], 'delete', showToast, `ลบ ${selected.size} รูปแล้ว`)} className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-rose-50 px-3.5 py-1.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100">
                         <Trash2 className="size-4" aria-hidden /> ลบ {selected.size} รูป
                       </button>
@@ -792,7 +849,14 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
               : naming
                 ? 'กำลังหาชื่อเมืองจากรูป…'
                 : `${trip.items.length} รูป${trip.items.length ? ' · เรียงตามเวลาที่ถ่าย แตะรูปเพื่อแก้' : ''}`}
-            {!uploading && outside > 0 && ` · ${outside} รูปอยู่นอกวันทริป`}
+            {!uploading && outside > 0 && (
+              <>
+                {' · '}
+                <a href={`#day-${days.find((d) => d.outside && d.items.length)?.day ?? ''}`} className="font-medium text-amber-800 underline underline-offset-2">
+                  {outside} รูปอยู่นอกวันทริป ย้ายเข้าวันได้
+                </a>
+              </>
+            )}
           </p>
 
           {pending.length > 0 && (
@@ -803,7 +867,10 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                   <>
                     <button
                       type="button"
-                      onClick={() => addPhotos(failed.map((p) => p.file), showToast)}
+                      onClick={async () => {
+                        // Each retried file goes back to the day it was added to
+                        for (const day of new Set(failed.map((p) => p.day))) await addPhotos(failed.filter((p) => p.day === day).map((p) => p.file), showToast, day);
+                      }}
                       className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
                     >
                       ลองอีกครั้ง
@@ -845,15 +912,15 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
             </section>
           )}
 
-          {days.length === 0 && pending.length === 0 && (
+          {trip.items.length === 0 && pending.length === 0 && (
             <div className="mt-10 text-center">
               <p className="text-base font-semibold text-slate-900">ยังไม่มีรูปในเรื่องนี้</p>
-              <p className="mt-1 text-sm text-slate-500">เลือกรูปทั้งทริปได้ทีเดียว ระบบจะเรียงตามเวลาที่ถ่าย แบ่งเป็นวัน และแบ่งทริปย่อยตามเมืองให้เอง</p>
+              <p className="mt-1 text-sm text-slate-500">เลือกรูปทั้งทริปได้ทีเดียว ระบบจะเรียงตามเวลาที่ถ่าย แบ่งเป็นวัน และแบ่งทริปย่อยตามเมืองให้เอง หรือเพิ่มทีละวันด้านล่าง</p>
             </div>
           )}
 
-          {days.map(({ day, items, label, part, startsPart }) => (
-            <section key={day} className={startsPart && partCount > 1 ? 'mt-12' : 'mt-8'}>
+          {days.map(({ day, items, label, city, outside: offTrip, part, startsPart }) => (
+            <section key={day} id={`day-${day}`} className={`scroll-mt-24 ${startsPart && partCount > 1 ? 'mt-12' : items.length ? 'mt-8' : 'mt-5'}`}>
               {startsPart && partCount > 1 && part && (
                 <div className="mb-4 border-t border-slate-200 pt-6">
                   <h2 className="text-xl font-bold text-slate-900">{part.city || 'ยังไม่รู้เมือง'}</h2>
@@ -863,10 +930,32 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                   </p>
                 </div>
               )}
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <h3 className="text-base font-bold text-slate-900">{label}</h3>
-                <span className="pb-0.5 text-xs text-slate-500">{thaiShortDate(day)} · {items.length} รูป</span>
+                <span className="text-xs text-slate-500">
+                  {offTrip ? 'นอกวันทริป' : thaiShortDate(day)}
+                  {city && !offTrip && !(startsPart && partCount > 1) ? ` · ${city}` : ''}
+                  {items.length ? ` · ${items.length} รูป` : ' · ยังไม่มีรูป'}
+                </span>
+                {mode === 'view' && (
+                  <span className="ml-auto flex items-center gap-2">
+                    {offTrip ? (
+                      <DayChoice choices={dayChoices} disabled={Boolean(busy)} placeholder="ย้ายทั้งหมดไปวัน…" onPick={(to) => void moveToDay(items.map((i) => i.id), to, showToast)} />
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={Boolean(uploading)}
+                        onClick={() => pickFiles(day)}
+                        aria-label={`เพิ่มรูปใน${label}`}
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-400"
+                      >
+                        <Plus className="size-4" aria-hidden /> เพิ่มรูปวันนี้
+                      </button>
+                    )}
+                  </span>
+                )}
               </div>
+              {items.length > 0 && (
               <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {shown(day, items).map((item, index) => (
                   <li
@@ -936,6 +1025,7 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
                   </li>
                 ))}
               </ul>
+              )}
             </section>
           ))}
 
@@ -980,6 +1070,8 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
               busy={busy === openItem.id}
               onClose={() => setOpenItem(null)}
               onCaption={(caption) => itemAction(openItem, { caption }, showToast)}
+              dayChoices={dayChoices}
+              onMove={(takenLocal) => itemAction(openItem, { takenLocal }, showToast)}
               onToggleHidden={(hidden) => itemAction(openItem, { hidden }, showToast)}
               onDelete={() => itemAction(openItem, 'delete', showToast)}
               onCover={async () => {
@@ -1046,12 +1138,32 @@ export function TripEditor({ initialTrip, autoPreview = false }: { initialTrip: 
   );
 }
 
+/** A trip day to move photos to, as a button-sized list; picking one acts at once and it goes back to its placeholder */
+function DayChoice({ choices, disabled, placeholder, onPick }: { choices: { day: string; label: string }[]; disabled: boolean; placeholder: string; onPick: (day: string) => void }) {
+  return (
+    <select
+      value=""
+      disabled={disabled}
+      onChange={(e) => e.target.value && onPick(e.target.value)}
+      aria-label={placeholder.replace('…', '')}
+      className="min-h-10 max-w-[14rem] cursor-pointer rounded-full border-0 bg-slate-100 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-400"
+    >
+      <option value="">{placeholder}</option>
+      {choices.map((c) => (
+        <option key={c.day} value={c.day}>{c.label}</option>
+      ))}
+    </select>
+  );
+}
+
 function ItemSheet({
   item,
   isCover,
   busy,
   onClose,
   onCaption,
+  dayChoices,
+  onMove,
   onToggleHidden,
   onDelete,
   onCover,
@@ -1061,12 +1173,18 @@ function ItemSheet({
   busy: boolean;
   onClose: () => void;
   onCaption: (caption: string) => void;
+  dayChoices: { day: string; label: string }[];
+  onMove: (takenLocal: string) => void;
   onToggleHidden: (hidden: boolean) => void;
   onDelete: () => void;
   onCover: () => void;
 }) {
   const [caption, setCaption] = useState(item.caption);
   const fromPost = Boolean(item.momentId);
+  const [day, setDay] = useState(item.takenLocal.slice(0, 10));
+  const [time, setTime] = useState(timeOf(item.takenLocal));
+  const offTrip = !dayChoices.some((c) => c.day === item.takenLocal.slice(0, 10));
+  const moved = `${day}T${time}` !== item.takenLocal.slice(0, 16) && /^\d{2}:\d{2}$/.test(time) && dayChoices.some((c) => c.day === day);
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/65 sm:items-center" role="dialog" aria-modal="true" aria-label="แก้รูป" onClick={onClose}>
       <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
@@ -1101,6 +1219,28 @@ function ItemSheet({
         >
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />} บันทึกคำบรรยาย
         </button>
+        {/* The story plays by day and time, so a photo with no date of its own can be put where it belongs (owner 2026-12-08) */}
+        <fieldset className="mt-5">
+          <legend className="text-sm font-semibold text-slate-900">วันและเวลาในเรื่อง</legend>
+          {offTrip && <p className="mt-1 text-xs text-amber-800">รูปนี้อยู่นอกวันทริป เลือกวันให้รูปนี้</p>}
+          <div className="mt-2 flex gap-2">
+            <select value={day} onChange={(e) => setDay(e.target.value)} aria-label="วัน" className={`${inputClass} min-w-0 flex-1 text-sm`}>
+              {offTrip && <option value={item.takenLocal.slice(0, 10)}>{thaiShortDate(item.takenLocal.slice(0, 10))} (นอกวันทริป)</option>}
+              {dayChoices.map((c) => (
+                <option key={c.day} value={c.day}>{c.label}</option>
+              ))}
+            </select>
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="เวลา" className={`${inputClass} w-28 shrink-0 text-sm`} />
+          </div>
+          <button
+            type="button"
+            disabled={busy || !moved}
+            onClick={() => onMove(`${day}T${time}`)}
+            className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-slate-100 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-400"
+          >
+            บันทึกวันและเวลา
+          </button>
+        </fieldset>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button type="button" disabled={busy || isCover || item.hidden} onClick={onCover} className="flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-slate-100 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-400">
             <Star className="size-4" aria-hidden /> {isCover ? 'เป็นปกอยู่' : 'ตั้งเป็นปก'}
