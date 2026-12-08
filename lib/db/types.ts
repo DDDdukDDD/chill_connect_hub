@@ -51,6 +51,8 @@ export interface SpotQueryParams extends PaginationParams {
   province?: string | null;
   vibeTag?: string | null;
   searchQuery?: string | null;
+  /** With `searchQuery`: where the member is, so near places come first among equal matches (lib/placeMatch.ts) */
+  near?: { lat: number; lng: number } | null;
   hasImageOnly?: boolean;
   includeDrafts?: boolean;
   /** Leave out chain branches (meeting points, BE-424) before paging, so a page is never emptied afterwards (TR-032) */

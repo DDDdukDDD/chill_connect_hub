@@ -51,6 +51,27 @@ export function isOfferQuiet(): boolean {
   }
 }
 
+/** The notifications card (components/InstallSheet.tsx) after "ไว้ก่อน": quiet for a week, then the next moment asks again */
+export const PUSH_QUIET_DAYS = 7;
+const PUSH_SHOWN_KEY = 'chillwaa:push-ask-at';
+
+export function isPushAskQuiet(): boolean {
+  try {
+    const at = Number(localStorage.getItem(PUSH_SHOWN_KEY));
+    return Number.isFinite(at) && at > 0 && Date.now() - at < PUSH_QUIET_DAYS * 86_400_000;
+  } catch {
+    return false;
+  }
+}
+
+export function markPushAskShown(): void {
+  try {
+    localStorage.setItem(PUSH_SHOWN_KEY, String(Date.now()));
+  } catch {
+    /* without storage it may ask again next moment */
+  }
+}
+
 export function markOfferShown(): void {
   try {
     localStorage.setItem(SHOWN_KEY, String(Date.now()));

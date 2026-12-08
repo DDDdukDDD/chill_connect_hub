@@ -20,6 +20,31 @@ Item template:
 
 ---
 
+### BE-550 · Notifications: our card first, at a moment with a reason (owner 2026-12-08)
+
+- **What changed:** The store app showed iOS's notification question the moment a member signed in, with no word from us, sometimes in the middle of onboarding. iOS asks only once, and a "no" can only be undone in the phone's settings. Browsers were never asked unless the member found the switch in ตั้งค่า.
+  - `syncPushDevice` (`lib/appClient.ts`) no longer asks. It only registers a device that already allows Chillwaa.
+  - The install moments in `lib/installOffer.ts` (after sign-up, after joining a ตี้, after "ไปกัน") now offer notifications too. This applies where Chillwaa is already an app: the store app, opened from the home screen, or a computer. `InstallSheet` shows a card first ("ไม่พลาดตอนเพื่อนชวนไป"). "เปิดแจ้งเตือน" then shows the phone's question in the same tap; "ไว้ก่อน" keeps it quiet for 7 days (`PUSH_QUIET_DAYS`). The card shows only when the phone or browser has not been asked yet (`canAskForPush`) and the member did not switch notifications off. A phone browser that can still install gets the install sheet as before: an iPhone needs the home screen for notifications.
+- Location is unchanged: it is still asked only when a feature needs it (ใกล้คุณ, places near me, a post at a challenge place).
+
+---
+
+### BE-549 · Place search by name, and ไปไหนดี shows catalog places only (owner 2026-12-08)
+
+- **What changed:** Friends typed place names by hand because the moment place picker did not find the place. On the live site, 39 of the 53 ไปไหนดี tiles were such names: offices, whole towns, a place abroad, and doubles of catalog places ("เยาวราช" beside ถนนเยาวราช).
+  - **Search:** `lib/placeMatch.ts` scores how well a place's name answers the words. Spaces, punctuation and case do not count. A name is also each of its parts, and the part without a kind word in front ("ถนนเยาวราช" = "เยาวราช"). `filterSpots` (`lib/db/queryEngine.ts`) uses it, so every `GET /api/spots?q=` comes in best-match order: same name, starts with, contains, all words, then description only. Before, it was popular order, so a place that only mentioned the words could push the right one out of the picker's four.
+  - `GET /api/spots` takes `lat`/`lng` with `q`: near places come first among equal matches. `PlacePicker` sends them once the member allowed location, and shows six places, not four.
+  - **ไปไหนดี** (`lib/moments/whereToGo.ts`): only catalog places become tiles. A post counts when it is tied to the place or its typed name is one of the place's names. Other typed names stay in the feed. Docs: API.md (`/api/spots` search order, moments by place).
+- **What to do about it:** On 2026-12-08, 14 tiles were catalog places, plus those the new name join adds. Step 2, places members add with a pin, waits for a migration on the main computer: docs/LAUNCH_CHECKLIST.md section 7.
+
+---
+
+### BE-548 · Feed: the slim line under a post only when it says something new (owner 2026-12-08)
+
+- **What changed:** `HomeMomentFeed` showed "เปิดอยู่ · ไปที่นี่บ้าง →" or "ดูงานนี้ →" under every post with a place, repeating the place link in the header. The line now shows only with live news: a ตี้'s day and seats, an อีเวนต์ still on, a challenge's XP. Never for a place, or a ตี้/อีเวนต์ that is over. The header link still credits the post (`markVia`).
+
+---
+
 ### BE-547 · Trip editor: undo for the automatic hiding (owner 2026-12-08)
 
 - **What changed:** "เลือกรูปเด่น 30 รูปให้" and "ซ่อนรูปถ่ายรัวซ้ำ" hide photos for the member. The only way back was "แสดงทุกรูป", which also showed the photos hidden by hand, so a try could not be undone. After either button, `TripEditor.tsx` now shows "ยกเลิก… (แสดง N รูปกลับ)". It shows again exactly the photos that button hid. It lasts until the page is left or reloaded.
