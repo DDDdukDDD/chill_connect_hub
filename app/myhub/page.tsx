@@ -2563,7 +2563,7 @@ function MyHubContent() {
       <MobileNav
         activeTab={activeNavTab}
         setActiveTab={setActiveNavTab}
-        compose={{ label: 'แชร์โมเมนต์จากกิจกรรมที่ไปมา', onOpen: () => setIsMomentPickOpen(true) }}
+        compose={{ label: 'แชร์โมเมนต์จากกิจกรรมที่ไปมา', word: 'แชร์โมเมนต์', onOpen: () => setIsMomentPickOpen(true) }}
       />
 
       {/* ============================================================= */}

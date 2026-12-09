@@ -65,8 +65,9 @@ Earlier comparison of the ＋ options (ก ข ค): https://claude.ai/artifact/
 
 - **＋ as an AI assistant:** a cost for every question, and hard to keep accurate.
 - **＋ as an assistant without AI** (a sheet of shortcuts, a "ตอนนี้" row and an FAQ): the owner chose the simplest path first.
-- **＋ that changes colour per page:** looks unstable and needs an exception to DESIGN_SYSTEM.md's pillar-colour rule. Colour alone does not say what the button does. **Used anyway as a stopgap** (owner 2026-12-06, BE-536) while the owner thinks the redesign over: rose moment, blue activity, violet challenge.
-- **Option ก (＋ stays in the bar with a word under it), option ข (a floating button on each page), option ค (＋ in the top bar or in place of the logo):** see the earlier comparison canvas.
+- **＋ that changes colour per page:** looks unstable and needs an exception to DESIGN_SYSTEM.md's pillar-colour rule. Colour alone does not say what the button does. Used as a stopgap from 2026-12-06 (BE-536), replaced on 2026-12-09 by option ก (BE-551): the owner did not like the colours.
+- **Option ก (＋ stays in the bar with a word under it):** in use since 2026-12-09 (BE-551) while the redesign stays parked.
+- **Option ข (a floating button on each page), option ค (＋ in the top bar or in place of the logo):** see the earlier comparison canvas.
 
 ## Work when approved
 

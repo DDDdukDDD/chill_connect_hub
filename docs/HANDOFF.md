@@ -20,6 +20,13 @@ Item template:
 
 ---
 
+### BE-551 · The ＋ says what it makes in words, not colours (owner 2026-12-09)
+
+- **What changed:** BE-536's colours are gone; the owner did not like them. The round ＋ in the phone bottom bar is dark again on every page, slightly smaller (32 px), with a word under it like the other bar items: "โพสต์" (Home, detail pages), "สร้างกิจกรรม" (กิจกรรม tabs), "สร้างชาเลนจ์" (ชาเลนจ์), "แชร์โมเมนต์" (My Hub). This is option ก in `docs/NAV_REDESIGN.md`; the redesign stays parked. `MobileNav`'s `compose` prop now needs a short `word` next to the full `label` (the screen-reader name). DESIGN_SYSTEM.md no longer has the colour exception.
+- **What to do about it:** check on a 360 px phone that "สร้างกิจกรรม" fits on one line next to the other four items.
+
+---
+
 ### BE-550 · Notifications: our card first, at a moment with a reason (owner 2026-12-08)
 
 - **What changed:** The store app showed iOS's notification question the moment a member signed in, with no word from us, sometimes in the middle of onboarding. iOS asks only once, and a "no" can only be undone in the phone's settings. Browsers were never asked unless the member found the switch in ตั้งค่า.
