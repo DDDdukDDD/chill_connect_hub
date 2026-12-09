@@ -19,19 +19,19 @@ const CreateEventModal = dynamic(() => import('./CreateEventModal').then((m) => 
  * (owner 2026-12-05), between the three kinds found there; a challenge is made on ชาเลนจ์. Detail pages and the rest post
  * a moment, as before.
  */
-const ACTIVITY: { type?: CreationEntityType; kinds?: CreationEntityType[]; label: string; tone: string } = { kinds: ['community', 'fair', 'spot'], label: 'สร้างกิจกรรม', tone: 'bg-[#2563EB]' };
+const ACTIVITY: { type?: CreationEntityType; kinds?: CreationEntityType[]; label: string } = { kinds: ['community', 'fair', 'spot'], label: 'สร้างกิจกรรม' };
 const CREATE_ON: Record<string, typeof ACTIVITY> = {
   '/this-week': ACTIVITY,
   '/community': ACTIVITY,
   '/events': ACTIVITY,
   '/spots': ACTIVITY,
-  '/challenges': { type: 'challenge', label: 'สร้างชาเลนจ์', tone: 'bg-[#7C3AED]' },
+  '/challenges': { type: 'challenge', label: 'สร้างชาเลนจ์' },
 };
 /**
- * ＋ takes the colour of what it makes (owner 2026-12-06, until the navigation redesign in docs/NAV_REDESIGN.md):
- * a moment rose, an activity blue, a challenge violet. All three keep the white icon above 4.5:1.
+ * The word under ＋ (owner 2026-12-09, option ก in docs/NAV_REDESIGN.md, in place of BE-536's colours): it says what
+ * the tap makes, so the button stays one dark colour on every page. Short enough for a 360 px bar
  */
-const MOMENT_TONE = 'bg-[#E11D48]';
+const MOMENT_WORD = 'โพสต์';
 
 interface MobileNavProps {
   activeTab: string;
@@ -39,8 +39,9 @@ interface MobileNavProps {
   /** A detail page's own bar (when, save, share, the main button), stacked above the menu so both stay in reach.
    *  It shows once the page's own buttons ([data-hero-actions]) have scrolled away, so the two never sit on one screen. Pages with a bar mark their buttons; without the mark the bar stays hidden */
   actionBar?: React.ReactNode;
-  /** The page's own ＋ (My Hub: a moment from an activity that ended); wins over CREATE_ON and the moment form */
-  compose?: { label: string; onOpen: () => void };
+  /** The page's own ＋ (My Hub: a moment from an activity that ended); wins over CREATE_ON and the moment form.
+   *  `word` is the short word under the ＋; `label` the full name for screen readers */
+  compose?: { label: string; word: string; onOpen: () => void };
 }
 
 export const MobileNav: React.FC<MobileNavProps> = ({
@@ -115,7 +116,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           const isActive = activeTab === item.id;
           if (item.id === 'compose') {
             return (
-              // The one dark round button in the bar: posting is the main thing a member does here
+              // The one dark round button in the bar, with the word for what it makes under it (option ก, owner 2026-12-09)
               <Link
                 key={item.id}
                 href={item.href}
@@ -135,9 +136,14 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                 }}
                 aria-label={item.label}
                 title={item.label}
-                className={`mx-1 w-10 h-10 [@media(max-height:500px)]:w-9 [@media(max-height:500px)]:h-9 shrink-0 rounded-full ${compose ? MOMENT_TONE : createHere?.tone ?? MOMENT_TONE} text-white flex items-center justify-center shadow-sm active:scale-95 transition-[transform,background-color] duration-200 select-none cursor-pointer`}
+                className="group flex flex-col [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:gap-1.5 items-center justify-center px-1 rounded-2xl text-slate-900 select-none cursor-pointer"
               >
-                <Icon className="w-5 h-5 stroke-[2.5]" aria-hidden="true" />
+                <span className="w-8 h-8 [@media(max-height:500px)]:w-7 [@media(max-height:500px)]:h-7 shrink-0 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-sm group-active:scale-95 transition-transform">
+                  <Icon className="w-[18px] h-[18px] stroke-[2.5]" aria-hidden="true" />
+                </span>
+                <span aria-hidden="true" className="text-[11px] mt-0.5 [@media(max-height:500px)]:mt-0 tracking-tight font-bold whitespace-nowrap">
+                  {compose?.word ?? (createHere ? createHere.label : MOMENT_WORD)}
+                </span>
               </Link>
             );
           }
