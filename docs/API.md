@@ -125,12 +125,15 @@ Returns published spots only (drafts hidden).
 | `province` | Thai province name or `all` | — |
 | `category` | `park` `art` `cafe` `oldtown` `workspace` `viewpoint` `nature` `temple` `beach` `market` `museum` `bar` `coworking` \| `all` | — |
 | `vibe` | exact vibe tag text (case-insensitive) | — |
-| `q` | text (title, description, province, district, category label, vibe tags, highlights) | — |
+| `q` | text; best match first (below) | — |
+| `lat`, `lng` | with `q`: where the member is; near places first among equal matches (rounded to ~1 km) | — |
 | `hasImageOnly` | `true` | `false` |
 | `page` | ≥ 1 | `1` |
 | `limit` | 1–100 | `12` |
 
 Response `200`: `{ success: true, spots: LifestyleSpotItem[], pagination: Pagination }`. Cache: `s-maxage=60`.
+
+**Search order** (since 2026-12-08, `lib/placeMatch.ts`): spaces, punctuation and case do not count ("T-REX’S" = "t-rex's"), and a name is also each of its parts ("หาดวอนนภา & หาดบางแสน (Wonnapha Beach)") and the part without a kind word in front ("ถนนเยาวราช" = "เยาวราช"). Order: the same name, a name starting with `q`, a name containing it, every word of `q` in the name, district or province; a place that only mentions `q` in its description or highlights comes last. Equal matches keep the popular order (or `rating` order when asked for). Before, matches came in popular order only.
 
 **Chain branches** (since 2026-11-19, BE-424): places with `chainBrand` (Starbucks, Café Amazon…, ids `osmb-…`) come back only when `q` is given, so place pickers find them; without `q` they are left out of `spots` (`pagination` still counts them). They have no photo (`image: ""`), curation tier `hidden`, and never appear in `/api/spots/browse`, home picks, nearby dining or the sitemap. Their `/spots/[id]` page is `noindex`. Since BE-431 they are left out before paging, so pages stay full and `pagination.totalCount` does not count them (TR-032).
 
@@ -253,7 +256,7 @@ Response `200`:
 
 ### Member accounts — `/api/auth/member/*`
 
-**Moments by place (BE-521, Home's "ไปไหนดี").** `GET /api/moments/places` → `{ tiles, fresh, near? }`. A tile: `{ key, name, sub, images (1 or 3), who ("มายด์และอีก 3 คนไปมา"), people, faces: [{ name, avatar }], friends: [name], spotId?, invite?: { type: 'spot' | 'moment', id } }`; `invite` is a target for `POST /api/invites`. `fresh`: `[{ id, name, sub, image }]`, published places without a moment, only while there are fewer than 12 tiles; `near` is the member's province when they come from there. `?key=<tile key>` → `{ place: <tile>, moments: FeedItem[] }` (30 newest), 404 when nothing from there is left to see. Works signed out; posts by people the reader blocked are left out. The posts behind it are read again every 30 s. Rules: `WHERE_RULES` in `lib/moments/whereToGo.ts`.
+**Moments by place (BE-521, Home's "ไปไหนดี").** `GET /api/moments/places` → `{ tiles, fresh, near? }`. A tile: `{ key, name, sub, images (1 or 3), who ("มายด์และอีก 3 คนไปมา"), people, faces: [{ name, avatar }], friends: [name], spotId?, invite?: { type: 'spot' | 'moment', id } }`; `invite` is a target for `POST /api/invites`. Since 2026-12-08 every tile is a catalog place (`spotId` and `invite: { type: 'spot' }` always set; `key` is `spot:<id>`): a post counts when it is tied to the place or its typed name is one of the place's names (`lib/placeMatch.ts`); other typed names stay in the feed only. `fresh`: `[{ id, name, sub, image }]`, published places without a moment, only while there are fewer than 12 tiles; `near` is the member's province when they come from there. `?key=<tile key>` → `{ place: <tile>, moments: FeedItem[] }` (30 newest), 404 when nothing from there is left to see. Works signed out; posts by people the reader blocked are left out. The posts behind it are read again every 30 s. Rules: `WHERE_RULES` in `lib/moments/whereToGo.ts`.
 
 **Moments: places and tags (BE-227).** `GET /api/places/nearby?lat=&lng=` → our places near the member; add `&general=1` for named places and the area from OpenStreetMap (signed in). `GET /api/members/friends` → people the member can tag. `?rank=1` (BE-513) → `{ friends: [{ id, name, avatar, reason?, suggested }] }`: up to 5 suggested first with why ("คุยกันล่าสุด", "เคยไปตี้ด้วยกัน N ครั้ง", "บันทึกที่นี่ไว้" with `&type=spot|fair|community&id=`), then everyone else from ก to ฮ (`lib/social/friendRank.ts`); used by ชวนไป and "แชตใหม่". `POST /api/moments` takes `questId` (BE-408: the challenge the posting form was opened for; a challenge that counts posts gives the post its `achievement` line, this one first when several count) and `taggedIds` (anyone not a mutual follow is dropped, at most 10). Feed items carry `tagged: [{ id, name }]` and `isTaggedMe`. `POST /api/moments/[id]/actions` `{ action: "untag" }` removes the member's own tag.
 

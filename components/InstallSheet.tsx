@@ -2,11 +2,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Share, SquarePlus } from 'lucide-react';
+import { Bell, Share, SquarePlus } from 'lucide-react';
 import { dialogButton, useDialogBehavior } from '@/components/auth/DialogShell';
 import { PhraseText } from '@/components/auth/PhraseText';
-import { installWay, isIos, isPhone, promptInstall, type InstallWay } from '@/lib/appClient';
-import { clearPendingInstall, INSTALL_OFFER_EVENT, isOfferQuiet, markOfferShown, pendingInstallMoment, type InstallMoment } from '@/lib/installOffer';
+import { canAskForPush, installWay, isIos, isPhone, promptInstall, turnPushOn, type InstallWay } from '@/lib/appClient';
+import { clearPendingInstall, INSTALL_OFFER_EVENT, isOfferQuiet, isPushAskQuiet, markOfferShown, markPushAskShown, pendingInstallMoment, type InstallMoment } from '@/lib/installOffer';
 
 /** What each moment promises. Only notices the site really sends (chat, ตี้ changes, a seat, friend plans). */
 const COPY: Record<InstallMoment, { title: string; reason: string }> = {
@@ -14,6 +14,15 @@ const COPY: Record<InstallMoment, { title: string; reason: string }> = {
   join: { title: 'ได้ที่แล้ว! เพิ่ม Chillwaa ไว้ที่หน้าจอโฮม', reason: 'ถ้าคนจัดเปลี่ยนเวลาหรือทักในแชต จะเด้งบอกทันที ไม่พลาดนัด' },
   invite: { title: 'ไปกัน! เพิ่ม Chillwaa ไว้ที่หน้าจอโฮม', reason: 'เพื่อนทักในแชตหรือนัดวันเมื่อไหร่ จะเด้งบอกทันที' },
 };
+
+/** The same moments where Chillwaa is already an app (the store app, the home screen, a computer): notifications */
+const PUSH_COPY: Record<InstallMoment, { title: string; reason: string }> = {
+  signup: { title: 'ไม่พลาดตอนเพื่อนชวนไป', reason: 'รู้ทันทีเมื่อมีคนชวน ตี้ยืนยันที่นั่ง หรือมีคนคอมเมนต์โมเมนต์ของคุณ' },
+  join: { title: 'ได้ที่แล้ว! ให้เราเด้งบอกไหม', reason: 'ถ้าคนจัดเปลี่ยนเวลาหรือทักในแชต จะรู้ทันที ไม่พลาดนัด' },
+  invite: { title: 'ไปกัน! ให้เราเด้งบอกไหม', reason: 'เพื่อนทักในแชตหรือนัดวันเมื่อไหร่ จะรู้ทันที' },
+};
+
+type Shown = { kind: 'install'; moment: InstallMoment; way: Exclude<InstallWay, null>; lineHref: string | null } | { kind: 'push'; moment: InstallMoment };
 
 const FIRST_WAIT_MS = 1200;
 const CHECK_EVERY_MS = 600;
@@ -32,31 +41,43 @@ function externalLineHref(): string | null {
 /**
  * The install suggestion (lib/installOffer.ts says when). Mounted once in AppSetup; it shows only on a phone that can
  * still add the site to its home screen, after any other dialog, at most once every 14 days.
+ *
+ * Where Chillwaa is already an app (the store app, opened from the home screen, a computer), the same moments offer
+ * notifications instead (owner 2026-12-08): our card first, then the phone's question, which iOS shows only once.
+ * Not asked yet only; after "ไว้ก่อน" quiet for a week. A phone browser that can still install gets the install sheet:
+ * on an iPhone, notifications need the home screen first.
  */
 export function InstallSheet() {
-  const [shown, setShown] = useState<{ moment: InstallMoment; way: Exclude<InstallWay, null>; lineHref: string | null } | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
 
   useEffect(() => {
     let timer: number | undefined;
     let startedAt = 0;
 
-    const tryShow = () => {
+    const tryShow = async () => {
       const moment = pendingInstallMoment();
       if (!moment) return;
       const way = installWay();
-      if (!way || !isPhone() || isOfferQuiet()) return clearPendingInstall();
+      const install = Boolean(way && isPhone() && !isOfferQuiet());
+      const push = !install && !isPushAskQuiet() && (await canAskForPush().catch(() => false));
+      if (!install && !push) return clearPendingInstall();
       if (otherDialogOpen()) {
-        if (Date.now() - startedAt < GIVE_UP_MS) timer = window.setTimeout(tryShow, CHECK_EVERY_MS);
+        if (Date.now() - startedAt < GIVE_UP_MS) timer = window.setTimeout(() => void tryShow(), CHECK_EVERY_MS);
         return;
       }
       clearPendingInstall();
-      markOfferShown();
-      setShown({ moment, way, lineHref: externalLineHref() });
+      if (install && way) {
+        markOfferShown();
+        setShown({ kind: 'install', moment, way, lineHref: externalLineHref() });
+      } else {
+        markPushAskShown();
+        setShown({ kind: 'push', moment });
+      }
     };
     const schedule = () => {
       window.clearTimeout(timer);
       startedAt = Date.now();
-      timer = window.setTimeout(tryShow, FIRST_WAIT_MS);
+      timer = window.setTimeout(() => void tryShow(), FIRST_WAIT_MS);
     };
 
     // A wish left by the page before (sign-up ends with a page change), and any wish made on this page
@@ -69,10 +90,65 @@ export function InstallSheet() {
   }, []);
 
   if (!shown || typeof document === 'undefined') return null;
-  return createPortal(<SheetPanel {...shown} onClose={() => setShown(null)} />, document.body);
+  const close = () => setShown(null);
+  return createPortal(shown.kind === 'push' ? <PushPanel moment={shown.moment} onClose={close} /> : <SheetPanel {...shown} onClose={close} />, document.body);
 }
 
-function SheetPanel({ moment, way, lineHref, onClose }: { moment: InstallMoment; way: Exclude<InstallWay, null>; lineHref: string | null; onClose: () => void }) {
+/** Our question before the phone's: one tap on "เปิดแจ้งเตือน" shows it, in that same tap as Safari requires */
+function PushPanel({ moment, onClose }: { moment: InstallMoment; onClose: () => void }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(false);
+  useDialogBehavior(panelRef, onClose, { focusField: false });
+  const copy = PUSH_COPY[moment];
+
+  const turnOn = async () => {
+    setBusy(true);
+    // Whatever the answer, the card closes: a "no" or a failure can be changed in ตั้งค่า > แอปและการแจ้งเตือน
+    await turnPushOn().catch(() => undefined);
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100002] flex items-end sm:items-center justify-center bg-black/40 sm:p-6" onClick={busy ? undefined : onClose}>
+      <div
+        ref={panelRef}
+        data-dialog-shell
+        data-install-sheet
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="push-ask-title"
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
+        className="w-full sm:max-w-[420px] bg-white rounded-t-[28px] sm:rounded-[28px] border border-slate-200 shadow-2xl px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-8 max-h-[92vh] overflow-y-auto focus:outline-hidden"
+      >
+        <span className="sm:hidden mx-auto mb-4 block w-10 h-1 rounded-full bg-slate-200" aria-hidden="true" />
+        <div className="flex items-start gap-4">
+          <span className="shrink-0 w-14 h-14 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center" aria-hidden="true">
+            <Bell className="w-7 h-7" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="push-ask-title" className="text-lg font-bold text-slate-900 leading-snug">
+              <PhraseText text={copy.title} />
+            </h2>
+            <p className="mt-1 text-sm font-medium text-slate-600 leading-relaxed">
+              <PhraseText text={copy.reason} />
+            </p>
+          </div>
+        </div>
+        <div className="mt-6 flex flex-col gap-2">
+          <button type="button" disabled={busy} onClick={() => void turnOn()} className={dialogButton.primary}>
+            {busy ? 'กำลังเปิด…' : 'เปิดแจ้งเตือน'}
+          </button>
+          <button type="button" disabled={busy} onClick={onClose} className={dialogButton.quiet}>
+            ไว้ก่อน
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SheetPanel({ moment, way, lineHref, onClose }: { kind?: 'install'; moment: InstallMoment; way: Exclude<InstallWay, null>; lineHref: string | null; onClose: () => void }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogBehavior(panelRef, onClose, { focusField: false });
   const copy = COPY[moment];

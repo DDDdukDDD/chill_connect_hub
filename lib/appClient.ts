@@ -323,10 +323,25 @@ export async function turnPushOff(byMember = false): Promise<void> {
 }
 
 /**
+ * The phone or browser has not been asked about notifications yet, and the member did not switch them off here: our
+ * own card may offer them (components/InstallSheet.tsx). Once asked, iOS never shows its question again, and a "no"
+ * can only be undone in the phone's settings, so the question waits for a reason to say yes.
+ */
+export async function canAskForPush(): Promise<boolean> {
+  if (pushTurnedOff()) return false;
+  const native = nativePush();
+  if (native) {
+    const { receive } = await native.checkPermissions();
+    return receive === 'prompt' || receive === 'prompt-with-rationale';
+  }
+  return pushSupported() && Notification.permission === 'default';
+}
+
+/**
  * Tells the server this device belongs to the member now signed in; also picks up an address the browser has changed.
- * On by default (owner 2026-12-02): unless the member switched notifications off here, the store app asks the phone
- * once (as apps do on first use) and a browser that already allows Chillwaa subscribes without asking. A browser that
- * has not been asked yet still waits for the member's tap: Safari and Chrome refuse to ask on their own.
+ * On by default (owner 2026-12-02) where the phone or browser already allows Chillwaa: it subscribes without asking,
+ * unless the member switched notifications off here. Not asked yet: our card asks after sign-up, joining a ตี้ or
+ * saying "ไปกัน" (owner 2026-12-08; before, the store app showed iOS's question the moment the member signed in).
  */
 export async function syncPushDevice(): Promise<void> {
   const native = nativePush();
@@ -334,7 +349,9 @@ export async function syncPushDevice(): Promise<void> {
     const { receive } = await native.checkPermissions();
     if (receive === 'denied') return;
     if (!storedApnsToken()) {
-      if (!pushTurnedOff()) await turnPushOn();
+      // Allowed already (iOS shows nothing): register. Not asked yet: iOS asks only once, so the question waits for a
+      // tap on our own card at a moment that gives it a reason (components/InstallSheet.tsx, owner 2026-12-08)
+      if (receive === 'granted' && !pushTurnedOff()) await turnPushOn();
       return;
     }
     if (receive !== 'granted') return;

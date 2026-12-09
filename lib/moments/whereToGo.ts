@@ -4,6 +4,7 @@ import { db } from '../db';
 import { MASTER_77_PROVINCES } from '@/data/masterHub';
 import { tidyDisplayName } from '../displayName';
 import type { Member } from '../members/types';
+import { placeKey, placeNames } from '../placeMatch';
 import { resolveSpotImage } from '../spotImageResolver';
 import { momentRepository } from './index';
 import { realPlace } from './feedRules';
@@ -13,7 +14,9 @@ import type { PlacePost } from './types';
 /**
  * Home's "ไปไหนดี" tab (owner 2026-12-03, BE-521): the same moments as the feed, gathered by where they were, so it
  * answers "where do people go" and not "who posted". One tile is one place. A ตี้ or อีเวนต์ counts for the place it was
- * at, so a tile is always somewhere one can still go. Posts without a place stay in the feed only.
+ * at, so a tile is always somewhere one can still go. Only places of the catalog become tiles (owner 2026-12-08); posts
+ * without one, or with a name typed by hand that is no catalog place, stay in the feed only. Pins for places members add
+ * themselves are the next step (docs/LAUNCH_CHECKLIST.md, "Places members add").
  */
 
 export const WHERE_RULES = {
@@ -93,9 +96,12 @@ const catalog = () =>
         const found = await db.findSpots({ page, limit: 100 });
         for (const spot of found.items) {
           byId.set(spot.id, { id: spot.id, name: spot.title, sub: placeSub(spot) });
-          const name = placeName(spot.title).toLowerCase();
+          // Every name it goes by, without the kind word ("ถนนเยาวราช" is found by "เยาวราช"; lib/placeMatch.ts).
           // Most popular first: of two places with one name, the better known keeps it
-          if (name && !byName.has(name)) byName.set(name, spot.id);
+          for (const name of placeNames(spot)) {
+            const key = placeKey(name);
+            if (key.length >= 2 && !byName.has(key)) byName.set(key, spot.id);
+          }
         }
         more = page < found.totalPages;
       }
@@ -122,13 +128,16 @@ async function groupsFor(viewer: Member | null): Promise<Group[]> {
   for (const post of posts) {
     if (post.authorId && blocked.has(post.authorId)) continue;
     const typed = placeName(post.placeText);
-    const spotId = post.spotId && places.byId.has(post.spotId) ? post.spotId : places.byName.get(typed.toLowerCase());
+    const spotId = post.spotId && places.byId.has(post.spotId) ? post.spotId : typed ? places.byName.get(placeKey(typed)) : undefined;
     const spot = spotId ? places.byId.get(spotId) : undefined;
-    if (!spot && !typed) continue;
-    const key = spot ? `spot:${spot.id}` : `name:${typed.toLowerCase()}`;
+    // Places of the catalog only (owner 2026-12-08): a name typed by hand could be an office, a whole town or a place
+    // abroad, with nothing to show about it and no page. Those posts stay in the feed; a name that is a catalog
+    // place joins it above
+    if (!spot) continue;
+    const key = `spot:${spot.id}`;
     const group = groups.get(key);
     if (group) group.posts.push(post);
-    else groups.set(key, { key, name: spot?.name ?? typed, sub: spot?.sub ?? '', spotId: spot?.id, posts: [post] });
+    else groups.set(key, { key, name: spot.name, sub: spot.sub, spotId: spot.id, posts: [post] });
   }
   return [...groups.values()];
 }

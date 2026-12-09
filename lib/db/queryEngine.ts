@@ -2,6 +2,7 @@ import { EventItem, ChallengeQuest } from '@/data/mockData';
 import { LifestyleSpotItem } from '@/data/spotsData';
 import { getCommunityEventCategory, getFairEventCategory } from '@/data/masterHub';
 import { hasMeetupStarted, meetupTimes } from '@/lib/dateUtils';
+import { placeMatchScore } from '@/lib/placeMatch';
 import {
   EventQueryParams,
   SpotQueryParams,
@@ -288,29 +289,16 @@ export function filterSpots(
       return false;
     }
 
-    // 5. Full-text search
-    if (searchQuery && searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const searchable = [
-        spot.title,
-        spot.description,
-        spot.province,
-        spot.district,
-        spot.categoryLabel,
-        ...(spot.vibeTags || []),
-        ...(spot.highlights || []),
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-
-      if (!searchable.includes(q)) {
-        return false;
-      }
-    }
-
     return true;
   });
+
+  // 5. Search: the best match of the name first (lib/placeMatch.ts); equal matches keep the popular order
+  if (searchQuery && searchQuery.trim()) {
+    const scored = filtered.map((spot) => ({ spot, score: placeMatchScore(spot, searchQuery, params.near) })).filter((s) => s.score > 0);
+    if (sortBy !== 'rating') scored.sort((a, b) => b.score - a.score);
+    filtered.length = 0;
+    filtered.push(...scored.map((s) => s.spot));
+  }
 
   if (sortBy === 'rating') {
     filtered.sort((a, b) => (b.rating || 0) - (a.rating || 0));

@@ -93,9 +93,11 @@ export function PlacePicker({ mine, onPickTarget, onPickName, onClose }: {
     const timer = setTimeout(async () => {
       setSearching(true);
       const get = (url: string) => fetch(url).then((res) => res.json()).catch(() => ({}));
+      // Best name match first, near places first among equals (lib/placeMatch.ts); six, as the right one was often fifth
+      const around = near ? `&lat=${near.lat}&lng=${near.lng}` : '';
       const [events, spots] = await Promise.all([
         get(`/api/events?q=${encodeURIComponent(q)}&limit=5&includeEnded=true`),
-        get(`/api/spots?q=${encodeURIComponent(q)}&limit=4`),
+        get(`/api/spots?q=${encodeURIComponent(q)}&limit=6${around}`),
       ]);
       if (!active) return;
       setResults([
@@ -108,7 +110,7 @@ export function PlacePicker({ mine, onPickTarget, onPickName, onClose }: {
       active = false;
       clearTimeout(timer);
     };
-  }, [q]);
+  }, [q, near]);
 
   // The member's own matches come before the catalog's
   const matches = useMemo(() => {

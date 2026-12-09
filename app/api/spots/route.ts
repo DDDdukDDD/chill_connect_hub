@@ -45,6 +45,11 @@ export async function GET(request: Request) {
     const vibeTag = searchParams.get('vibe');
     const searchQuery = searchParams.get('q');
     const hasImageOnly = searchParams.get('hasImageOnly') === 'true';
+    // Where the member is, with a search (the moment place picker): rounded to about a kilometre, so the cache keeps
+    // one answer per area rather than per step
+    const lat = Number(searchParams.get('lat'));
+    const lng = Number(searchParams.get('lng'));
+    const near = searchQuery && searchParams.has('lat') && Number.isFinite(lat) && Number.isFinite(lng) ? { lat: Math.round(lat * 100) / 100, lng: Math.round(lng * 100) / 100 } : null;
 
     const result = await db.findSpots({
       page,
@@ -53,6 +58,7 @@ export async function GET(request: Request) {
       category,
       vibeTag,
       searchQuery,
+      near,
       hasImageOnly,
       // Chain branches come up only when searched for, as meeting points and moment tags (BE-424); left out before
       // paging, so pages stay full and totalCount does not count them (TR-032)
